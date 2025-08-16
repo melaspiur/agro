@@ -74,6 +74,8 @@ export default function PlanDeCuentasPage() {
       setAccounts([...accounts, { ...accountData, id: (accounts.length + 1).toString() }]);
     }
   };
+  
+  const sortedAccounts = [...accounts].sort((a, b) => a.codigo.localeCompare(b.codigo));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -103,7 +105,7 @@ export default function PlanDeCuentasPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {accounts.map((account) => (
+            {sortedAccounts.map((account) => (
               <TableRow key={account.id}>
                 <TableCell className="font-medium">{account.codigo}</TableCell>
                 <TableCell>{account.nombre}</TableCell>
