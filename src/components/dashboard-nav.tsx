@@ -110,17 +110,17 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
       {menuItems.map((item) =>
         item.subItems && item.subItems.length > 0 ? (
           <Collapsible key={item.href} defaultOpen={pathname.startsWith(item.href)}>
-            <CollapsibleTrigger className="w-full">
-              <div className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary [&[data-state=open]>div>svg.group-icon]:rotate-180",
+            <CollapsibleTrigger asChild>
+                <div className={cn(
+                  "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
                   { "bg-muted text-primary": pathname.startsWith(item.href) }
                 )}>
-                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3">
                     <item.icon className="h-4 w-4" />
                     {item.label}
+                  </div>
+                   <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                 </div>
-                <ChevronDown className="group-icon h-4 w-4 shrink-0 transition-transform duration-200" />
-              </div>
             </CollapsibleTrigger>
             <CollapsibleContent className="ml-7 mt-2 space-y-2">
               {item.subItems.map((subItem) => (
