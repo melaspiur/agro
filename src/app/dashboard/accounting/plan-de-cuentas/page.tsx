@@ -8,8 +8,6 @@ import {
   updateDoc,
   deleteDoc,
   doc,
-  query,
-  where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -106,29 +104,13 @@ export default function PlanDeCuentasPage() {
 
   const handleSaveAccount = async (accountData: Account) => {
     try {
-      const accountsRef = collection(db, "accounts");
-      // Check for duplicate code before saving
-      const q = query(accountsRef, where("codigo", "==", accountData.codigo));
-      const querySnapshot = await getDocs(q);
-      
-      const isDuplicate = !querySnapshot.empty && querySnapshot.docs.some(doc => doc.id !== selectedAccount?.id);
-
-      if (isDuplicate) {
-        toast({
-          title: "Error de Duplicado",
-          description: `El código "${accountData.codigo}" ya existe.`,
-          variant: "destructive",
-        });
-        return; 
-      }
-
       if (selectedAccount && selectedAccount.id) {
         // Edit
         const accountDoc = doc(db, "accounts", selectedAccount.id);
         await updateDoc(accountDoc, accountData);
       } else {
         // Add
-        await addDoc(accountsRef, accountData);
+        await addDoc(collection(db, "accounts"), accountData);
       }
       fetchAccounts(); // Refresh data
     } catch (error) {
