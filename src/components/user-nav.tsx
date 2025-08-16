@@ -15,7 +15,6 @@ import { useAuth } from "@/context/auth-context";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { CircleUser } from "lucide-react";
 
 export function UserNav() {
   const { user } = useAuth();
@@ -58,8 +57,12 @@ export function UserNav() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem>Perfil</DropdownMenuItem>
-          <DropdownMenuItem>Configuración</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push('/dashboard/profile')}>
+            Perfil
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push('/dashboard/change-password')}>
+            Cambio de contraseña
+          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout}>Cerrar Sesión</DropdownMenuItem>
