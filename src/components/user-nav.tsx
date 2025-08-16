@@ -15,6 +15,7 @@ import { useAuth } from "@/context/auth-context";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
+import { CircleUser } from "lucide-react";
 
 export function UserNav() {
   const { user } = useAuth();
@@ -36,11 +37,12 @@ export function UserNav() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-8 w-8 rounded-full">
-          <Avatar className="h-8 w-8">
-            {user?.photoURL && <AvatarImage src={user.photoURL} alt="User avatar" />}
-            <AvatarFallback>{user?.email ? getInitials(user.email) : "U"}</AvatarFallback>
-          </Avatar>
+        <Button variant="secondary" size="icon" className="rounded-full">
+            <Avatar className="h-8 w-8">
+              {user?.photoURL && <AvatarImage src={user.photoURL} alt="User avatar" />}
+              <AvatarFallback>{user?.email ? getInitials(user.email) : "U"}</AvatarFallback>
+            </Avatar>
+            <span className="sr-only">Toggle user menu</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end" forceMount>
