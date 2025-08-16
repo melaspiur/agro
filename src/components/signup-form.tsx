@@ -32,7 +32,10 @@ import { useToast } from "@/hooks/use-toast";
 const formSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
   password: z.string().min(6, { message: "Password must be at least 6 characters." }),
+  initialPassword: z.string().min(1, { message: "Initial password is required." }),
 });
+
+const INITIAL_PASSWORD_SECRET = "start";
 
 export function SignupForm() {
   const router = useRouter();
@@ -44,11 +47,23 @@ export function SignupForm() {
     defaultValues: {
       email: "",
       password: "",
+      initialPassword: "",
     },
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setLoading(true);
+
+    if (values.initialPassword !== INITIAL_PASSWORD_SECRET) {
+      toast({
+        title: "Sign Up Failed",
+        description: "Invalid initial password.",
+        variant: "destructive",
+      });
+      setLoading(false);
+      return;
+    }
+    
     try {
       await createUserWithEmailAndPassword(auth, values.email, values.password);
       toast({
@@ -100,6 +115,19 @@ export function SignupForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Password</FormLabel>
+                  <FormControl>
+                    <Input type="password" placeholder="••••••••" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="initialPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Initial Password</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="••••••••" {...field} />
                   </FormControl>
