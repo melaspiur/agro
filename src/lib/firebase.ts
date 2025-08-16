@@ -8,6 +8,7 @@ const firebaseConfig = {
   storageBucket: "adminlite-9j4ln.firebasestorage.app",
   messagingSenderId: "778114961391",
   appId: "1:778114961391:web:1acc2363424c757019f01a",
+  measurementId: ""
 };
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
