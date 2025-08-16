@@ -18,6 +18,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import React from "react";
+import { Logo } from "./logo";
 
 const menuItems = [
   {
