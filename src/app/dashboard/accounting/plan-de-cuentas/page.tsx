@@ -1,6 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  collection,
+  getDocs,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -20,23 +31,40 @@ import {
 import { MoreHorizontal, PlusCircle } from "lucide-react";
 import { AccountFormDialog, Account } from "@/components/account-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-
-// Mock data based on your requirements
-const initialAccounts: Account[] = [
-  { id: "1", codigo: "10101010", nombre: "Caja Principal", movimiento: true, monetario: true, categoria: 1 },
-  { id: "2", codigo: "10101020", nombre: "Banco Nación C/C", movimiento: true, monetario: true, categoria: 1 },
-  { id: "3", codigo: "40101010", nombre: "Ventas de Mercaderías", movimiento: true, monetario: false, categoria: 4 },
-  { id: "4", codigo: "60101010", nombre: "Costo de Mercaderías Vendidas", movimiento: true, monetario: false, categoria: 5 },
-  { id: "5", codigo: "10201010", nombre: "Deudores por Ventas", movimiento: false, monetario: true, categoria: 1 },
-];
-
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
 
 export default function PlanDeCuentasPage() {
-  const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
+  const { toast } = useToast();
+
+  const fetchAccounts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const accountsCollection = collection(db, "accounts");
+      const accountsSnapshot = await getDocs(accountsCollection);
+      const accountsList = accountsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
+      setAccounts(accountsList);
+    } catch (error) {
+      console.error("Error fetching accounts: ", error);
+      toast({
+        title: "Error",
+        description: "No se pudieron cargar las cuentas.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchAccounts();
+  }, [fetchAccounts]);
 
   const handleAddAccount = () => {
     setSelectedAccount(null);
@@ -53,29 +81,71 @@ export default function PlanDeCuentasPage() {
     setIsAlertDialogOpen(true);
   };
 
-  const handleDeleteAccount = () => {
-    if (accountToDelete) {
-        setAccounts(accounts.filter((acc) => acc.id !== accountToDelete.id));
-        setAccountToDelete(null);
+  const handleDeleteAccount = async () => {
+    if (accountToDelete && accountToDelete.id) {
+        try {
+            await deleteDoc(doc(db, "accounts", accountToDelete.id));
+            toast({
+                title: "Éxito",
+                description: `La cuenta "${accountToDelete.nombre}" ha sido eliminada.`,
+            });
+            fetchAccounts(); // Refresh data
+        } catch (error) {
+            console.error("Error deleting account: ", error);
+            toast({
+                title: "Error",
+                description: "No se pudo eliminar la cuenta.",
+                variant: "destructive",
+            });
+        } finally {
+            setAccountToDelete(null);
+        }
     }
     setIsAlertDialogOpen(false);
   };
 
-  const handleSaveAccount = (accountData: Account) => {
-    if (selectedAccount) {
-      // Edit
-      setAccounts(
-        accounts.map((acc) =>
-          acc.id === selectedAccount.id ? { ...acc, ...accountData } : acc
-        )
-      );
-    } else {
-      // Add
-      setAccounts([...accounts, { ...accountData, id: (accounts.length + 1).toString() }]);
+  const handleSaveAccount = async (accountData: Account) => {
+    try {
+      const accountsRef = collection(db, "accounts");
+      // Check for duplicate code before saving
+      const q = query(accountsRef, where("codigo", "==", accountData.codigo));
+      const querySnapshot = await getDocs(q);
+      
+      const isDuplicate = !querySnapshot.empty && querySnapshot.docs.some(doc => doc.id !== selectedAccount?.id);
+
+      if (isDuplicate) {
+        toast({
+          title: "Error de Duplicado",
+          description: `El código "${accountData.codigo}" ya existe.`,
+          variant: "destructive",
+        });
+        return; 
+      }
+
+      if (selectedAccount && selectedAccount.id) {
+        // Edit
+        const accountDoc = doc(db, "accounts", selectedAccount.id);
+        await updateDoc(accountDoc, accountData);
+      } else {
+        // Add
+        await addDoc(accountsRef, accountData);
+      }
+      fetchAccounts(); // Refresh data
+    } catch (error) {
+      console.error("Error saving account: ", error);
+       toast({
+        title: "Error",
+        description: "No se pudo guardar la cuenta.",
+        variant: "destructive",
+      });
     }
   };
   
   const sortedAccounts = [...accounts].sort((a, b) => a.codigo.localeCompare(b.codigo));
+
+  if (loading) {
+      return <Loader />;
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-4">
