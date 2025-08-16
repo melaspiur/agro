@@ -9,6 +9,8 @@ import {
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuButton,
+  SidebarFooter,
+  SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Logo } from "@/components/logo";
 import {
@@ -17,6 +19,7 @@ import {
   Store,
   Boxes,
   Banknote,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -33,18 +36,16 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
 
   const navContent = (
     <>
-      {!isMobile && (
-        <SidebarHeader>
-          <Logo />
-        </SidebarHeader>
-      )}
+      <SidebarHeader>
+        <Logo />
+      </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>
           {menuItems.map((item) => (
             <SidebarMenuItem key={item.href}>
               <SidebarMenuButton
                 asChild
-                isActive={pathname === item.href}
+                isActive={pathname.startsWith(item.href)}
                 className="justify-start"
               >
                 <Link href={item.href}>
@@ -56,6 +57,16 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
           ))}
         </SidebarMenu>
       </SidebarContent>
+      <SidebarFooter>
+         <SidebarMenu>
+            <SidebarMenuItem>
+                <SidebarMenuButton className="justify-start">
+                    <Settings className="h-4 w-4 mr-2" />
+                    <span>Configuración</span>
+                </SidebarMenuButton>
+            </SidebarMenuItem>
+         </SidebarMenu>
+      </SidebarFooter>
     </>
   );
 
@@ -64,7 +75,7 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
   }
 
   return (
-    <Sidebar className="border-r">
+    <Sidebar className="border-r hidden md:block">
       {navContent}
     </Sidebar>
   );

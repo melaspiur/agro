@@ -33,38 +33,34 @@ export default function DashboardLayout({
   return (
     <SidebarProvider>
       <div className="min-h-screen w-full bg-background">
-        <div className="hidden md:block">
-            <DashboardNav />
+        <DashboardNav />
+        <div className="flex flex-col sm:gap-4 sm:py-4 sm:pl-14">
+           <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b bg-background/95 backdrop-blur-sm px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0 md:hidden"
+                >
+                  <PanelLeft className="h-5 w-5" />
+                  <span className="sr-only">Toggle navigation menu</span>
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="flex flex-col p-0">
+                <div className="p-4 border-b">
+                    <Logo />
+                </div>
+                <DashboardNav isMobile />
+              </SheetContent>
+            </Sheet>
+            <div className="w-full flex-1">
+              {/* Can add breadcrumbs or search here */}
+            </div>
+            <UserNav />
+          </header>
+          <main className="flex-1 p-4 sm:px-6 sm:py-0 md:gap-8">{children}</main>
         </div>
-        <SidebarInset>
-          <div className="flex flex-col">
-            <header className="flex h-14 items-center gap-4 border-b bg-background/95 backdrop-blur-sm px-4 lg:h-[60px] lg:px-6 sticky top-0 z-30">
-              <Sheet>
-                <SheetTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="shrink-0 md:hidden"
-                  >
-                    <PanelLeft className="h-5 w-5" />
-                    <span className="sr-only">Toggle navigation menu</span>
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="left" className="flex flex-col p-0">
-                  <div className="p-4 border-b">
-                     <Logo />
-                  </div>
-                  <DashboardNav isMobile />
-                </SheetContent>
-              </Sheet>
-              <div className="w-full flex-1">
-                {/* Can add breadcrumbs or search here */}
-              </div>
-              <UserNav />
-            </header>
-            <main className="flex-1 p-4 lg:p-6">{children}</main>
-          </div>
-        </SidebarInset>
       </div>
     </SidebarProvider>
   );
