@@ -67,7 +67,7 @@ export function UserNav() {
               Perfil
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setPasswordOpen(true)}>
-              Cambio de contraseña
+              Cambiar contraseña
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

@@ -8,12 +8,10 @@ import {
   Store,
   Boxes,
   Banknote,
-  Settings,
   LayoutDashboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
-import { Button } from "./ui/button";
 
 const menuItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -58,12 +56,6 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
       </div>
       <div className="flex-1">
        {navContent}
-      </div>
-      <div className="mt-auto p-4">
-        <Button size="sm" className="w-full">
-          <Settings className="h-4 w-4 mr-2" />
-          Configuración
-        </Button>
       </div>
     </div>
   );
