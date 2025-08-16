@@ -51,12 +51,11 @@ export type Account = z.infer<typeof accountSchema> & { id?: string };
 interface AccountFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (account: Account) => void;
+  onSave: (account: Account) => Promise<void>;
   account: Account | null;
 }
 
 export function AccountFormDialog({ open, onOpenChange, onSave, account }: AccountFormDialogProps) {
-  const { toast } = useToast();
   
   const form = useForm<z.infer<typeof accountSchema>>({
     resolver: zodResolver(accountSchema),
@@ -83,11 +82,6 @@ export function AccountFormDialog({ open, onOpenChange, onSave, account }: Accou
 
   function onSubmit(values: z.infer<typeof accountSchema>) {
     onSave(values);
-    onOpenChange(false);
-    toast({
-        title: "Éxito",
-        description: `La cuenta "${values.nombre}" ha sido guardada.`,
-    });
   }
 
   return (
@@ -133,7 +127,7 @@ export function AccountFormDialog({ open, onOpenChange, onSave, account }: Accou
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Categoría</FormLabel>
-                   <Select onValueChange={field.onChange} defaultValue={String(field.value)}>
+                   <Select onValueChange={(value) => field.onChange(Number(value))} defaultValue={String(field.value)}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Selecciona una categoría" />

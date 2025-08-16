@@ -81,6 +81,7 @@ export default function PlanDeCuentasPage() {
 
   const handleDeleteAccount = async () => {
     if (accountToDelete && accountToDelete.id) {
+        setLoading(true);
         try {
             await deleteDoc(doc(db, "accounts", accountToDelete.id));
             toast({
@@ -97,20 +98,30 @@ export default function PlanDeCuentasPage() {
             });
         } finally {
             setAccountToDelete(null);
+            setLoading(false);
         }
     }
     setIsAlertDialogOpen(false);
   };
 
   const handleSaveAccount = async (accountData: Account) => {
+    setLoading(true);
     try {
       if (selectedAccount && selectedAccount.id) {
         // Edit
         const accountDoc = doc(db, "accounts", selectedAccount.id);
-        await updateDoc(accountDoc, accountData);
+        await updateDoc(accountDoc, { ...accountData });
+        toast({
+            title: "Éxito",
+            description: `La cuenta "${accountData.nombre}" ha sido actualizada.`,
+        });
       } else {
         // Add
         await addDoc(collection(db, "accounts"), accountData);
+         toast({
+            title: "Éxito",
+            description: `La cuenta "${accountData.nombre}" ha sido creada.`,
+        });
       }
       fetchAccounts(); // Refresh data
     } catch (error) {
@@ -120,6 +131,9 @@ export default function PlanDeCuentasPage() {
         description: "No se pudo guardar la cuenta.",
         variant: "destructive",
       });
+    } finally {
+        setLoading(false);
+        setIsDialogOpen(false);
     }
   };
   
