@@ -30,9 +30,9 @@ import {
 import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
-  email: z.string().email({ message: "Invalid email address." }),
-  password: z.string().min(6, { message: "Password must be at least 6 characters." }),
-  initialPassword: z.string().min(1, { message: "Initial password is required." }),
+  email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
+  password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
+  initialPassword: z.string().min(1, { message: "La contraseña inicial es requerida." }),
 });
 
 const INITIAL_PASSWORD_SECRET = "start";
@@ -56,8 +56,8 @@ export function SignupForm() {
 
     if (values.initialPassword !== INITIAL_PASSWORD_SECRET) {
       toast({
-        title: "Sign Up Failed",
-        description: "Invalid initial password.",
+        title: "Registro Fallido",
+        description: "Contraseña inicial inválida.",
         variant: "destructive",
       });
       setLoading(false);
@@ -67,18 +67,18 @@ export function SignupForm() {
     try {
       await createUserWithEmailAndPassword(auth, values.email, values.password);
       toast({
-        title: "Account Created",
-        description: "You have successfully signed up. Welcome!",
+        title: "Cuenta Creada",
+        description: "Te has registrado con éxito. ¡Bienvenido!",
       });
       router.push("/dashboard");
     } catch (error: any) {
       console.error("Signup error:", error);
-       let errorMessage = "An unexpected error occurred. Please try again.";
+       let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
       if (error.code === "auth/email-already-in-use") {
-        errorMessage = "This email is already registered. Please sign in.";
+        errorMessage = "Este correo electrónico ya está registrado. Por favor, inicia sesión.";
       }
       toast({
-        title: "Sign Up Failed",
+        title: "Registro Fallido",
         description: errorMessage,
         variant: "destructive",
       });
@@ -90,8 +90,8 @@ export function SignupForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Create an Account</CardTitle>
-        <CardDescription>Enter your email and password to get started.</CardDescription>
+        <CardTitle>Crear una Cuenta</CardTitle>
+        <CardDescription>Ingresa tu correo electrónico y contraseña para comenzar.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -101,9 +101,9 @@ export function SignupForm() {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>Correo Electrónico</FormLabel>
                   <FormControl>
-                    <Input placeholder="name@example.com" {...field} />
+                    <Input placeholder="nombre@ejemplo.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -114,7 +114,7 @@ export function SignupForm() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Password</FormLabel>
+                  <FormLabel>Contraseña</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="••••••••" {...field} />
                   </FormControl>
@@ -127,7 +127,7 @@ export function SignupForm() {
               name="initialPassword"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Initial Password</FormLabel>
+                  <FormLabel>Contraseña Inicial</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="••••••••" {...field} />
                   </FormControl>
@@ -138,12 +138,12 @@ export function SignupForm() {
           </CardContent>
           <CardFooter className="flex-col gap-4">
             <Button type="submit" className="w-full" loading={loading}>
-              Sign Up
+              Registrarse
             </Button>
             <p className="text-sm text-muted-foreground">
-              Already have an account?{" "}
+              ¿Ya tienes una cuenta?{" "}
               <Link href="/login" className="text-primary hover:underline">
-                Sign In
+                Iniciar Sesión
               </Link>
             </p>
           </CardFooter>

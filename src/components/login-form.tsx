@@ -30,8 +30,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
-  email: z.string().email({ message: "Invalid email address." }),
-  password: z.string().min(6, { message: "Password must be at least 6 characters." }),
+  email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
+  password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
 });
 
 export function LoginForm() {
@@ -54,12 +54,12 @@ export function LoginForm() {
       router.push("/dashboard");
     } catch (error: any) {
       console.error("Login error:", error);
-      let errorMessage = "An unexpected error occurred. Please try again.";
+      let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
       if (error.code === "auth/user-not-found" || error.code === "auth/wrong-password" || error.code === "auth/invalid-credential") {
-        errorMessage = "Invalid email or password. Please try again.";
+        errorMessage = "Correo electrónico o contraseña no válidos. Por favor, inténtalo de nuevo.";
       }
       toast({
-        title: "Login Failed",
+        title: "Error al Iniciar Sesión",
         description: errorMessage,
         variant: "destructive",
       });
@@ -71,8 +71,8 @@ export function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Welcome Back</CardTitle>
-        <CardDescription>Enter your credentials to access your account.</CardDescription>
+        <CardTitle>Bienvenido de Nuevo</CardTitle>
+        <CardDescription>Ingresa tus credenciales para acceder a tu cuenta.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -82,9 +82,9 @@ export function LoginForm() {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>Correo Electrónico</FormLabel>
                   <FormControl>
-                    <Input placeholder="name@example.com" {...field} />
+                    <Input placeholder="nombre@ejemplo.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -95,7 +95,7 @@ export function LoginForm() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Password</FormLabel>
+                  <FormLabel>Contraseña</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="••••••••" {...field} />
                   </FormControl>
@@ -106,12 +106,12 @@ export function LoginForm() {
           </CardContent>
           <CardFooter className="flex-col gap-4">
             <Button type="submit" className="w-full" loading={loading}>
-              Sign In
+              Iniciar Sesión
             </Button>
             <p className="text-sm text-muted-foreground">
-              Don't have an account?{" "}
+              ¿No tienes una cuenta?{" "}
               <Link href="/signup" className="text-primary hover:underline">
-                Sign Up
+                Regístrate
               </Link>
             </p>
           </CardFooter>
