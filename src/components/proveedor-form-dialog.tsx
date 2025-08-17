@@ -122,112 +122,119 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md flex flex-col max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>{proveedor ? "Editar Proveedor" : "Crear Nuevo Proveedor"}</DialogTitle>
           <DialogDescription>
             {proveedor ? "Modifica los detalles del proveedor." : "Completa los detalles para crear un nuevo proveedor."}
           </DialogDescription>
         </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
-            <FormField
-              control={form.control}
-              name="cuit"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>CUIT</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Ej: 30708090105" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="nombre"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Nombre o Razón Social</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Nombre del proveedor" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="domicilio"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Domicilio</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Calle y número" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="localidad"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Localidad</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Ciudad o localidad" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-             <FormField
-              control={form.control}
-              name="provincia"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Provincia</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Provincia" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="mail"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <FormControl>
-                    <Input placeholder="email@ejemplo.com" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="telefono"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Teléfono</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Número de teléfono" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-              <Button type="submit">Guardar</Button>
-            </DialogFooter>
-          </form>
-        </Form>
+        <div className="flex-grow overflow-y-auto pr-4">
+            <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                control={form.control}
+                name="cuit"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>CUIT</FormLabel>
+                    <FormControl>
+                        <Input placeholder="Ej: 30708090105" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                <FormField
+                control={form.control}
+                name="nombre"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>Nombre o Razón Social</FormLabel>
+                    <FormControl>
+                        <Input placeholder="Nombre del proveedor" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                <FormField
+                control={form.control}
+                name="domicilio"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>Domicilio</FormLabel>
+                    <FormControl>
+                        <Input placeholder="Calle y número" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                <FormField
+                control={form.control}
+                name="localidad"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>Localidad</FormLabel>
+                    <FormControl>
+                        <Input placeholder="Ciudad o localidad" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                <FormField
+                control={form.control}
+                name="provincia"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>Provincia</FormLabel>
+                    <FormControl>
+                        <Input placeholder="Provincia" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                <FormField
+                control={form.control}
+                name="mail"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                        <Input placeholder="email@ejemplo.com" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                <FormField
+                control={form.control}
+                name="telefono"
+                render={({ field }) => (
+                    <FormItem>
+                    <FormLabel>Teléfono</FormLabel>
+                    <FormControl>
+                        <Input placeholder="Número de teléfono" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                    </FormItem>
+                )}
+                />
+                 {/* This button is inside the scrollable area but will be triggered by the footer button */}
+                <button type="submit" id="proveedor-form-submit-button" className="hidden"></button>
+            </form>
+            </Form>
+        </div>
+        <DialogFooter className="mt-4 pt-4 border-t">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            {/* This button is a label for the actual submit button inside the form */}
+            <Button asChild>
+                <label htmlFor="proveedor-form-submit-button">Guardar</label>
+            </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
