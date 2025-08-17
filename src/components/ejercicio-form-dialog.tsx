@@ -158,45 +158,37 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>Fecha de Inicio</FormLabel>
-                    <div className="relative">
-                       <FormControl>
-                          <Input
-                            placeholder="dd/mm/aaaa"
-                            value={fechaInicioInput}
-                            onChange={(e) => setFechaInicioInput(e.target.value)}
-                            onBlur={() => handleDateParse(fechaInicioInput, "fechaInicio", setFechaInicioInput)}
-                             onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleDateParse(fechaInicioInput, "fechaInicio", setFechaInicioInput);
-                                }
-                            }}
-                          />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant={"outline"}
+                            className={cn(
+                              "w-full pl-3 text-left font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            {field.value ? (
+                              format(field.value, "PPP")
+                            ) : (
+                              <span>Selecciona una fecha</span>
+                            )}
+                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                          </Button>
                         </FormControl>
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                 <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7">
-                                     <CalendarIcon className="h-4 w-4 opacity-50" />
-                                 </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="start" side="bottom">
-                            <Calendar
-                                mode="single"
-                                selected={field.value}
-                                onSelect={(date) => {
-                                    if (date) {
-                                        field.onChange(date);
-                                        setFechaInicioInput(format(date, "dd/MM/yyyy"));
-                                    }
-                                }}
-                                disabled={(date) =>
-                                date > new Date() || date < new Date("1900-01-01")
-                                }
-                                initialFocus
-                            />
-                            </PopoverContent>
-                        </Popover>
-                    </div>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={field.value}
+                          onSelect={field.onChange}
+                          disabled={(date) =>
+                            date > new Date() || date < new Date("1900-01-01")
+                          }
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
                   <FormMessage />
                 </FormItem>
               )}
@@ -207,45 +199,37 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>Fecha de Cierre</FormLabel>
-                   <div className="relative">
-                       <FormControl>
-                          <Input
-                            placeholder="dd/mm/aaaa"
-                            value={fechaCierreInput}
-                            onChange={(e) => setFechaCierreInput(e.target.value)}
-                            onBlur={() => handleDateParse(fechaCierreInput, "fechaCierre", setFechaCierreInput)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleDateParse(fechaCierreInput, "fechaCierre", setFechaCierreInput);
-                                }
-                            }}
-                          />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant={"outline"}
+                            className={cn(
+                              "w-full pl-3 text-left font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            {field.value ? (
+                              format(field.value, "PPP")
+                            ) : (
+                              <span>Selecciona una fecha</span>
+                            )}
+                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                          </Button>
                         </FormControl>
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                 <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7">
-                                     <CalendarIcon className="h-4 w-4 opacity-50" />
-                                 </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="start">
-                                <Calendar
-                                    mode="single"
-                                    selected={field.value}
-                                    onSelect={(date) => {
-                                        if (date) {
-                                            field.onChange(date);
-                                            setFechaCierreInput(format(date, "dd/MM/yyyy"));
-                                        }
-                                    }}
-                                    disabled={(date) =>
-                                    date < (form.getValues("fechaInicio") || new Date("1900-01-01"))
-                                    }
-                                    initialFocus
-                                />
-                            </PopoverContent>
-                        </Popover>
-                    </div>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={field.value}
+                          onSelect={field.onChange}
+                          disabled={(date) =>
+                            date < (form.getValues("fechaInicio") || new Date("1900-01-01"))
+                          }
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
                   <FormMessage />
                 </FormItem>
               )}
