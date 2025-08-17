@@ -70,7 +70,7 @@ export default function PlanDeCuentasPage() {
     }
   }, [toast]);
   
-  const seedDatabaseAndFetch = useCallback(async () => {
+  const seedDatabase = useCallback(async () => {
     if (seeding) return;
     setSeeding(true);
   
@@ -89,6 +89,7 @@ export default function PlanDeCuentasPage() {
           title: "Éxito",
           description: "El plan de cuentas inicial ha sido cargado.",
         });
+        await fetchAccounts(); // Re-fetch after seeding
       }
     } catch (error: any) {
       console.error("Error seeding database: ", error);
@@ -100,13 +101,12 @@ export default function PlanDeCuentasPage() {
       });
     } finally {
       setSeeding(false);
-      fetchAccounts(); 
     }
   }, [seeding, fetchAccounts, toast]);
 
   useEffect(() => {
-    seedDatabaseAndFetch();
-  }, [seedDatabaseAndFetch]);
+    fetchAccounts();
+  }, [fetchAccounts]);
 
   const handleAddAccount = () => {
     setSelectedAccount(null);
@@ -294,7 +294,7 @@ export default function PlanDeCuentasPage() {
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron cuentas</h3>
                             <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                            <Button onClick={seedDatabaseAndFetch} loading={seeding}>
+                            <Button onClick={seedDatabase} loading={seeding}>
                                 Cargar Cuentas Iniciales
                             </Button>
                         </div>
