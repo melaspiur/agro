@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,6 +8,8 @@ import {
   updateDoc,
   deleteDoc,
   doc,
+  writeBatch,
+  getCountFromServer,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -34,10 +35,13 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { initialArticulos } from "@/lib/seed-data-articulos";
+
 
 export default function ArticulosPage() {
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedArticulo, setSelectedArticulo] = useState<Articulo | null>(null);
@@ -63,6 +67,40 @@ export default function ArticulosPage() {
       setLoading(false);
     }
   }, [toast]);
+
+  const seedDatabase = useCallback(async () => {
+    if (seeding) return;
+    setSeeding(true);
+  
+    try {
+      const articulosCollection = collection(db, "articulos");
+      const snapshot = await getCountFromServer(articulosCollection);
+  
+      if (snapshot.data().count === 0) {
+        const batch = writeBatch(db);
+        initialArticulos.forEach((articulo) => {
+          const docRef = doc(collection(db, "articulos"));
+          batch.set(docRef, articulo);
+        });
+        await batch.commit();
+        toast({
+          title: "Éxito",
+          description: "Los artículos iniciales han sido cargados.",
+        });
+        await fetchArticulos(); 
+      }
+    } catch (error: any) {
+      console.error("Error seeding database: ", error);
+      toast({
+        title: "Error de Carga Inicial",
+        description: `No se pudo cargar la lista de artículos. Error: ${error.message}`,
+        variant: "destructive",
+        duration: 9000
+      });
+    } finally {
+      setSeeding(false);
+    }
+  }, [seeding, fetchArticulos, toast]);
 
   useEffect(() => {
     fetchArticulos();
@@ -242,6 +280,9 @@ export default function ArticulosPage() {
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron artículos</h3>
                             <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
+                             <Button onClick={seedDatabase} loading={seeding}>
+                                Cargar Artículos Iniciales
+                            </Button>
                         </div>
                     </TableCell>
                 </TableRow>
@@ -274,3 +315,5 @@ export default function ArticulosPage() {
     </div>
   );
 }
+
+    
