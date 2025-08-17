@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,8 +10,6 @@ import {
   deleteDoc,
   doc,
   writeBatch,
-  query,
-  limit,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -29,18 +28,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash } from "lucide-react";
 import { AccountFormDialog, Account } from "@/components/account-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { initialAccounts } from "@/lib/seed-data";
 
-const SEEDING_FLAG = "initial-accounts-seeded";
-
 export default function PlanDeCuentasPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
@@ -68,47 +66,38 @@ export default function PlanDeCuentasPage() {
   }, [toast]);
   
   useEffect(() => {
-    const seedAndFetch = async () => {
-        setLoading(true);
-        try {
-            const hasBeenSeeded = sessionStorage.getItem(SEEDING_FLAG);
-            
-            if (!hasBeenSeeded) {
-                const accountsCollection = collection(db, "accounts");
-                const checkQuery = query(accountsCollection, limit(1));
-                const checkSnapshot = await getDocs(checkQuery);
+    fetchAccounts();
+  }, [fetchAccounts]);
 
-                if (checkSnapshot.empty) {
-                    console.log("Database is empty, seeding...");
-                    const batch = writeBatch(db);
-                    initialAccounts.forEach((account) => {
-                        const docRef = doc(collection(db, "accounts"));
-                        batch.set(docRef, account);
-                    });
-                    await batch.commit();
-                    console.log("Database seeded successfully.");
-                    toast({
-                        title: "Éxito",
-                        description: "El plan de cuentas inicial ha sido cargado.",
-                    });
-                    sessionStorage.setItem(SEEDING_FLAG, "true");
-                }
-            }
-             await fetchAccounts(false);
-        } catch (error: any) {
-            console.error("Error seeding or fetching database: ", error);
-            toast({
-                title: "Error de Carga Inicial",
-                description: `No se pudo cargar el plan de cuentas inicial. Error: ${error.message}`,
-                variant: "destructive",
-                duration: 9000
-            });
-        } finally {
-            setLoading(false);
-        }
-    };
-    seedAndFetch();
-  }, [fetchAccounts, toast]);
+  const handleSeedDatabase = async () => {
+    setSeeding(true);
+    try {
+      console.log("Seeding database...");
+      const batch = writeBatch(db);
+      initialAccounts.forEach((account) => {
+        const docRef = doc(collection(db, "accounts"));
+        batch.set(docRef, account);
+      });
+      await batch.commit();
+      console.log("Database seeded successfully.");
+      toast({
+        title: "Éxito",
+        description: "El plan de cuentas inicial ha sido cargado.",
+      });
+      await fetchAccounts(false);
+    } catch (error: any) {
+        console.error("Error seeding database: ", error);
+        toast({
+            title: "Error de Carga Inicial",
+            description: `No se pudo cargar el plan de cuentas inicial. Error: ${error.message}`,
+            variant: "destructive",
+            duration: 9000
+        });
+    } finally {
+        setSeeding(false);
+    }
+  };
+
 
   const handleAddAccount = () => {
     setSelectedAccount(null);
@@ -249,8 +238,15 @@ export default function PlanDeCuentasPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={6} className="text-center h-24">
-                        No se encontraron cuentas. Intenta recargar la página o verifica las reglas de seguridad de Firestore.
+                    <TableCell colSpan={6} className="text-center h-48">
+                        <div className="flex flex-col items-center gap-4">
+                            <ServerCrash className="w-16 h-16 text-muted-foreground" />
+                            <h3 className="text-lg font-semibold">No se encontraron cuentas</h3>
+                            <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
+                            <Button onClick={handleSeedDatabase} loading={seeding}>
+                                Cargar Cuentas Iniciales
+                            </Button>
+                        </div>
                     </TableCell>
                 </TableRow>
             )}
