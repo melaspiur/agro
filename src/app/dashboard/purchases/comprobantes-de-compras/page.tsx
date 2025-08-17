@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -150,18 +151,13 @@ export default function ComprobanteCompraPage() {
 
   const handleNumeroBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     const value = e.target.value;
+    if (!value.includes('/')) return;
+
     const parts = value.split('/');
-    
-    if (parts.length === 2) {
-      const puntoVenta = parts[0].padStart(5, '0');
-      const numero = parts[1].padStart(8, '0');
-      form.setValue('numero', `${puntoVenta}/${numero}`, { shouldValidate: true });
-    } else if (parts.length === 1 && value.trim() !== '') {
-        // Handle case where only number is entered
-        const puntoVenta = '00000';
-        const numero = value.padStart(8, '0');
-        form.setValue('numero', `${puntoVenta}/${numero}`, { shouldValidate: true });
-    }
+    const puntoVenta = (parts[0] || '0').padStart(5, '0');
+    const numero = (parts[1] || '0').padStart(8, '0');
+
+    form.setValue('numero', `${puntoVenta}/${numero}`, { shouldValidate: true });
   };
 
 
@@ -240,7 +236,7 @@ export default function ComprobanteCompraPage() {
                     <FormItem>
                       <FormLabel>Número</FormLabel>
                       <FormControl>
-                        <Input placeholder="Ej: 10/10" {...field} onBlur={handleNumeroBlur} />
+                        <Input placeholder="00001/00000001" {...field} onBlur={handleNumeroBlur} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -372,14 +368,14 @@ export default function ComprobanteCompraPage() {
                                         <Controller
                                             name={`detalles.${index}.cantidad`}
                                             control={form.control}
-                                            render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                            render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
                                         />
                                     </TableCell>
                                     <TableCell>
                                         <Controller
                                             name={`detalles.${index}.unitario`}
                                             control={form.control}
-                                            render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                            render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
                                         />
                                     </TableCell>
                                     <TableCell>
