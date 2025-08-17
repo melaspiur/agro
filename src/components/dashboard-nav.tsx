@@ -58,6 +58,7 @@ const menuItems = [
         href: "/dashboard/purchases/cuenta-corriente",
         label: "Cuenta Corriente",
       },
+      { href: "/dashboard/purchases/percepciones", label: "Percepciones" },
     ],
   },
   {
