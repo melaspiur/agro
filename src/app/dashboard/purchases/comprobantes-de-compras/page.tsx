@@ -47,7 +47,7 @@ const comprobanteSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
   proveedorId: z.string().min(1, "Debe seleccionar un proveedor"),
   tipoComprobanteId: z.string().min(1, "Debe seleccionar un tipo de comprobante"),
-  numero: z.string().regex(/^\d{5}\/\d{8}$/, "Formato: 00000/00000000"),
+  numero: z.string().regex(/^\d{5}\/\d{8}$/, "Formato incorrecto. Debe ser 00000/00000000"),
   fecha: z.date({ required_error: "La fecha es requerida" }),
   detalles: z.array(detalleSchema).min(1, "Debe haber al menos un renglón en el detalle"),
   percepciones: z.array(percepcionSchema),
@@ -117,6 +117,7 @@ export default function ComprobanteCompraPage() {
       detalles: [{ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0 }],
       percepciones: [],
     },
+     mode: "onBlur" 
   });
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({
@@ -146,6 +147,23 @@ export default function ComprobanteCompraPage() {
       description: "Los datos del comprobante se han registrado en la consola.",
     });
   }
+
+  const handleNumeroBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    const parts = value.split('/');
+    
+    if (parts.length === 2) {
+      const puntoVenta = parts[0].padStart(5, '0');
+      const numero = parts[1].padStart(8, '0');
+      form.setValue('numero', `${puntoVenta}/${numero}`, { shouldValidate: true });
+    } else if (parts.length === 1 && value.trim() !== '') {
+        // Handle case where only number is entered
+        const puntoVenta = '00000';
+        const numero = value.padStart(8, '0');
+        form.setValue('numero', `${puntoVenta}/${numero}`, { shouldValidate: true });
+    }
+  };
+
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -222,7 +240,7 @@ export default function ComprobanteCompraPage() {
                     <FormItem>
                       <FormLabel>Número</FormLabel>
                       <FormControl>
-                        <Input placeholder="00000/00000000" {...field} />
+                        <Input placeholder="Ej: 10/10" {...field} onBlur={handleNumeroBlur} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
