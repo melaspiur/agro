@@ -129,9 +129,9 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
             {proveedor ? "Modifica los detalles del proveedor." : "Completa los detalles para crear un nuevo proveedor."}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex-grow overflow-y-auto pr-4">
+        <div className="flex-grow overflow-y-auto pr-4 -mr-4">
             <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pr-4">
                 <FormField
                 control={form.control}
                 name="cuit"
@@ -230,9 +230,8 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         </div>
         <DialogFooter className="mt-4 pt-4 border-t">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-            {/* This button is a label for the actual submit button inside the form */}
-            <Button asChild>
-                <label htmlFor="proveedor-form-submit-button" className="cursor-pointer">Guardar</label>
+            <Button type="submit" onClick={form.handleSubmit(onSubmit)}>
+              Guardar
             </Button>
         </DialogFooter>
       </DialogContent>
