@@ -36,6 +36,8 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { initialAccounts } from "@/lib/seed-data";
 
+const SEEDING_FLAG = "initial-accounts-seeded";
+
 export default function PlanDeCuentasPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,27 +71,30 @@ export default function PlanDeCuentasPage() {
     const seedAndFetch = async () => {
         setLoading(true);
         try {
-            const accountsCollection = collection(db, "accounts");
-            const checkQuery = query(accountsCollection, limit(1));
-            const checkSnapshot = await getDocs(checkQuery);
+            const hasBeenSeeded = sessionStorage.getItem(SEEDING_FLAG);
+            
+            if (!hasBeenSeeded) {
+                const accountsCollection = collection(db, "accounts");
+                const checkQuery = query(accountsCollection, limit(1));
+                const checkSnapshot = await getDocs(checkQuery);
 
-            if (checkSnapshot.empty) {
-                console.log("Database is empty, seeding...");
-                const batch = writeBatch(db);
-                initialAccounts.forEach((account) => {
-                    const docRef = doc(collection(db, "accounts"));
-                    batch.set(docRef, account);
-                });
-                await batch.commit();
-                console.log("Database seeded successfully.");
-                toast({
-                    title: "Éxito",
-                    description: "El plan de cuentas inicial ha sido cargado.",
-                });
+                if (checkSnapshot.empty) {
+                    console.log("Database is empty, seeding...");
+                    const batch = writeBatch(db);
+                    initialAccounts.forEach((account) => {
+                        const docRef = doc(collection(db, "accounts"));
+                        batch.set(docRef, account);
+                    });
+                    await batch.commit();
+                    console.log("Database seeded successfully.");
+                    toast({
+                        title: "Éxito",
+                        description: "El plan de cuentas inicial ha sido cargado.",
+                    });
+                    sessionStorage.setItem(SEEDING_FLAG, "true");
+                }
             }
-            // Always fetch after checking/seeding
-            await fetchAccounts(false);
-
+             await fetchAccounts(false);
         } catch (error: any) {
             console.error("Error seeding or fetching database: ", error);
             toast({
