@@ -23,6 +23,14 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
 
 // Función de validación de CUIT
 const validateCuit = (cuit: string): boolean => {
@@ -59,9 +67,9 @@ const proveedorSchemaBase = z.object({
     .min(1, { message: "El domicilio es requerido." })
     .max(60, { message: "El domicilio no puede tener más de 60 caracteres." }),
   localidad: z.string().min(1, { message: "La localidad es requerida." }),
-  provincia: z.string().min(1, { message: "La provincia es requerida." }),
-  mail: z.string().email({ message: "El formato del mail no es válido." }),
-  telefono: z.string().min(1, { message: "El teléfono es requerido." }),
+  provincia: z.string().min(1, { message: "Debe seleccionar una provincia." }),
+  mail: z.string().email({ message: "El formato del mail no es válido." }).or(z.literal('')).optional(),
+  telefono: z.string().optional(),
 });
 
 export type Proveedor = z.infer<typeof proveedorSchemaBase> & { id?: string };
@@ -73,6 +81,16 @@ interface ProveedorFormDialogProps {
   proveedor: Proveedor | null;
   existingCuits: string[];
 }
+
+const provincias = [
+    "Buenos Aires",
+    "Caba",
+    "La Pampa",
+    "Santa Fe",
+    "Cordoba",
+    "Mendoza",
+    "Entre Rios"
+];
 
 export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, existingCuits }: ProveedorFormDialogProps) {
 
@@ -185,24 +203,33 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
                 )}
                 />
                 <FormField
-                control={form.control}
-                name="provincia"
-                render={({ field }) => (
+                  control={form.control}
+                  name="provincia"
+                  render={({ field }) => (
                     <FormItem>
-                    <FormLabel>Provincia</FormLabel>
-                    <FormControl>
-                        <Input placeholder="Provincia" {...field} />
-                    </FormControl>
-                    <FormMessage />
+                      <FormLabel>Provincia</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione una provincia" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {provincias.map(p => (
+                            <SelectItem key={p} value={p}>{p}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
                     </FormItem>
-                )}
+                  )}
                 />
                 <FormField
                 control={form.control}
                 name="mail"
                 render={({ field }) => (
                     <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel>Email (Opcional)</FormLabel>
                     <FormControl>
                         <Input placeholder="email@ejemplo.com" {...field} />
                     </FormControl>
@@ -215,7 +242,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
                 name="telefono"
                 render={({ field }) => (
                     <FormItem>
-                    <FormLabel>Teléfono</FormLabel>
+                    <FormLabel>Teléfono (Opcional)</FormLabel>
                     <FormControl>
                         <Input placeholder="Número de teléfono" {...field} />
                     </FormControl>
