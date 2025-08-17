@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -46,8 +45,8 @@ export default function PlanDeCuentasPage() {
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const { toast } = useToast();
 
-  const fetchAccounts = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) setLoading(true);
+  const fetchAccounts = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     try {
       const accountsCollection = collection(db, "accounts");
       const accountsSnapshot = await getDocs(accountsCollection);
@@ -62,49 +61,58 @@ export default function PlanDeCuentasPage() {
         duration: 9000
       });
     } finally {
-      if (!forceRefresh) setLoading(false);
+      if (showLoading) setLoading(false);
     }
   }, [toast]);
   
-  const seedDatabaseAndFetch = useCallback(async () => {
-    setLoading(true);
-    try {
-        const accountsCollection = collection(db, "accounts");
-        const checkQuery = query(accountsCollection, limit(1));
-        const checkSnapshot = await getDocs(checkQuery);
-
-        if (checkSnapshot.empty) {
-            console.log("Database is empty, seeding...");
-            const batch = writeBatch(db);
-            initialAccounts.forEach((account) => {
-                const docRef = doc(accountsCollection);
-                batch.set(docRef, account);
-            });
-            await batch.commit();
-            console.log("Database seeded successfully.");
-            toast({
-                title: "Éxito",
-                description: "El plan de cuentas inicial ha sido cargado.",
-            });
-        }
-        await fetchAccounts(true); // Fetch accounts after potential seeding
-    } catch (error: any) {
-        console.error("Error seeding or fetching database: ", error);
-        toast({
-            title: "Error de Carga Inicial",
-            description: `No se pudo cargar el plan de cuentas inicial. Error: ${error.message}`,
-            variant: "destructive",
-            duration: 9000
-        });
-    } finally {
-        setLoading(false);
-    }
-  }, [toast, fetchAccounts]);
-
-
   useEffect(() => {
-    seedDatabaseAndFetch();
-  }, [seedDatabaseAndFetch]);
+    const seedAndFetch = async () => {
+        setLoading(true);
+        try {
+            const accountsCollection = collection(db, "accounts");
+            const checkQuery = query(accountsCollection, limit(1));
+            const checkSnapshot = await getDocs(checkQuery);
+
+            let accountsList: Account[] = [];
+            if (checkSnapshot.empty) {
+                console.log("Database is empty, seeding...");
+                const batch = writeBatch(db);
+                initialAccounts.forEach((account) => {
+                    const docRef = doc(accountsCollection);
+                    batch.set(docRef, account);
+                });
+                await batch.commit();
+                console.log("Database seeded successfully.");
+                toast({
+                    title: "Éxito",
+                    description: "El plan de cuentas inicial ha sido cargado.",
+                });
+                
+                // After seeding, fetch the data again to get IDs
+                const newSnapshot = await getDocs(accountsCollection);
+                accountsList = newSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
+
+            } else {
+                 accountsList = checkSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
+                 // Fetch all accounts if not empty
+                 const allSnapshot = await getDocs(accountsCollection);
+                 accountsList = allSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
+            }
+             setAccounts(accountsList);
+        } catch (error: any) {
+            console.error("Error seeding or fetching database: ", error);
+            toast({
+                title: "Error de Carga Inicial",
+                description: `No se pudo cargar el plan de cuentas inicial. Error: ${error.message}`,
+                variant: "destructive",
+                duration: 9000
+            });
+        } finally {
+            setLoading(false);
+        }
+    };
+    seedAndFetch();
+  }, [toast]);
 
   const handleAddAccount = () => {
     setSelectedAccount(null);
@@ -129,7 +137,7 @@ export default function PlanDeCuentasPage() {
                 title: "Éxito",
                 description: `La cuenta "${accountToDelete.nombre}" ha sido eliminada.`,
             });
-            await fetchAccounts(true);
+            await fetchAccounts(false);
         } catch (error) {
             console.error("Error deleting account: ", error);
             toast({
@@ -160,7 +168,7 @@ export default function PlanDeCuentasPage() {
             description: `La cuenta "${accountData.nombre}" ha sido creada.`,
         });
       }
-      await fetchAccounts(true);
+      await fetchAccounts(false);
     } catch (error) {
       console.error("Error saving account: ", error);
        toast({
