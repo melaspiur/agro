@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -8,6 +9,9 @@ import {
   updateDoc,
   deleteDoc,
   doc,
+  writeBatch,
+  query,
+  limit,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -31,6 +35,7 @@ import { AccountFormDialog, Account } from "@/components/account-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
+import { initialAccounts } from "@/lib/seed-data";
 
 export default function PlanDeCuentasPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -41,10 +46,52 @@ export default function PlanDeCuentasPage() {
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const { toast } = useToast();
 
+  const seedDatabase = useCallback(async () => {
+    try {
+      console.log("Seeding database...");
+      const batch = writeBatch(db);
+      const accountsCollection = collection(db, "accounts");
+      initialAccounts.forEach((account) => {
+        const docRef = doc(accountsCollection);
+        batch.set(docRef, account);
+      });
+      await batch.commit();
+      console.log("Database seeded successfully.");
+      toast({
+        title: "Éxito",
+        description: "El plan de cuentas inicial ha sido cargado.",
+      });
+      return true;
+    } catch (error: any) {
+      console.error("Error seeding database: ", error);
+      toast({
+        title: "Error de Carga Inicial",
+        description: `No se pudo cargar el plan de cuentas inicial. Error: ${error.message}`,
+        variant: "destructive",
+        duration: 9000
+      });
+      return false;
+    }
+  }, [toast]);
+
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
     try {
       const accountsCollection = collection(db, "accounts");
+      
+      // Check if there are any accounts
+      const checkQuery = query(accountsCollection, limit(1));
+      const checkSnapshot = await getDocs(checkQuery);
+
+      if (checkSnapshot.empty) {
+        // If no accounts, seed the database
+        const seeded = await seedDatabase();
+        if(!seeded) {
+            setLoading(false);
+            return;
+        };
+      }
+
       const accountsSnapshot = await getDocs(accountsCollection);
       const accountsList = accountsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
       setAccounts(accountsList);
@@ -59,7 +106,7 @@ export default function PlanDeCuentasPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, seedDatabase]);
 
   useEffect(() => {
     fetchAccounts();
@@ -205,7 +252,7 @@ export default function PlanDeCuentasPage() {
             ) : (
                  <TableRow>
                     <TableCell colSpan={6} className="text-center h-24">
-                        No se encontraron cuentas. ¡Agrega una para comenzar!
+                        No se encontraron cuentas.
                     </TableCell>
                 </TableRow>
             )}
@@ -237,3 +284,4 @@ export default function PlanDeCuentasPage() {
     </div>
   );
 }
+
