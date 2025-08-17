@@ -87,7 +87,7 @@ export default function PlanDeCuentasPage() {
                 title: "Éxito",
                 description: `La cuenta "${accountToDelete.nombre}" ha sido eliminada.`,
             });
-            fetchAccounts(); // Refresh data
+            fetchAccounts();
         } catch (error) {
             console.error("Error deleting account: ", error);
             toast({
@@ -105,7 +105,6 @@ export default function PlanDeCuentasPage() {
   const handleSaveAccount = async (accountData: Omit<Account, 'id'>) => {
     try {
       if (selectedAccount && selectedAccount.id) {
-        // Edit
         const accountDoc = doc(db, "accounts", selectedAccount.id);
         await updateDoc(accountDoc, { ...accountData });
         toast({
@@ -113,14 +112,13 @@ export default function PlanDeCuentasPage() {
             description: `La cuenta "${accountData.nombre}" ha sido actualizada.`,
         });
       } else {
-        // Add
         await addDoc(collection(db, "accounts"), accountData);
          toast({
             title: "Éxito",
             description: `La cuenta "${accountData.nombre}" ha sido creada.`,
         });
       }
-      fetchAccounts(); // Refresh data
+      fetchAccounts();
     } catch (error) {
       console.error("Error saving account: ", error);
        toast({
@@ -212,8 +210,7 @@ export default function PlanDeCuentasPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción no se puede deshacer. Esto eliminará permanentemente la cuenta
-               "{accountToDelete?.nombre}".
+              Esta acción no se puede deshacer. Esto eliminará permanentemente la cuenta "{accountToDelete?.nombre}".
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
