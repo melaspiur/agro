@@ -70,21 +70,23 @@ export default function PlanDeCuentasPage() {
   }, [fetchAccounts]);
 
   const handleSeedDatabase = async () => {
+    if (seeding) return; // Previene ejecuciones multiples
     setSeeding(true);
+
     try {
-      console.log("Seeding database...");
       const batch = writeBatch(db);
       initialAccounts.forEach((account) => {
         const docRef = doc(collection(db, "accounts"));
         batch.set(docRef, account);
       });
       await batch.commit();
-      console.log("Database seeded successfully.");
+      
       toast({
         title: "Éxito",
         description: "El plan de cuentas inicial ha sido cargado.",
       });
-      await fetchAccounts(false);
+
+      await fetchAccounts(false); // Refresca la tabla
     } catch (error: any) {
         console.error("Error seeding database: ", error);
         toast({
@@ -94,10 +96,10 @@ export default function PlanDeCuentasPage() {
             duration: 9000
         });
     } finally {
-        setSeeding(false);
+        // No es necesario resetear seeding, ya que solo se debe hacer una vez.
+        // Si se necesita volver a cargar, se debe refrescar la pagina.
     }
   };
-
 
   const handleAddAccount = () => {
     setSelectedAccount(null);
