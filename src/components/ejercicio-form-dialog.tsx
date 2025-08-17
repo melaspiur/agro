@@ -179,7 +179,7 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
                                      <CalendarIcon className="h-4 w-4 opacity-50" />
                                  </Button>
                             </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="start">
+                            <PopoverContent className="w-auto p-0" align="start" side="bottom">
                             <Calendar
                                 mode="single"
                                 selected={field.value}
