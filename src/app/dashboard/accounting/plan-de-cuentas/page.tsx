@@ -42,7 +42,7 @@ export default function PlanDeCuentasPage() {
   const { toast } = useToast();
 
   const fetchAccounts = useCallback(async () => {
-    if (!loading) setLoading(true);
+    setLoading(true);
     try {
       const accountsCollection = collection(db, "accounts");
       const accountsSnapshot = await getDocs(accountsCollection);
@@ -59,7 +59,7 @@ export default function PlanDeCuentasPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast, loading]);
+  }, [toast]);
 
   useEffect(() => {
     fetchAccounts();
@@ -88,7 +88,7 @@ export default function PlanDeCuentasPage() {
                 title: "Éxito",
                 description: `La cuenta "${accountToDelete.nombre}" ha sido eliminada.`,
             });
-            fetchAccounts();
+            fetchAccounts(); // Recargar cuentas
         } catch (error) {
             console.error("Error deleting account: ", error);
             toast({
@@ -119,7 +119,7 @@ export default function PlanDeCuentasPage() {
             description: `La cuenta "${accountData.nombre}" ha sido creada.`,
         });
       }
-      fetchAccounts();
+      fetchAccounts(); // Recargar cuentas
     } catch (error) {
       console.error("Error saving account: ", error);
        toast({
