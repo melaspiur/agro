@@ -8,6 +8,8 @@ import {
   updateDoc,
   deleteDoc,
   doc,
+  writeBatch,
+  getCountFromServer,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -33,11 +35,13 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { initialMediosFinancieros } from "@/lib/seed-data-medios-financieros";
 
 
 export default function MediosFinancierosPage() {
   const [medios, setMedios] = useState<MedioFinanciero[]>([]);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedMedio, setSelectedMedio] = useState<MedioFinanciero | null>(null);
@@ -63,6 +67,40 @@ export default function MediosFinancierosPage() {
       setLoading(false);
     }
   }, [toast]);
+  
+  const seedDatabase = useCallback(async () => {
+    if (seeding) return;
+    setSeeding(true);
+  
+    try {
+      const mediosCollection = collection(db, "mediosFinancieros");
+      const snapshot = await getCountFromServer(mediosCollection);
+  
+      if (snapshot.data().count === 0) {
+        const batch = writeBatch(db);
+        initialMediosFinancieros.forEach((medio) => {
+          const docRef = doc(collection(db, "mediosFinancieros"));
+          batch.set(docRef, medio);
+        });
+        await batch.commit();
+        toast({
+          title: "Éxito",
+          description: "Los medios financieros iniciales han sido cargados.",
+        });
+        await fetchMedios(); 
+      }
+    } catch (error: any) {
+      console.error("Error seeding database: ", error);
+      toast({
+        title: "Error de Carga Inicial",
+        description: `No se pudo cargar la lista de medios financieros. Error: ${error.message}`,
+        variant: "destructive",
+        duration: 9000
+      });
+    } finally {
+      setSeeding(false);
+    }
+  }, [seeding, fetchMedios, toast]);
 
   useEffect(() => {
     fetchMedios();
@@ -242,6 +280,9 @@ export default function MediosFinancierosPage() {
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron medios financieros</h3>
                             <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
+                            <Button onClick={seedDatabase} loading={seeding}>
+                                Cargar Medios Iniciales
+                            </Button>
                         </div>
                     </TableCell>
                 </TableRow>
