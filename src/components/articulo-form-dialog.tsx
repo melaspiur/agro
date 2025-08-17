@@ -69,7 +69,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
       const accountsSnapshot = await getDocs(accountsCollection);
       const accountsList = accountsSnapshot.docs
         .map(doc => ({ id: doc.id, ...doc.data() } as Account))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre));
+        .sort((a, b) => a.codigo.localeCompare(b.codigo));
       setAccounts(accountsList);
     } catch (error) {
       console.error("Error fetching accounts for form: ", error);
