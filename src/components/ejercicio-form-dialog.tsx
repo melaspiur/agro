@@ -87,9 +87,6 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
     },
   });
 
-  const [fechaInicioInput, setFechaInicioInput] = useState("");
-  const [fechaCierreInput, setFechaCierreInput] = useState("");
-
   useEffect(() => {
     if (open) {
       const defaultValues = ejercicio || {
@@ -98,31 +95,26 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
         fechaCierre: undefined,
       };
       form.reset(defaultValues);
-      setFechaInicioInput(defaultValues.fechaInicio ? format(defaultValues.fechaInicio, "dd/MM/yyyy") : "");
-      setFechaCierreInput(defaultValues.fechaCierre ? format(defaultValues.fechaCierre, "dd/MM/yyyy") : "");
     }
   }, [open, ejercicio, form]);
 
   const handleDateParse = (
     inputValue: string,
-    fieldName: "fechaInicio" | "fechaCierre",
-    setInputState: (value: string) => void
+    fieldName: "fechaInicio" | "fechaCierre"
   ) => {
-    // Try parsing ddMMyyyy
-    let parsedDate = parse(inputValue, "ddMMyyyy", new Date());
-    
-    // If invalid, try parsing dd/MM/yyyy
-    if (isNaN(parsedDate.getTime())) {
-      parsedDate = parse(inputValue, "dd/MM/yyyy", new Date());
-    }
-
-    if (!isNaN(parsedDate.getTime())) {
-      form.setValue(fieldName, parsedDate, { shouldValidate: true });
-      setInputState(format(parsedDate, "dd/MM/yyyy"));
+    const numbersOnly = inputValue.replace(/[^0-9]/g, '');
+    if (numbersOnly.length >= 8) {
+        let parsedDate = parse(numbersOnly.slice(0, 8), "ddMMyyyy", new Date());
+        if (!isNaN(parsedDate.getTime())) {
+            form.setValue(fieldName, parsedDate, { shouldValidate: true });
+        } else {
+             form.setValue(fieldName, undefined as any, { shouldValidate: true });
+        }
     } else {
-        form.setValue(fieldName, undefined as any, { shouldValidate: true });
+         form.setValue(fieldName, undefined as any, { shouldValidate: true });
     }
   };
+
 
   function onSubmit(values: z.infer<typeof formSchemaWithUniqueNumber>) {
     onSave(values);
@@ -189,6 +181,11 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
                         />
                       </PopoverContent>
                     </Popover>
+                    <Input
+                        placeholder="O ingresa ddMMyyyy"
+                        onChange={(e) => handleDateParse(e.target.value, "fechaInicio")}
+                        className="mt-2"
+                    />
                   <FormMessage />
                 </FormItem>
               )}
@@ -230,6 +227,11 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
                         />
                       </PopoverContent>
                     </Popover>
+                    <Input
+                        placeholder="O ingresa ddMMyyyy"
+                        onChange={(e) => handleDateParse(e.target.value, "fechaCierre")}
+                        className="mt-2"
+                    />
                   <FormMessage />
                 </FormItem>
               )}
