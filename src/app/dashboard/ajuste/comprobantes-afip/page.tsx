@@ -8,6 +8,8 @@ import {
   updateDoc,
   deleteDoc,
   doc,
+  writeBatch,
+  getCountFromServer,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -33,11 +35,13 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { initialComprobantesAfip } from "@/lib/seed-data-comprobantes-afip";
 
 
 export default function ComprobantesAfipPage() {
   const [comprobantes, setComprobantes] = useState<ComprobanteAfip[]>([]);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedComprobante, setSelectedComprobante] = useState<ComprobanteAfip | null>(null);
@@ -63,6 +67,40 @@ export default function ComprobantesAfipPage() {
       setLoading(false);
     }
   }, [toast]);
+  
+  const seedDatabase = useCallback(async () => {
+    if (seeding) return;
+    setSeeding(true);
+  
+    try {
+      const comprobantesCollection = collection(db, "comprobantesAfip");
+      const snapshot = await getCountFromServer(comprobantesCollection);
+  
+      if (snapshot.data().count === 0) {
+        const batch = writeBatch(db);
+        initialComprobantesAfip.forEach((comprobante) => {
+          const docRef = doc(collection(db, "comprobantesAfip"));
+          batch.set(docRef, comprobante);
+        });
+        await batch.commit();
+        toast({
+          title: "Éxito",
+          description: "Los comprobantes AFIP iniciales han sido cargados.",
+        });
+        await fetchComprobantes(); 
+      }
+    } catch (error: any) {
+      console.error("Error seeding database: ", error);
+      toast({
+        title: "Error de Carga Inicial",
+        description: `No se pudo cargar la lista de comprobantes. Error: ${error.message}`,
+        variant: "destructive",
+        duration: 9000
+      });
+    } finally {
+      setSeeding(false);
+    }
+  }, [seeding, fetchComprobantes, toast]);
 
   useEffect(() => {
     fetchComprobantes();
@@ -242,6 +280,9 @@ export default function ComprobantesAfipPage() {
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron comprobantes</h3>
                             <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
+                             <Button onClick={seedDatabase} loading={seeding}>
+                                Cargar Comprobantes Iniciales
+                            </Button>
                         </div>
                     </TableCell>
                 </TableRow>
