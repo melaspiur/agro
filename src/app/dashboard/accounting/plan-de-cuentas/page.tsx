@@ -77,7 +77,6 @@ export default function PlanDeCuentasPage() {
                 console.log("Database is empty, seeding...");
                 const batch = writeBatch(db);
                 initialAccounts.forEach((account) => {
-                    // Firestore will auto-generate an ID
                     const docRef = doc(collection(db, "accounts"));
                     batch.set(docRef, account);
                 });
@@ -104,8 +103,6 @@ export default function PlanDeCuentasPage() {
         }
     };
     seedAndFetch();
-    // The dependency array is intentionally empty to run this only once on mount.
-    // fetchAccounts is wrapped in useCallback to be stable.
   }, [fetchAccounts, toast]);
 
   const handleAddAccount = () => {
