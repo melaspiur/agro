@@ -1,9 +1,496 @@
+"use client";
 
-export default function ComprobantesComprasPage() {
+import React, { useState, useEffect, useCallback } from "react";
+import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+
+import type { Proveedor } from "@/components/proveedor-form-dialog";
+import type { ComprobanteAfip } from "@/components/comprobante-afip-form-dialog";
+import type { Account } from "@/components/account-form-dialog";
+import type { Articulo } from "@/components/articulo-form-dialog";
+import type { Almacen } from "@/components/almacen-form-dialog";
+import type { Percepcion } from "@/components/percepcion-form-dialog";
+
+const detalleSchema = z.object({
+  cuentaId: z.string().optional(),
+  articuloId: z.string().optional(),
+  almacenId: z.string().optional(),
+  descripcion: z.string().max(50).optional(),
+  cantidad: z.coerce.number().min(0),
+  unitario: z.coerce.number().min(0),
+  tasaIva: z.coerce.number(),
+  exento: z.coerce.number().min(0),
+});
+
+const percepcionSchema = z.object({
+  percepcionId: z.string().min(1, "Debe seleccionar una percepción"),
+  importe: z.coerce.number().min(0, "El importe no puede ser negativo"),
+});
+
+const comprobanteSchema = z.object({
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
+  proveedorId: z.string().min(1, "Debe seleccionar un proveedor"),
+  tipoComprobanteId: z.string().min(1, "Debe seleccionar un tipo de comprobante"),
+  numero: z.string().regex(/^\d{5}\/\d{8}$/, "Formato: 00000/00000000"),
+  fecha: z.date({ required_error: "La fecha es requerida" }),
+  detalles: z.array(detalleSchema).min(1, "Debe haber al menos un renglón en el detalle"),
+  percepciones: z.array(percepcionSchema),
+});
+
+type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
+
+export default function ComprobanteCompraPage() {
+  const { toast } = useToast();
+  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [comprobantesAfip, setComprobantesAfip] = useState<ComprobanteAfip[]>([]);
+  const [cuentas, setCuentas] = useState<Account[]>([]);
+  const [articulos, setArticulos] = useState<Articulo[]>([]);
+  const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+  const [percepciones, setPercepciones] = useState<Percepcion[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [
+        proveedoresSnap,
+        comprobantesAfipSnap,
+        cuentasSnap,
+        articulosSnap,
+        almacenesSnap,
+        percepcionesSnap,
+      ] = await Promise.all([
+        getDocs(collection(db, "proveedores")),
+        getDocs(collection(db, "comprobantesAfip")),
+        getDocs(collection(db, "accounts")),
+        getDocs(collection(db, "articulos")),
+        getDocs(collection(db, "almacenes")),
+        getDocs(collection(db, "percepciones")),
+      ]);
+
+      setProveedores(proveedoresSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor)));
+      setComprobantesAfip(comprobantesAfipSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as ComprobanteAfip)));
+      setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)));
+      setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)));
+      setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)));
+      setPercepciones(percepcionesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Percepcion)));
+
+    } catch (error) {
+      console.error("Error fetching data:", error);
+      toast({
+        title: "Error",
+        description: "No se pudieron cargar los datos necesarios para el formulario.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const form = useForm<ComprobanteFormData>({
+    resolver: zodResolver(comprobanteSchema),
+    defaultValues: {
+      periodo: format(new Date(), "MM/yyyy"),
+      proveedorId: "",
+      tipoComprobanteId: "",
+      numero: "00000/00000000",
+      fecha: new Date(),
+      detalles: [{ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0 }],
+      percepciones: [],
+    },
+  });
+
+  const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({
+    control: form.control,
+    name: "detalles",
+  });
+
+  const { fields: percepcionFields, append: appendPercepcion, remove: removePercepcion } = useFieldArray({
+    control: form.control,
+    name: "percepciones",
+  });
+  
+  const watchDetalles = form.watch("detalles");
+  const watchPercepciones = form.watch("percepciones");
+
+  const totalGravado = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.unitario), 0);
+  const totalIva = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.unitario * item.tasaIva / 100), 0);
+  const totalExento = watchDetalles.reduce((sum, item) => sum + item.exento, 0);
+  const totalPercepciones = watchPercepciones.reduce((sum, item) => sum + item.importe, 0);
+  const totalComprobante = totalGravado + totalIva + totalExento + totalPercepciones;
+
+
+  function onSubmit(data: ComprobanteFormData) {
+    console.log(data);
+    toast({
+      title: "Formulario Enviado (Simulación)",
+      description: "Los datos del comprobante se han registrado en la consola.",
+    });
+  }
+
   return (
-    <div>
+    <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Comprobantes de Compras</h1>
-      <p className="text-muted-foreground">Gestiona tus comprobantes de compra aquí.</p>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Datos del Comprobante</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {/* Periodo */}
+                <FormField
+                  control={form.control}
+                  name="periodo"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Período</FormLabel>
+                      <FormControl>
+                        <Input placeholder="MM/AAAA" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {/* Proveedor */}
+                <FormField
+                  control={form.control}
+                  name="proveedorId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Proveedor</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione un proveedor..." />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {proveedores.map(p => <SelectItem key={p.id} value={p.id!}>{p.cuit} - {p.nombre}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 {/* Tipo de Comprobante */}
+                <FormField
+                  control={form.control}
+                  name="tipoComprobanteId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tipo de Comprobante</FormLabel>
+                       <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione un tipo..." />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {comprobantesAfip.map(c => <SelectItem key={c.id} value={c.id!}>{c.codigo} - {c.nombre}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {/* Numero */}
+                <FormField
+                  control={form.control}
+                  name="numero"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Número</FormLabel>
+                      <FormControl>
+                        <Input placeholder="00000/00000000" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {/* Fecha */}
+                <FormField
+                  control={form.control}
+                  name="fecha"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>Fecha del Comprobante</FormLabel>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant={"outline"}
+                              className={cn(
+                                "w-full pl-3 text-left font-normal",
+                                !field.value && "text-muted-foreground"
+                              )}
+                            >
+                              {field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione una fecha</span>}
+                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </CardContent>
+          </Card>
+          
+          {/* Detalles */}
+          <Card>
+             <CardHeader>
+                 <CardTitle>Detalle del Comprobante</CardTitle>
+             </CardHeader>
+             <CardContent>
+                <div className="w-full overflow-x-auto">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="min-w-[200px]">Cuenta</TableHead>
+                                <TableHead className="min-w-[200px]">Artículo</TableHead>
+                                <TableHead className="min-w-[150px]">Almacén</TableHead>
+                                <TableHead className="min-w-[200px]">Descripción</TableHead>
+                                <TableHead className="min-w-[100px] text-right">Cantidad</TableHead>
+                                <TableHead className="min-w-[120px] text-right">Unitario</TableHead>
+                                <TableHead className="min-w-[100px]">Tasa IVA</TableHead>
+                                <TableHead className="min-w-[120px] text-right">Exento</TableHead>
+                                <TableHead className="min-w-[150px] text-right">Subtotal</TableHead>
+                                <TableHead><span className="sr-only">Acción</span></TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {detalleFields.map((field, index) => {
+                                const cantidad = form.watch(`detalles.${index}.cantidad`) || 0;
+                                const unitario = form.watch(`detalles.${index}.unitario`) || 0;
+                                const tasaIva = form.watch(`detalles.${index}.tasaIva`) || 0;
+                                const exento = form.watch(`detalles.${index}.exento`) || 0;
+                                const totalIva = (cantidad * unitario * tasaIva) / 100;
+                                const subtotal = (cantidad * unitario) + totalIva + exento;
+                                return (
+                                <TableRow key={field.id}>
+                                    <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.cuentaId`}
+                                            control={form.control}
+                                            render={({ field }) => (
+                                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
+                                                    <SelectTrigger><SelectValue placeholder="Cuenta..." /></SelectTrigger>
+                                                    <SelectContent>
+                                                        {cuentas.map(c => <SelectItem key={c.id} value={c.id!}>{c.codigo} - {c.nombre}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            )}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.articuloId`}
+                                            control={form.control}
+                                            render={({ field }) => (
+                                                 <Select onValueChange={(value) => {
+                                                        field.onChange(value);
+                                                        const articulo = articulos.find(a => a.id === value);
+                                                        const cuenta = cuentas.find(c => c.codigo === articulo?.cuentaContable);
+                                                        if (cuenta) {
+                                                            form.setValue(`detalles.${index}.cuentaId`, cuenta.id, { shouldValidate: true });
+                                                        }
+                                                    }} defaultValue={field.value} disabled={loading}>
+                                                    <SelectTrigger><SelectValue placeholder="Artículo..." /></SelectTrigger>
+                                                    <SelectContent>
+                                                        {articulos.map(a => <SelectItem key={a.id} value={a.id!}>{a.codigo} - {a.nombre}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            )}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.almacenId`}
+                                            control={form.control}
+                                            render={({ field }) => (
+                                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
+                                                    <SelectTrigger><SelectValue placeholder="Almacén..." /></SelectTrigger>
+                                                    <SelectContent>
+                                                        {almacenes.map(a => <SelectItem key={a.id} value={a.id!}>{a.codigo} - {a.nombre}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            )}
+                                        />
+                                    </TableCell>
+                                     <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.descripcion`}
+                                            control={form.control}
+                                            render={({ field }) => <Input {...field} placeholder="Descripción..." />}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.cantidad`}
+                                            control={form.control}
+                                            render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.unitario`}
+                                            control={form.control}
+                                            render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                         <Controller
+                                            name={`detalles.${index}.tasaIva`}
+                                            control={form.control}
+                                            render={({ field }) => (
+                                                <Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}>
+                                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        {[0, 2, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            )}
+                                        />
+                                    </TableCell>
+                                     <TableCell>
+                                        <Controller
+                                            name={`detalles.${index}.exento`}
+                                            control={form.control}
+                                            render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                        />
+                                    </TableCell>
+                                    <TableCell className="text-right font-medium">
+                                        {subtotal.toFixed(2)}
+                                    </TableCell>
+                                    <TableCell>
+                                        <Button variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}>
+                                            <Trash2 className="h-4 w-4 text-destructive" />
+                                        </Button>
+                                    </TableCell>
+                                </TableRow>
+                            )}})
+                        </TableBody>
+                    </Table>
+                </div>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0 })}>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón
+                </Button>
+             </CardContent>
+          </Card>
+          
+           {/* Percepciones y Totales */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Percepciones</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                         <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Percepción</TableHead>
+                                    <TableHead className="text-right">Importe</TableHead>
+                                    <TableHead><span className="sr-only">Acción</span></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {percepcionFields.map((field, index) => (
+                                    <TableRow key={field.id}>
+                                        <TableCell>
+                                            <Controller
+                                                name={`percepciones.${index}.percepcionId`}
+                                                control={form.control}
+                                                render={({ field }) => (
+                                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
+                                                        <SelectTrigger><SelectValue placeholder="Percepción..." /></SelectTrigger>
+                                                        <SelectContent>
+                                                            {percepciones.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}
+                                                        </SelectContent>
+                                                    </Select>
+                                                )}
+                                            />
+                                        </TableCell>
+                                        <TableCell>
+                                            <Controller
+                                                name={`percepciones.${index}.importe`}
+                                                control={form.control}
+                                                render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                            />
+                                        </TableCell>
+                                         <TableCell>
+                                            <Button variant="ghost" size="icon" onClick={() => removePercepcion(index)}>
+                                                <Trash2 className="h-4 w-4 text-destructive" />
+                                            </Button>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                         </Table>
+                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ percepcionId: '', importe: 0 })}>
+                             <PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción
+                        </Button>
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Totales del Comprobante</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        <div className="flex justify-between items-center font-medium">
+                            <FormLabel>Total Gravado:</FormLabel>
+                            <span>${totalGravado.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between items-center font-medium">
+                            <FormLabel>Total Exento:</FormLabel>
+                            <span>${totalExento.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between items-center font-medium">
+                            <FormLabel>Total IVA:</FormLabel>
+                            <span>${totalIva.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between items-center font-medium">
+                            <FormLabel>Total Percepciones:</FormLabel>
+                            <span>${totalPercepciones.toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4">
+                            <FormLabel>TOTAL:</FormLabel>
+                            <span>${totalComprobante.toFixed(2)}</span>
+                        </div>
+                    </CardContent>
+                     <CardFooter>
+                        <Button type="submit" className="w-full" loading={loading}>Guardar Comprobante</Button>
+                    </CardFooter>
+                </Card>
+            </div>
+        </form>
+      </Form>
     </div>
   );
 }
+    
