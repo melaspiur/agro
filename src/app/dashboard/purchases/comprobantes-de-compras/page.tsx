@@ -86,9 +86,9 @@ export default function ComprobanteCompraPage() {
 
       setProveedores(proveedoresSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor)).sort((a, b) => a.nombre.localeCompare(b.nombre)));
       setComprobantesAfip(comprobantesAfipSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as ComprobanteAfip)).sort((a, b) => a.codigo - b.codigo));
-      setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)));
-      setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)));
-      setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)));
+      setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
+      setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
+      setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a, b) => a.codigo - b.codigo));
       setPercepciones(percepcionesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Percepcion)));
 
     } catch (error) {
