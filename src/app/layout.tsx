@@ -4,7 +4,7 @@ import { AuthProvider } from '@/context/auth-context';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'AdminLite',
+  title: 'AgroMel',
   description: 'Panel de administración para tu negocio',
 };
 
