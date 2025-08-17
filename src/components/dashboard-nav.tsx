@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Calculator,
+  Receipt,
   ShoppingCart,
   Store,
   Boxes,
   Banknote,
   LayoutDashboard,
   ChevronDown,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -29,7 +30,7 @@ const menuItems = [
   },
   {
     label: "Contabilidad",
-    icon: Calculator,
+    icon: Receipt,
     href: "/dashboard/accounting",
     subItems: [
       {
@@ -98,6 +99,18 @@ const menuItems = [
       },
       { href: "/dashboard/finance/movimientos", label: "Movimientos" },
       { href: "/dashboard/finance/varios", label: "Varios" },
+    ],
+  },
+   {
+    label: "Ajuste",
+    icon: Settings,
+    href: "/dashboard/ajuste",
+    subItems: [
+      {
+        href: "/dashboard/ajuste/comprobantes-afip",
+        label: "Comprobantes Afip",
+      },
+      { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
     ],
   },
 ];
