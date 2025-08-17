@@ -394,7 +394,8 @@ export default function ComprobanteCompraPage() {
                                         </Button>
                                     </TableCell>
                                 </TableRow>
-                            )}})
+                                );
+                            })}
                         </TableBody>
                     </Table>
                 </div>
