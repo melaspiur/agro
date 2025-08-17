@@ -42,23 +42,24 @@ export default function PlanDeCuentasPage() {
   const { toast } = useToast();
 
   const fetchAccounts = useCallback(async () => {
-    setLoading(true);
+    if (!loading) setLoading(true);
     try {
       const accountsCollection = collection(db, "accounts");
       const accountsSnapshot = await getDocs(accountsCollection);
       const accountsList = accountsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
       setAccounts(accountsList);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error fetching accounts: ", error);
       toast({
-        title: "Error",
-        description: "No se pudieron cargar las cuentas.",
+        title: "Error de Carga",
+        description: `No se pudieron cargar las cuentas. Es posible que necesites ajustar las reglas de seguridad de Firestore. Error: ${error.message}`,
         variant: "destructive",
+        duration: 9000
       });
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, loading]);
 
   useEffect(() => {
     fetchAccounts();
@@ -133,10 +134,6 @@ export default function PlanDeCuentasPage() {
   
   const sortedAccounts = [...accounts].sort((a, b) => a.codigo.localeCompare(b.codigo));
 
-  if (loading) {
-      return <Loader />;
-  }
-
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -165,37 +162,53 @@ export default function PlanDeCuentasPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sortedAccounts.map((account) => (
-              <TableRow key={account.id}>
-                <TableCell className="font-medium">{account.codigo}</TableCell>
-                <TableCell>{account.nombre}</TableCell>
-                <TableCell className="text-center">
-                  <Checkbox checked={account.movimiento} disabled />
-                </TableCell>
-                <TableCell className="text-center">
-                  <Checkbox checked={account.monetario} disabled />
-                </TableCell>
-                <TableCell className="text-center">{account.categoria}</TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" className="h-8 w-8 p-0">
-                        <span className="sr-only">Abrir menú</span>
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => handleEditAccount(account)}>
-                        Editar
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => openDeleteConfirm(account)} className="text-destructive focus:text-destructive">
-                        Eliminar
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
+            {loading ? (
+                <TableRow>
+                    <TableCell colSpan={6}>
+                        <div className="flex justify-center py-8">
+                             <Loader className="h-auto"/>
+                        </div>
+                    </TableCell>
+                </TableRow>
+            ) : sortedAccounts.length > 0 ? (
+              sortedAccounts.map((account) => (
+                <TableRow key={account.id}>
+                  <TableCell className="font-medium">{account.codigo}</TableCell>
+                  <TableCell>{account.nombre}</TableCell>
+                  <TableCell className="text-center">
+                    <Checkbox checked={account.movimiento} disabled />
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Checkbox checked={account.monetario} disabled />
+                  </TableCell>
+                  <TableCell className="text-center">{account.categoria}</TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
+                          <span className="sr-only">Abrir menú</span>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleEditAccount(account)}>
+                          Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openDeleteConfirm(account)} className="text-destructive focus:text-destructive">
+                          Eliminar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+                 <TableRow>
+                    <TableCell colSpan={6} className="text-center h-24">
+                        No se encontraron cuentas. ¡Agrega una para comenzar!
+                    </TableCell>
+                </TableRow>
+            )}
           </TableBody>
         </Table>
       </div>
