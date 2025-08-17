@@ -16,6 +16,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const baseSchema = z.object({
   numero: z.coerce
@@ -35,6 +37,7 @@ const baseSchema = z.object({
     .int({ message: "El número debe ser un entero." })
     .min(1, { message: "El número de ejercicio debe ser como mínimo 1." })
     .max(200, { message: "El número de ejercicio no puede ser mayor a 200." }),
+  activado: z.boolean().default(false),
   fechaInicio: z.date({
     required_error: "La fecha de inicio es requerida.",
   }),
@@ -82,6 +85,7 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
     resolver: zodResolver(formSchemaWithUniqueNumber),
     defaultValues: ejercicio || {
       numero: undefined,
+      activado: false,
       fechaInicio: undefined,
       fechaCierre: undefined,
     },
@@ -94,11 +98,17 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
     if (open) {
       const defaultValues = ejercicio || {
         numero: '' as any,
+        activado: false,
         fechaInicio: undefined,
         fechaCierre: undefined,
       };
       form.reset(defaultValues);
-      setManualDateInput({ inicio: '', cierre: '' });
+      
+      // Also reset manual inputs based on the ejercicio prop
+      setManualDateInput({
+        inicio: ejercicio?.fechaInicio ? format(ejercicio.fechaInicio, "dd/MM/yyyy") : '',
+        cierre: ejercicio?.fechaCierre ? format(ejercicio.fechaCierre, "dd/MM/yyyy") : '',
+      });
     }
   }, [open, ejercicio, form]);
   
@@ -110,11 +120,13 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
     const rawValue = e.target.value;
     setManualDateInput(prev => ({ ...prev, [manualFieldName]: rawValue }));
 
+    // Try to parse the date when the input has 8 digits
     const numbersOnly = rawValue.replace(/[^0-9]/g, '');
     if (numbersOnly.length === 8) {
       const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
       if (!isNaN(parsedDate.getTime())) {
         form.setValue(fieldName, parsedDate, { shouldValidate: true });
+        // Update the manual input to the formatted date
          setManualDateInput(prev => ({ ...prev, [manualFieldName]: format(parsedDate, "dd/MM/yyyy") }));
       }
     }
@@ -160,6 +172,28 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
                 </FormItem>
               )}
             />
+             <FormField
+                control={form.control}
+                name="activado"
+                render={({ field }) => (
+                    <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-3">
+                    <FormControl>
+                        <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        />
+                    </FormControl>
+                    <div className="space-y-1 leading-none">
+                        <FormLabel>
+                        Activado
+                        </FormLabel>
+                         <FormDescription className="text-xs">
+                           Indica si el ejercicio está activo.
+                        </FormDescription>
+                    </div>
+                    </FormItem>
+                )}
+                />
             <FormField
               control={form.control}
               name="fechaInicio"
@@ -169,11 +203,11 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
                   <Popover>
                     <div className="relative flex items-center">
                         <FormControl>
-                            <Input
+                             <Input
                                 placeholder="dd/MM/yyyy"
-                                value={field.value ? format(field.value, "dd/MM/yyyy") : manualDateInput.inicio}
+                                value={manualDateInput.inicio}
                                 onChange={(e) => handleManualDateChange(e, "fechaInicio", "inicio")}
-                            />
+                              />
                         </FormControl>
                         <PopoverTrigger asChild>
                             <Button
@@ -214,7 +248,7 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
                             <FormControl>
                                 <Input
                                     placeholder="dd/MM/yyyy"
-                                    value={field.value ? format(field.value, "dd/MM/yyyy") : manualDateInput.cierre}
+                                    value={manualDateInput.cierre}
                                     onChange={(e) => handleManualDateChange(e, "fechaCierre", "cierre")}
                                 />
                             </FormControl>

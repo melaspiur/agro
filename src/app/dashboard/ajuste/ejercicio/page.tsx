@@ -34,6 +34,7 @@ import { format } from "date-fns";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { Checkbox } from "@/components/ui/checkbox";
 
 
 export default function EjercicioPage() {
@@ -149,11 +150,12 @@ export default function EjercicioPage() {
     const doc = new jsPDF();
     doc.text("Listado de Ejercicios Contables", 14, 16);
     (doc as any).autoTable({
-      head: [['Número', 'Fecha de Inicio', 'Fecha de Cierre']],
+      head: [['Número', 'Fecha de Inicio', 'Fecha de Cierre', 'Activado']],
       body: sortedEjercicios.map(e => [
         e.numero,
         format(e.fechaInicio, 'dd/MM/yyyy'),
         format(e.fechaCierre, 'dd/MM/yyyy'),
+        e.activado ? 'Sí' : 'No',
       ]),
       startY: 20,
     });
@@ -166,6 +168,7 @@ export default function EjercicioPage() {
         'Número': e.numero,
         'Fecha de Inicio': format(e.fechaInicio, 'dd/MM/yyyy'),
         'Fecha de Cierre': format(e.fechaCierre, 'dd/MM/yyyy'),
+        'Activado': e.activado ? 'Sí' : 'No',
       }))
     );
     const workbook = XLSX.utils.book_new();
@@ -205,6 +208,7 @@ export default function EjercicioPage() {
               <TableHead>Número</TableHead>
               <TableHead>Fecha de Inicio</TableHead>
               <TableHead>Fecha de Cierre</TableHead>
+              <TableHead className="text-center">Activado</TableHead>
               <TableHead>
                 <span className="sr-only">Acciones</span>
               </TableHead>
@@ -213,7 +217,7 @@ export default function EjercicioPage() {
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={4}>
+                    <TableCell colSpan={5}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -225,6 +229,9 @@ export default function EjercicioPage() {
                   <TableCell className="font-medium">{ejercicio.numero}</TableCell>
                   <TableCell>{format(ejercicio.fechaInicio, 'dd/MM/yyyy')}</TableCell>
                   <TableCell>{format(ejercicio.fechaCierre, 'dd/MM/yyyy')}</TableCell>
+                   <TableCell className="text-center">
+                    <Checkbox checked={ejercicio.activado} disabled />
+                  </TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -247,7 +254,7 @@ export default function EjercicioPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={4} className="text-center h-48">
+                    <TableCell colSpan={5} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron ejercicios</h3>
