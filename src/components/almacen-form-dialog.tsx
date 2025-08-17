@@ -57,7 +57,7 @@ export function AlmacenFormDialog({ open, onOpenChange, onSave, almacen }: Almac
   useEffect(() => {
     if (open) {
       form.reset(almacen || {
-        codigo: undefined,
+        codigo: '' as any, // Prevent uncontrolled to controlled error
         nombre: "",
       });
     }
