@@ -73,12 +73,12 @@ export default function PlanDeCuentasPage() {
             const checkQuery = query(accountsCollection, limit(1));
             const checkSnapshot = await getDocs(checkQuery);
 
-            let accountsList: Account[] = [];
             if (checkSnapshot.empty) {
                 console.log("Database is empty, seeding...");
                 const batch = writeBatch(db);
                 initialAccounts.forEach((account) => {
-                    const docRef = doc(accountsCollection);
+                    // Firestore will auto-generate an ID
+                    const docRef = doc(collection(db, "accounts"));
                     batch.set(docRef, account);
                 });
                 await batch.commit();
@@ -87,18 +87,10 @@ export default function PlanDeCuentasPage() {
                     title: "Éxito",
                     description: "El plan de cuentas inicial ha sido cargado.",
                 });
-                
-                // After seeding, fetch the data again to get IDs
-                const newSnapshot = await getDocs(accountsCollection);
-                accountsList = newSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
-
-            } else {
-                 accountsList = checkSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
-                 // Fetch all accounts if not empty
-                 const allSnapshot = await getDocs(accountsCollection);
-                 accountsList = allSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
             }
-             setAccounts(accountsList);
+            // Always fetch after checking/seeding
+            await fetchAccounts(false);
+
         } catch (error: any) {
             console.error("Error seeding or fetching database: ", error);
             toast({
@@ -112,7 +104,9 @@ export default function PlanDeCuentasPage() {
         }
     };
     seedAndFetch();
-  }, [toast]);
+    // The dependency array is intentionally empty to run this only once on mount.
+    // fetchAccounts is wrapped in useCallback to be stable.
+  }, [fetchAccounts, toast]);
 
   const handleAddAccount = () => {
     setSelectedAccount(null);
