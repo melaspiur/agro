@@ -232,7 +232,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
             {/* This button is a label for the actual submit button inside the form */}
             <Button asChild>
-                <label htmlFor="proveedor-form-submit-button">Guardar</label>
+                <label htmlFor="proveedor-form-submit-button" className="cursor-pointer">Guardar</label>
             </Button>
         </DialogFooter>
       </DialogContent>
