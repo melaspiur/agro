@@ -1,0 +1,234 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import * as z from "zod";
+import { useEffect } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from "@/components/ui/dialog";
+
+// Función de validación de CUIT
+const validateCuit = (cuit: string): boolean => {
+  if (typeof cuit !== 'string' || cuit.length !== 11 || !/^\d+$/.test(cuit)) {
+    return false;
+  }
+
+  const cuitArray = cuit.split('').map(Number);
+  const DNI = cuitArray.slice(2, 10);
+  const verificador = cuitArray[10];
+
+  const coeficientes = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  let suma = 0;
+  for (let i = 0; i < 10; i++) {
+    suma += cuitArray[i] * coeficientes[i];
+  }
+
+  const resto = suma % 11;
+  const digitoVerificadorCalculado = resto === 0 ? 0 : (resto === 1 ? 9 : 11 - resto);
+
+  return verificador === digitoVerificadorCalculado;
+};
+
+
+const proveedorSchemaBase = z.object({
+  cuit: z.string()
+    .length(11, { message: "El CUIT debe tener 11 dígitos." })
+    .regex(/^\d{11}$/, { message: "El CUIT debe contener solo números." })
+    .refine(validateCuit, { message: "El CUIT ingresado no es válido." }),
+  nombre: z.string()
+    .min(1, { message: "El nombre es requerido." })
+    .max(60, { message: "El nombre no puede tener más de 60 caracteres." }),
+  domicilio: z.string()
+    .min(1, { message: "El domicilio es requerido." })
+    .max(60, { message: "El domicilio no puede tener más de 60 caracteres." }),
+  localidad: z.string().min(1, { message: "La localidad es requerida." }),
+  provincia: z.string().min(1, { message: "La provincia es requerida." }),
+  mail: z.string().email({ message: "El formato del mail no es válido." }),
+  telefono: z.string().min(1, { message: "El teléfono es requerido." }),
+});
+
+export type Proveedor = z.infer<typeof proveedorSchemaBase> & { id?: string };
+
+interface ProveedorFormDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSave: (proveedor: Omit<Proveedor, 'id'>) => Promise<void>;
+  proveedor: Proveedor | null;
+  existingCuits: string[];
+}
+
+export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, existingCuits }: ProveedorFormDialogProps) {
+
+  const formSchema = proveedorSchemaBase.refine(
+    (data) => {
+      if (proveedor && proveedor.cuit === data.cuit) {
+        return true;
+      }
+      return !existingCuits.includes(data.cuit);
+    },
+    {
+      message: "Este CUIT ya está registrado.",
+      path: ["cuit"],
+    }
+  );
+
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: proveedor || {
+      cuit: "",
+      nombre: "",
+      domicilio: "",
+      localidad: "",
+      provincia: "",
+      mail: "",
+      telefono: "",
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      form.reset(proveedor || {
+        cuit: "",
+        nombre: "",
+        domicilio: "",
+        localidad: "",
+        provincia: "",
+        mail: "",
+        telefono: "",
+      });
+    }
+  }, [open, proveedor, form]);
+
+  function onSubmit(values: z.infer<typeof formSchema>) {
+    onSave(values);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{proveedor ? "Editar Proveedor" : "Crear Nuevo Proveedor"}</DialogTitle>
+          <DialogDescription>
+            {proveedor ? "Modifica los detalles del proveedor." : "Completa los detalles para crear un nuevo proveedor."}
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
+            <FormField
+              control={form.control}
+              name="cuit"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>CUIT</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Ej: 30708090105" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="nombre"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Nombre o Razón Social</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Nombre del proveedor" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="domicilio"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Domicilio</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Calle y número" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="localidad"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Localidad</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Ciudad o localidad" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="provincia"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Provincia</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Provincia" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="mail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <FormControl>
+                    <Input placeholder="email@ejemplo.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="telefono"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Teléfono</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Número de teléfono" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+              <Button type="submit">Guardar</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}

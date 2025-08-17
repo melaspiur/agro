@@ -1,9 +1,286 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  collection,
+  getDocs,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown } from "lucide-react";
+import { ProveedorFormDialog, Proveedor } from "@/components/proveedor-form-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
 export default function ProveedoresPage() {
+  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+  const [selectedProveedor, setSelectedProveedor] = useState<Proveedor | null>(null);
+  const [proveedorToDelete, setProveedorToDelete] = useState<Proveedor | null>(null);
+  const { toast } = useToast();
+
+  const fetchProveedores = useCallback(async () => {
+    setLoading(true);
+    try {
+      const proveedoresCollection = collection(db, "proveedores");
+      const proveedoresSnapshot = await getDocs(proveedoresCollection);
+      const proveedoresList = proveedoresSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor));
+      setProveedores(proveedoresList);
+    } catch (error: any) {
+      console.error("Error fetching proveedores: ", error);
+      toast({
+        title: "Error de Carga",
+        description: `No se pudieron cargar los proveedores. Error: ${error.message}`,
+        variant: "destructive",
+        duration: 9000
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchProveedores();
+  }, [fetchProveedores]);
+
+  const handleAddProveedor = () => {
+    setSelectedProveedor(null);
+    setIsDialogOpen(true);
+  };
+
+  const handleEditProveedor = (proveedor: Proveedor) => {
+    setSelectedProveedor(proveedor);
+    setIsDialogOpen(true);
+  };
+
+  const openDeleteConfirm = (proveedor: Proveedor) => {
+    setProveedorToDelete(proveedor);
+    setIsAlertDialogOpen(true);
+  };
+
+  const handleDeleteProveedor = async () => {
+    if (proveedorToDelete && proveedorToDelete.id) {
+        try {
+            await deleteDoc(doc(db, "proveedores", proveedorToDelete.id));
+            toast({
+                title: "Éxito",
+                description: `El proveedor "${proveedorToDelete.nombre}" ha sido eliminado.`,
+            });
+            await fetchProveedores();
+        } catch (error) {
+            console.error("Error deleting proveedor: ", error);
+            toast({
+                title: "Error",
+                description: "No se pudo eliminar el proveedor.",
+                variant: "destructive",
+            });
+        } finally {
+            setProveedorToDelete(null);
+        }
+    }
+    setIsAlertDialogOpen(false);
+  };
+
+  const handleSaveProveedor = async (proveedorData: Omit<Proveedor, 'id'>) => {
+    try {
+      if (selectedProveedor && selectedProveedor.id) {
+        const proveedorDoc = doc(db, "proveedores", selectedProveedor.id);
+        await updateDoc(proveedorDoc, { ...proveedorData });
+        toast({
+            title: "Éxito",
+            description: `El proveedor "${proveedorData.nombre}" ha sido actualizado.`,
+        });
+      } else {
+        await addDoc(collection(db, "proveedores"), proveedorData);
+         toast({
+            title: "Éxito",
+            description: `El proveedor "${proveedorData.nombre}" ha sido creado.`,
+        });
+      }
+      await fetchProveedores();
+    } catch (error) {
+      console.error("Error saving proveedor: ", error);
+       toast({
+        title: "Error",
+        description: "No se pudo guardar el proveedor.",
+        variant: "destructive",
+      });
+    } finally {
+        setIsDialogOpen(false);
+    }
+  };
+
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    doc.text("Listado de Proveedores", 14, 16);
+    (doc as any).autoTable({
+      head: [['CUIT', 'Nombre', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
+      body: sortedProveedores.map(p => [
+        p.cuit,
+        p.nombre,
+        p.domicilio,
+        p.localidad,
+        p.provincia,
+        p.mail,
+        p.telefono,
+      ]),
+      startY: 20,
+    });
+    doc.save('listado-proveedores.pdf');
+  };
+
+  const handleExportExcel = () => {
+    const worksheet = XLSX.utils.json_to_sheet(
+      sortedProveedores.map(p => ({
+        'CUIT': p.cuit,
+        'Nombre': p.nombre,
+        'Domicilio': p.domicilio,
+        'Localidad': p.localidad,
+        'Provincia': p.provincia,
+        'Email': p.mail,
+        'Teléfono': p.telefono,
+      }))
+    );
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Proveedores');
+    XLSX.writeFile(workbook, 'listado-proveedores.xlsx');
+  };
+
+  const sortedProveedores = [...proveedores].sort((a, b) => a.nombre.localeCompare(b.nombre));
+
   return (
-    <div>
-      <h1 className="text-3xl font-bold tracking-tight">Proveedores</h1>
-      <p className="text-muted-foreground">Gestiona tus proveedores aquí.</p>
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Proveedores</h1>
+          <p className="text-muted-foreground">Gestiona tus proveedores aquí.</p>
+        </div>
+        <div className="flex gap-2">
+            <Button onClick={handleExportPDF} variant="outline" disabled={proveedores.length === 0}>
+                <FileText className="mr-2 h-4 w-4" />
+                Exportar a PDF
+            </Button>
+            <Button onClick={handleExportExcel} variant="outline" disabled={proveedores.length === 0}>
+                <FileDown className="mr-2 h-4 w-4" />
+                Exportar a Excel
+            </Button>
+            <Button onClick={handleAddProveedor}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Agregar Proveedor
+            </Button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>CUIT</TableHead>
+              <TableHead>Nombre</TableHead>
+              <TableHead>Localidad</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>
+                <span className="sr-only">Acciones</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+                <TableRow>
+                    <TableCell colSpan={5}>
+                        <div className="flex justify-center py-8">
+                             <Loader className="h-auto"/>
+                        </div>
+                    </TableCell>
+                </TableRow>
+            ) : sortedProveedores.length > 0 ? (
+              sortedProveedores.map((proveedor) => (
+                <TableRow key={proveedor.id}>
+                  <TableCell className="font-medium">{proveedor.cuit}</TableCell>
+                  <TableCell>{proveedor.nombre}</TableCell>
+                  <TableCell>{proveedor.localidad}</TableCell>
+                  <TableCell>{proveedor.mail}</TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
+                          <span className="sr-only">Abrir menú</span>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleEditProveedor(proveedor)}>
+                          Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openDeleteConfirm(proveedor)} className="text-destructive focus:text-destructive">
+                          Eliminar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+                 <TableRow>
+                    <TableCell colSpan={5} className="text-center h-48">
+                        <div className="flex flex-col items-center gap-4">
+                            <ServerCrash className="w-16 h-16 text-muted-foreground" />
+                            <h3 className="text-lg font-semibold">No se encontraron proveedores</h3>
+                            <p className="text-muted-foreground">Puedes empezar creando uno nuevo.</p>
+                        </div>
+                    </TableCell>
+                </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+       <ProveedorFormDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        onSave={handleSaveProveedor}
+        proveedor={selectedProveedor}
+        existingCuits={proveedores.map(p => p.cuit)}
+      />
+      <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. Esto eliminará permanentemente al proveedor "{proveedorToDelete?.nombre}".
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteProveedor} className="bg-destructive hover:bg-destructive/90">
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
