@@ -81,7 +81,6 @@ export default function PlanDeCuentasPage() {
 
   const handleDeleteAccount = async () => {
     if (accountToDelete && accountToDelete.id) {
-        setLoading(true);
         try {
             await deleteDoc(doc(db, "accounts", accountToDelete.id));
             toast({
@@ -98,14 +97,12 @@ export default function PlanDeCuentasPage() {
             });
         } finally {
             setAccountToDelete(null);
-            setLoading(false);
         }
     }
     setIsAlertDialogOpen(false);
   };
 
-  const handleSaveAccount = async (accountData: Account) => {
-    setLoading(true);
+  const handleSaveAccount = async (accountData: Omit<Account, 'id'>) => {
     try {
       if (selectedAccount && selectedAccount.id) {
         // Edit
@@ -132,7 +129,6 @@ export default function PlanDeCuentasPage() {
         variant: "destructive",
       });
     } finally {
-        setLoading(false);
         setIsDialogOpen(false);
     }
   };

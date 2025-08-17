@@ -51,7 +51,7 @@ export type Account = z.infer<typeof accountSchema> & { id?: string };
 interface AccountFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (account: Account) => Promise<void>;
+  onSave: (account: Omit<Account, 'id'>) => Promise<void>;
   account: Account | null;
 }
 
