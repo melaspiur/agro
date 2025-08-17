@@ -90,7 +90,7 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
   useEffect(() => {
     if (open) {
       form.reset(ejercicio || {
-        numero: undefined,
+        numero: '' as any, // Prevent uncontrolled to controlled error
         fechaInicio: undefined,
         fechaCierre: undefined,
       });
