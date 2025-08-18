@@ -153,7 +153,7 @@ export default function ComprobanteCompraPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Comprobantes de Compras</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Nuevo Comprobante de Compra</h1>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <Card>
