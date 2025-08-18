@@ -4,7 +4,6 @@ import { DollarSign, ShoppingCart, Package, CreditCard } from "lucide-react";
 export default function Dashboard() {
   return (
     <div className="flex flex-1 flex-col gap-4">
-       <h1 className="text-2xl font-semibold">Dashboard</h1>
       <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

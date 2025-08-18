@@ -9,17 +9,22 @@ import {
   Boxes,
   Banknote,
   LayoutDashboard,
-  ChevronDown,
   Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  Menubar,
+  MenubarContent,
+  MenubarItem,
+  MenubarMenu,
+  MenubarTrigger,
+} from "@/components/ui/menubar";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import React from "react";
-import { Logo } from "./logo";
+import { ChevronDown } from "lucide-react";
 
 const menuItems = [
   {
@@ -119,73 +124,99 @@ const menuItems = [
 export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname();
 
-  const navContent = (
-    <nav className="grid items-start px-2 text-sm font-medium lg:px-4">
-      {menuItems.map((item) =>
-        item.subItems && item.subItems.length > 0 ? (
-          <Collapsible key={item.href} defaultOpen={pathname.startsWith(item.href)}>
-            <CollapsibleTrigger asChild>
-              <div
-                className={cn(
-                  "group flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                  { "bg-muted text-primary": pathname.startsWith(item.href) }
-                )}
-              >
-                <div className="flex items-center gap-3">
-                  <item.icon className="h-4 w-4" />
-                  {item.label}
-                </div>
-                <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-              </div>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="ml-7 mt-2 space-y-2">
-              {item.subItems.map((subItem) => (
-                <Link
-                  key={subItem.href}
-                  href={subItem.href}
-                  className={cn(
-                    "block rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                    {
-                      "bg-muted text-primary": pathname === subItem.href,
-                    }
-                  )}
-                >
-                  {subItem.label}
-                </Link>
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
-        ) : (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-              {
-                "bg-muted text-primary": pathname === item.href,
-              }
-            )}
-          >
-            <item.icon className="h-4 w-4" />
-            {item.label}
-          </Link>
-        )
-      )}
-    </nav>
-  );
-
   if (isMobile) {
-    return navContent;
+    // Mobile navigation remains a vertical list inside the sheet
+     return (
+        <nav className="grid items-start px-2 text-sm font-medium lg:px-4 mt-4">
+        {menuItems.map((item) =>
+            item.subItems && item.subItems.length > 0 ? (
+            <Collapsible key={item.href} defaultOpen={pathname.startsWith(item.href)}>
+                <CollapsibleTrigger asChild>
+                <div
+                    className={cn(
+                    "group flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                    { "text-primary": pathname.startsWith(item.href) }
+                    )}
+                >
+                    <div className="flex items-center gap-3">
+                    <item.icon className="h-4 w-4" />
+                    {item.label}
+                    </div>
+                    <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                </div>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="ml-7 mt-2 space-y-2">
+                {item.subItems.map((subItem) => (
+                    <Link
+                    key={subItem.href}
+                    href={subItem.href}
+                    className={cn(
+                        "block rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                        {
+                        "bg-muted text-primary": pathname === subItem.href,
+                        }
+                    )}
+                    >
+                    {subItem.label}
+                    </Link>
+                ))}
+                </CollapsibleContent>
+            </Collapsible>
+            ) : (
+            <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                {
+                    "bg-muted text-primary": pathname === item.href,
+                }
+                )}
+            >
+                <item.icon className="h-4 w-4" />
+                {item.label}
+            </Link>
+            )
+        )}
+        </nav>
+    );
   }
 
+  // Desktop navigation is a horizontal menubar
   return (
-    <div className="flex h-full max-h-screen flex-col gap-2">
-      <div className="flex h-14 items-center border-b px-4 lg:h-[60px] lg:px-6">
-        <Logo />
-      </div>
-      <div className="flex-1 overflow-y-auto">
-       {navContent}
-      </div>
-    </div>
+     <Menubar className="border-none shadow-none bg-transparent p-0">
+        {menuItems.map((item) =>
+            item.subItems && item.subItems.length > 0 ? (
+            <MenubarMenu key={item.href}>
+                <MenubarTrigger className={cn(
+                    "font-semibold text-sm transition-colors text-muted-foreground hover:text-foreground/80",
+                    { "text-foreground": pathname.startsWith(item.href) }
+                )}>
+                    {item.label}
+                </MenubarTrigger>
+                <MenubarContent>
+                    {item.subItems.map((subItem) => (
+                    <Link href={subItem.href} passHref key={subItem.href}>
+                         <MenubarItem className={cn({ "font-bold": pathname === subItem.href })}>
+                            {subItem.label}
+                         </MenubarItem>
+                    </Link>
+                    ))}
+                </MenubarContent>
+            </MenubarMenu>
+            ) : (
+             <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                    "text-sm font-semibold transition-colors text-muted-foreground hover:text-foreground/80 px-4 py-2",
+                    { "text-foreground": pathname === item.href }
+                )}
+            >
+                {item.label}
+            </Link>
+            )
+        )}
+    </Menubar>
   );
 }
