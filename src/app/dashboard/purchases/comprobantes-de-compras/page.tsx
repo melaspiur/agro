@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -20,6 +19,7 @@ import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { Combobox } from "@/components/ui/combobox";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { ComprobanteAfip } from "@/components/comprobante-afip-form-dialog";
@@ -313,12 +313,14 @@ export default function ComprobanteCompraPage() {
                                             name={`detalles.${index}.cuentaId`}
                                             control={form.control}
                                             render={({ field }) => (
-                                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
-                                                    <SelectTrigger><SelectValue placeholder="Cuenta..." /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {cuentas.map(c => <SelectItem key={c.id} value={c.id!}>{c.codigo} - {c.nombre}</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
+                                                <Combobox
+                                                    options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                                                    value={field.value}
+                                                    onChange={field.onChange}
+                                                    placeholder="Buscar cuenta..."
+                                                    notfoundtext="No se encontró la cuenta."
+                                                    disabled={loading}
+                                                />
                                             )}
                                         />
                                     </TableCell>
@@ -327,19 +329,21 @@ export default function ComprobanteCompraPage() {
                                             name={`detalles.${index}.articuloId`}
                                             control={form.control}
                                             render={({ field }) => (
-                                                 <Select onValueChange={(value) => {
+                                                <Combobox
+                                                    options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                                    value={field.value}
+                                                    onChange={(value) => {
                                                         field.onChange(value);
                                                         const articulo = articulos.find(a => a.id === value);
                                                         const cuenta = cuentas.find(c => c.codigo === articulo?.cuentaContable);
                                                         if (cuenta) {
                                                             form.setValue(`detalles.${index}.cuentaId`, cuenta.id, { shouldValidate: true });
                                                         }
-                                                    }} defaultValue={field.value} disabled={loading}>
-                                                    <SelectTrigger><SelectValue placeholder="Artículo..." /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {articulos.map(a => <SelectItem key={a.id} value={a.id!}>{a.codigo} - {a.nombre}</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
+                                                    }}
+                                                    placeholder="Buscar artículo..."
+                                                    notfoundtext="No se encontró el artículo."
+                                                    disabled={loading}
+                                                />
                                             )}
                                         />
                                     </TableCell>
@@ -348,12 +352,14 @@ export default function ComprobanteCompraPage() {
                                             name={`detalles.${index}.almacenId`}
                                             control={form.control}
                                             render={({ field }) => (
-                                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
-                                                    <SelectTrigger><SelectValue placeholder="Almacén..." /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {almacenes.map(a => <SelectItem key={a.id} value={a.id!}>{a.codigo} - {a.nombre}</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
+                                                <Combobox
+                                                    options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                                    value={field.value}
+                                                    onChange={field.onChange}
+                                                    placeholder="Buscar almacén..."
+                                                    notfoundtext="No se encontró el almacén."
+                                                    disabled={loading}
+                                                />
                                             )}
                                         />
                                     </TableCell>
