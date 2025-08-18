@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -30,14 +29,12 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
     
     // Update parent form when mes or ano are valid and change
     useEffect(() => {
-        if (mes.length === 2 && ano.length === 4) {
-            const numericMes = parseInt(mes, 10);
-            if (numericMes >= 1 && numericMes <= 12) {
-                const formattedValue = `${mes}/${ano}`;
-                if (value !== formattedValue) {
-                    onChange(formattedValue);
-                }
-            }
+        const numericMes = parseInt(mes, 10);
+        if (!isNaN(numericMes) && mes.length === 2 && ano.length === 4) {
+             const formattedValue = `${mes}/${ano}`;
+             if (value !== formattedValue) {
+                onChange(formattedValue);
+             }
         }
     }, [mes, ano, onChange, value]);
     
