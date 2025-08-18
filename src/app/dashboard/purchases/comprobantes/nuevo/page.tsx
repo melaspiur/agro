@@ -365,10 +365,11 @@ export default function ComprobanteCompraPage() {
                         </TableHeader>
                         <TableBody>
                             {detalleFields.map((field, index) => {
-                                const cantidad = form.watch(`detalles.${index}.cantidad`) || 0;
-                                const unitario = form.watch(`detalles.${index}.unitario`) || 0;
-                                const tasaIva = form.watch(`detalles.${index}.tasaIva`) || 0;
-                                const exento = form.watch(`detalles.${index}.exento`) || 0;
+                                const cantidad = parseFloat(String(form.watch(`detalles.${index}.cantidad`))) || 0;
+                                const unitario = parseFloat(String(form.watch(`detalles.${index}.unitario`))) || 0;
+                                const tasaIva = parseFloat(String(form.watch(`detalles.${index}.tasaIva`))) || 0;
+                                const exento = parseFloat(String(form.watch(`detalles.${index}.exento`))) || 0;
+                                
                                 const totalIva = (cantidad * unitario * tasaIva) / 100;
                                 const subtotal = (cantidad * unitario) + totalIva + exento;
                                 return (
@@ -605,3 +606,5 @@ export default function ComprobanteCompraPage() {
   );
 }
 
+
+    
