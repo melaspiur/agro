@@ -21,8 +21,8 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
   useEffect(() => {
     if (value && /^\d{2}\/\d{4}$/.test(value)) {
       const [m, a] = value.split('/');
-      setMes(m);
-      setAno(a);
+      if (m !== mes) setMes(m);
+      if (a !== ano) setAno(a);
     } else if (!value) {
       const now = new Date();
       setMes(String(now.getMonth() + 1).padStart(2, '0'));
@@ -31,10 +31,17 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
   }, [value]);
   
   useEffect(() => {
-    if (/^\d{2}$/.test(mes) && /^\d{4}$/.test(ano)) {
-      onChange(`${mes}/${ano}`);
+    const numericMes = parseInt(mes, 10);
+    const numericAno = parseInt(ano, 10);
+    if (!isNaN(numericMes) && mes.length === 2 && !isNaN(numericAno) && ano.length === 4) {
+      if (numericMes >= 1 && numericMes <= 12) {
+          const formattedValue = `${mes}/${ano}`;
+          if (value !== formattedValue) {
+             onChange(formattedValue);
+          }
+      }
     }
-  }, [mes, ano, onChange]);
+  }, [mes, ano, onChange, value]);
 
   const handleMesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.replace(/[^0-9]/g, '');
@@ -56,7 +63,12 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
   
   const handleMesBlur = () => {
     if (mes.length > 0) {
-        setMes(mes.padStart(2, '0'));
+        const numericMes = parseInt(mes, 10);
+        if(!isNaN(numericMes) && numericMes > 0) {
+            setMes(String(numericMes).padStart(2, '0'));
+        } else {
+            setMes('');
+        }
     }
   };
   
