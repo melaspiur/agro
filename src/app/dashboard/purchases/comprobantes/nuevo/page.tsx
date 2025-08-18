@@ -156,7 +156,7 @@ export default function ComprobanteCompraPage() {
       const batch = writeBatch(db);
 
       // 1. Create main comprobante document
-      const comprobanteRef = doc(collection(db, "compras"));
+      const comprobanteRef = doc(collection(db, "ComprobanteCompra"));
       const proveedor = proveedores.find(p => p.id === data.proveedorId);
       const tipoComprobante = comprobantesAfip.find(c => c.id === data.tipoComprobanteId);
       
@@ -180,7 +180,7 @@ export default function ComprobanteCompraPage() {
 
       // 2. Create detail documents
       data.detalles.forEach(detalle => {
-        const detalleRef = doc(collection(db, "comprasDetalle"));
+        const detalleRef = doc(collection(db, "DetalleCompra"));
         const cuenta = cuentas.find(c => c.id === detalle.cuentaId);
         const articulo = articulos.find(a => a.id === detalle.articuloId);
         const almacen = almacenes.find(a => a.id === detalle.almacenId);
@@ -199,7 +199,7 @@ export default function ComprobanteCompraPage() {
 
       // 3. Create anexo (percepcion) documents
       data.percepciones.forEach(percepcionItem => {
-         const anexoRef = doc(collection(db, "comprasAnexos"));
+         const anexoRef = doc(collection(db, "AnexoCompra"));
          const percepcionInfo = percepciones.find(p => p.id === percepcionItem.percepcionId);
 
          batch.set(anexoRef, {
@@ -334,7 +334,7 @@ export default function ComprobanteCompraPage() {
                             mode="single"
                             selected={field.value}
                             onSelect={(date) => {
-                                field.onChange(date);
+                                if (date) field.onChange(date);
                                 setIsCalendarOpen(false);
                             }}
                             initialFocus
@@ -605,8 +605,5 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-
-    
 
     
