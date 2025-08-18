@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, addDoc, writeBatch, doc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
@@ -67,9 +67,11 @@ export default function ComprobanteCompraPage() {
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [percepciones, setPercepciones] = useState<Percepcion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
+      setLoading(true);
       const [
         proveedoresSnap,
         comprobantesAfipSnap,
@@ -109,17 +111,19 @@ export default function ComprobanteCompraPage() {
     fetchData();
   }, [fetchData]);
 
-  const form = useForm<ComprobanteFormData>({
-    resolver: zodResolver(comprobanteSchema),
-    defaultValues: {
+   const defaultFormValues = {
       periodo: format(new Date(), "MM/yyyy"),
       proveedorId: "",
       tipoComprobanteId: "",
       numero: "",
       fecha: new Date(),
-      detalles: [{ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" }],
+      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" }],
       percepciones: [],
-    },
+    };
+
+  const form = useForm<ComprobanteFormData>({
+    resolver: zodResolver(comprobanteSchema),
+    defaultValues: defaultFormValues,
      mode: "onBlur" 
   });
 
@@ -143,12 +147,84 @@ export default function ComprobanteCompraPage() {
   const totalComprobante = totalGravado + totalIva + totalExento + totalPercepciones;
 
 
-  function onSubmit(data: ComprobanteFormData) {
-    console.log(data);
-    toast({
-      title: "Formulario Enviado (Simulación)",
-      description: "Los datos del comprobante se han registrado en la consola.",
-    });
+  async function onSubmit(data: ComprobanteFormData) {
+    setIsSaving(true);
+    try {
+      const batch = writeBatch(db);
+
+      // 1. Create main comprobante document
+      const comprobanteRef = doc(collection(db, "compras"));
+      const proveedor = proveedores.find(p => p.id === data.proveedorId);
+      const tipoComprobante = comprobantesAfip.find(c => c.id === data.tipoComprobanteId);
+      
+      batch.set(comprobanteRef, {
+        proveedorId: data.proveedorId,
+        proveedorNombre: proveedor?.nombre || '',
+        proveedorCuit: proveedor?.cuit || '',
+        tipoComprobanteId: data.tipoComprobanteId,
+        tipoComprobanteNombre: tipoComprobante?.nombre || '',
+        tipoComprobanteCodigo: tipoComprobante?.codigo || 0,
+        numero: data.numero,
+        fecha: Timestamp.fromDate(data.fecha),
+        periodo: data.periodo,
+        totalGravado: totalGravado,
+        totalIva: totalIva,
+        totalExento: totalExento,
+        totalPercepciones: totalPercepciones,
+        totalComprobante: totalComprobante,
+        createdAt: Timestamp.now(),
+      });
+
+      // 2. Create detail documents
+      data.detalles.forEach(detalle => {
+        const detalleRef = doc(collection(db, "comprasDetalle"));
+        const cuenta = cuentas.find(c => c.id === detalle.cuentaId);
+        const articulo = articulos.find(a => a.id === detalle.articuloId);
+        const almacen = almacenes.find(a => a.id === detalle.almacenId);
+        
+        batch.set(detalleRef, {
+          compraId: comprobanteRef.id,
+          ...detalle,
+          cuentaNombre: cuenta?.nombre || '',
+          cuentaCodigo: cuenta?.codigo || '',
+          articuloNombre: articulo?.nombre || '',
+          articuloCodigo: articulo?.codigo || '',
+          almacenNombre: almacen?.nombre || '',
+          almacenCodigo: almacen?.codigo || 0,
+        });
+      });
+
+      // 3. Create anexo (percepcion) documents
+      data.percepciones.forEach(percepcionItem => {
+         const anexoRef = doc(collection(db, "comprasAnexos"));
+         const percepcionInfo = percepciones.find(p => p.id === percepcionItem.percepcionId);
+
+         batch.set(anexoRef, {
+            compraId: comprobanteRef.id,
+            ...percepcionItem,
+            percepcionNombre: percepcionInfo?.nombre || '',
+            percepcionCodigo: percepcionInfo?.codigo || 0,
+         });
+      });
+
+      await batch.commit();
+
+      toast({
+        title: "Éxito",
+        description: "El comprobante de compra ha sido guardado correctamente.",
+      });
+      form.reset(defaultFormValues);
+
+    } catch (error) {
+       console.error("Error saving document: ", error);
+       toast({
+        title: "Error al Guardar",
+        description: "No se pudo guardar el comprobante. Por favor, intente de nuevo.",
+        variant: "destructive",
+      });
+    } finally {
+        setIsSaving(false);
+    }
   }
 
   return (
@@ -422,7 +498,7 @@ export default function ComprobanteCompraPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" })}>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" })}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón
                 </Button>
              </CardContent>
@@ -508,7 +584,7 @@ export default function ComprobanteCompraPage() {
                         </div>
                     </CardContent>
                      <CardFooter>
-                        <Button type="submit" className="w-full" loading={loading}>Guardar Comprobante</Button>
+                        <Button type="submit" className="w-full" loading={isSaving || loading}>Guardar Comprobante</Button>
                     </CardFooter>
                 </Card>
             </div>
