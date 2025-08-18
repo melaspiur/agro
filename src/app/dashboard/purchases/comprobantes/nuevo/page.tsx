@@ -30,6 +30,7 @@ import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Percepcion } from "@/components/percepcion-form-dialog";
 import { PeriodoInput } from "@/components/periodo-input";
 import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
+import { CurrencyInput } from "@/components/currency-input";
 
 const detalleSchema = z.object({
   cuentaId: z.string().optional(),
@@ -458,7 +459,7 @@ export default function ComprobanteCompraPage() {
                                                 <Controller
                                                     name={`detalles.${index}.cantidad`}
                                                     control={form.control}
-                                                    render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                    render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />}
                                                 />
                                             </FormItem>
                                             <FormItem>
@@ -466,7 +467,7 @@ export default function ComprobanteCompraPage() {
                                                 <Controller
                                                     name={`detalles.${index}.unitario`}
                                                     control={form.control}
-                                                    render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                    render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />}
                                                 />
                                             </FormItem>
                                             <FormItem>
@@ -489,7 +490,7 @@ export default function ComprobanteCompraPage() {
                                                 <Controller
                                                     name={`detalles.${index}.exento`}
                                                     control={form.control}
-                                                    render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                    render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />}
                                                 />
                                             </FormItem>
                                             <div className="text-right font-medium">
@@ -552,7 +553,7 @@ export default function ComprobanteCompraPage() {
                                             <Controller
                                                 name={`percepciones.${index}.importe`}
                                                 control={form.control}
-                                                render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />}
                                             />
                                         </TableCell>
                                          <TableCell>
