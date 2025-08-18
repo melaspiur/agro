@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -51,7 +50,7 @@ const detalleSchema = z.object({
 });
 
 const percepcionFormSchema = z.object({
-  percepcion: percepcionSchemaRef.nullable(),
+  percepcion: percepcionSchemaRef.optional(),
   importe: z.coerce.number().min(0, "El importe no puede ser negativo"),
 });
 
@@ -210,18 +209,20 @@ export default function ComprobanteCompraPage() {
         });
       });
 
-      // 3. Create anexo (percepcion) documents
-      data.percepciones.forEach(percepcionItem => {
-         if (percepcionItem.percepcion && typeof percepcionItem.importe === 'number' && percepcionItem.importe > 0) {
-            const anexoRef = doc(collection(db, "AnexosCompra"));
-            batch.set(anexoRef, {
-                compraId: comprobanteRef.id,
-                percepcionId: percepcionItem.percepcion.id,
-                percepcionNombre: percepcionItem.percepcion.nombre,
-                percepcionCodigo: percepcionItem.percepcion.codigo,
-                importe: percepcionItem.importe,
-            });
-         }
+      // 3. Filter and create anexo (percepcion) documents
+      const percepcionesValidas = data.percepciones.filter(
+        p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
+      );
+
+      percepcionesValidas.forEach(percepcionItem => {
+        const anexoRef = doc(collection(db, "AnexosCompra"));
+        batch.set(anexoRef, {
+            compraId: comprobanteRef.id,
+            percepcionId: percepcionItem.percepcion!.id,
+            percepcionNombre: percepcionItem.percepcion!.nombre,
+            percepcionCodigo: percepcionItem.percepcion!.codigo,
+            importe: percepcionItem.importe,
+        });
       });
 
       await batch.commit();
@@ -571,7 +572,7 @@ export default function ComprobanteCompraPage() {
                                                     <Select
                                                       onValueChange={(id) => {
                                                         const selected = percepciones.find(p => p.id === id);
-                                                        field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null)
+                                                        field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined)
                                                       }}
                                                       value={field.value?.id}
                                                       disabled={loading}
@@ -600,7 +601,7 @@ export default function ComprobanteCompraPage() {
                                 ))}
                             </TableBody>
                          </Table>
-                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ percepcion: null, importe: 0 })}>
+                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ percepcion: undefined, importe: 0 })}>
                              <PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción
                         </Button>
                     </CardContent>
@@ -641,5 +642,3 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-    
