@@ -145,7 +145,7 @@ export default function ComprobanteCompraPage() {
 
   const totalGravado = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.unitario), 0);
   const totalIva = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.unitario * item.tasaIva / 100), 0);
-  const totalExento = watchDetalles.reduce((sum, item) => sum + item.exento, 0);
+  const totalExento = watchDetalles.reduce((sum, item) => sum + (parseFloat(String(item.exento)) || 0), 0);
   const totalPercepciones = watchPercepciones.reduce((sum, item) => sum + (parseFloat(String(item.importe)) || 0), 0);
   const totalComprobante = totalGravado + totalIva + totalExento + totalPercepciones;
 
@@ -606,5 +606,7 @@ export default function ComprobanteCompraPage() {
   );
 }
 
+
+    
 
     
