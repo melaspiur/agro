@@ -193,16 +193,14 @@ export default function ComprobanteCompraPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Proveedor</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccione un proveedor..." />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {proveedores.map(p => <SelectItem key={p.id} value={p.id!}>{p.cuit} - {p.nombre}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                       <Combobox
+                            options={proveedores.map(p => ({ value: p.id!, label: `${p.cuit} - ${p.nombre}` }))}
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Buscar proveedor..."
+                            notfoundtext="No se encontró el proveedor."
+                            disabled={loading}
+                        />
                       <FormMessage />
                     </FormItem>
                   )}
@@ -214,16 +212,14 @@ export default function ComprobanteCompraPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Tipo de Comprobante</FormLabel>
-                       <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccione un tipo..." />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {comprobantesAfip.map(c => <SelectItem key={c.id} value={c.id!}>{c.codigo} - {c.nombre}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                       <Combobox
+                            options={comprobantesAfip.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Buscar tipo..."
+                            notfoundtext="No se encontró el tipo."
+                            disabled={loading}
+                        />
                       <FormMessage />
                     </FormItem>
                   )}
@@ -402,7 +398,7 @@ export default function ComprobanteCompraPage() {
                                         <Controller
                                             name={`detalles.${index}.exento`}
                                             control={form.control}
-                                            render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                            render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
                                         />
                                     </TableCell>
                                     <TableCell className="text-right font-medium">
@@ -461,7 +457,7 @@ export default function ComprobanteCompraPage() {
                                             <Controller
                                                 name={`percepciones.${index}.importe`}
                                                 control={form.control}
-                                                render={({ field }) => <Input type="number" {...field} className="text-right" />}
+                                                render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
                                             />
                                         </TableCell>
                                          <TableCell>
