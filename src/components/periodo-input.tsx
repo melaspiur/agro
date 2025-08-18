@@ -18,27 +18,31 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
   const mesRef = useRef<HTMLInputElement>(null);
   const anoRef = useRef<HTMLInputElement>(null);
 
+  // Effect to parse the initial value or set to current date
   useEffect(() => {
     if (value && /^\d{2}\/\d{4}$/.test(value)) {
       const [m, a] = value.split('/');
-      if (m !== mes) setMes(m);
-      if (a !== ano) setAno(a);
+      setMes(m);
+      setAno(a);
     } else if (!value) {
       const now = new Date();
-      setMes(String(now.getMonth() + 1).padStart(2, '0'));
-      setAno(String(now.getFullYear()));
+      const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
+      const currentYear = String(now.getFullYear());
+      setMes(currentMonth);
+      setAno(currentYear);
+      onChange(`${currentMonth}/${currentYear}`);
     }
-  }, [value]);
+  }, [value, onChange]);
   
+  // Effect to call onChange when mes or ano are valid and fully formed
   useEffect(() => {
-    const numericMes = parseInt(mes, 10);
-    const numericAno = parseInt(ano, 10);
-    if (!isNaN(numericMes) && mes.length === 2 && !isNaN(numericAno) && ano.length === 4) {
+    if (mes.length === 2 && ano.length === 4) {
+      const numericMes = parseInt(mes, 10);
       if (numericMes >= 1 && numericMes <= 12) {
-          const formattedValue = `${mes}/${ano}`;
-          if (value !== formattedValue) {
-             onChange(formattedValue);
-          }
+        const formattedValue = `${mes}/${ano}`;
+        if (value !== formattedValue) {
+           onChange(formattedValue);
+        }
       }
     }
   }, [mes, ano, onChange, value]);
@@ -62,13 +66,15 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
   };
   
   const handleMesBlur = () => {
-    if (mes.length > 0) {
+    if (mes.length > 0 && mes.length < 2) {
         const numericMes = parseInt(mes, 10);
         if(!isNaN(numericMes) && numericMes > 0) {
             setMes(String(numericMes).padStart(2, '0'));
-        } else {
-            setMes('');
         }
+    } else if (parseInt(mes, 10) > 12) {
+        setMes('12');
+    } else if (parseInt(mes, 10) === 0) {
+        setMes('01');
     }
   };
   
