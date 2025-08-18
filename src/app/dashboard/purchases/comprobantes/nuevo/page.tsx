@@ -212,7 +212,7 @@ export default function ComprobanteCompraPage() {
 
       // 3. Create anexo (percepcion) documents
       data.percepciones.forEach(percepcionItem => {
-         if (percepcionItem.percepcion) {
+         if (percepcionItem.percepcion && percepcionItem.importe > 0) {
             const anexoRef = doc(collection(db, "AnexoCompra"));
             batch.set(anexoRef, {
                 compraId: comprobanteRef.id,
