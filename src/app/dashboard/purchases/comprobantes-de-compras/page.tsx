@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -27,6 +28,7 @@ import type { Account } from "@/components/account-form-dialog";
 import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Percepcion } from "@/components/percepcion-form-dialog";
+import { PeriodoInput } from "@/components/periodo-input";
 
 const detalleSchema = z.object({
   cuentaId: z.string().optional(),
@@ -180,7 +182,7 @@ export default function ComprobanteCompraPage() {
                     <FormItem>
                       <FormLabel>Período</FormLabel>
                       <FormControl>
-                        <Input placeholder="MM/AAAA" {...field} />
+                        <PeriodoInput value={field.value} onChange={field.onChange} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
