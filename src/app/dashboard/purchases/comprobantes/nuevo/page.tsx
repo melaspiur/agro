@@ -466,7 +466,7 @@ export default function ComprobanteCompraPage() {
                                                         <Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}>
                                                             <SelectTrigger><SelectValue /></SelectTrigger>
                                                             <SelectContent>
-                                                                {[0, 2, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}
+                                                                {[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}
                                                             </SelectContent>
                                                         </Select>
                                                     )}
