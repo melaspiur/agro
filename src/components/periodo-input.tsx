@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
 
 interface PeriodoInputProps {
   value: string;
@@ -12,23 +13,22 @@ interface PeriodoInputProps {
 }
 
 export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, disabled }) => {
-    const getInitialState = () => {
-        if (value && /^\d{2}\/\d{4}$/.test(value)) {
-            return value.split('/');
+    
+    const getInitialState = (val: string): [string, string] => {
+        if (val && /^(0[1-9]|1[0-2])\/\d{4}$/.test(val)) {
+            return val.split('/') as [string, string];
         }
         const now = new Date();
-        const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
-        const currentYear = String(now.getFullYear());
-        return [currentMonth, currentYear];
+        return [format(now, 'MM'), format(now, 'yyyy')];
     };
 
-    const [mes, setMes] = useState(() => getInitialState()[0]);
-    const [ano, setAno] = useState(() => getInitialState()[1]);
+    const [mes, setMes] = useState(() => getInitialState(value)[0]);
+    const [ano, setAno] = useState(() => getInitialState(value)[1]);
 
     const mesRef = useRef<HTMLInputElement>(null);
     const anoRef = useRef<HTMLInputElement>(null);
     
-    // Update parent component when mes or ano changes
+    // Update parent form when mes or ano are valid and change
     useEffect(() => {
         if (mes.length === 2 && ano.length === 4) {
             const numericMes = parseInt(mes, 10);
@@ -41,9 +41,9 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
         }
     }, [mes, ano, onChange, value]);
     
-    // Sync with external value changes
+    // Sync with external value changes from the form state
     useEffect(() => {
-        if (value && /^\d{2}\/\d{4}$/.test(value)) {
+        if (value && /^(0[1-9]|1[0-2])\/\d{4}$/.test(value)) {
             const [m, a] = value.split('/');
             if(m !== mes) setMes(m);
             if(a !== ano) setAno(a);
@@ -71,24 +71,35 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
     
     const handleMesBlur = () => {
         if (mes.length > 0) {
-            let numericMes = parseInt(mes, 10);
-            if(isNaN(numericMes)) return;
+            const numericMes = parseInt(mes, 10);
+            if(isNaN(numericMes)) {
+                setMes(format(new Date(), 'MM')); // reset if invalid
+                return;
+            };
 
-            if (numericMes > 12) numericMes = 12;
-            if (numericMes === 0) numericMes = 1;
+            let finalMes = numericMes;
+            if (finalMes > 12) finalMes = 12;
+            if (finalMes === 0) finalMes = 1;
 
-            setMes(String(numericMes).padStart(2, '0'));
+            setMes(String(finalMes).padStart(2, '0'));
+        }
+    };
+
+     const handleAnoBlur = () => {
+        if (ano.length > 0 && ano.length < 4) {
+           setAno(format(new Date(), 'yyyy')); // reset if incomplete
         }
     };
     
     const handleAnoKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Backspace' && ano.length === 0) {
             mesRef.current?.focus();
+            mesRef.current?.select();
         }
     };
 
     return (
-        <div className="flex h-10 w-full items-center rounded-md border border-input bg-background text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+        <div className={cn("flex h-10 w-full items-center rounded-md border border-input bg-background text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2", { "cursor-not-allowed opacity-50": disabled })}>
         <Input
             ref={mesRef}
             type="text"
@@ -98,7 +109,8 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
             onBlur={handleMesBlur}
             placeholder="MM"
             disabled={disabled}
-            className="w-10 border-none bg-transparent p-0 text-center shadow-none focus-visible:ring-0"
+            className="w-12 border-none bg-transparent p-0 text-center shadow-none focus-visible:ring-0"
+            maxLength={2}
         />
         <span className="text-muted-foreground">/</span>
         <Input
@@ -108,9 +120,11 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
             value={ano}
             onChange={handleAnoChange}
             onKeyDown={handleAnoKeyDown}
+            onBlur={handleAnoBlur}
             placeholder="AAAA"
             disabled={disabled}
             className="flex-1 border-none bg-transparent p-0 text-center shadow-none focus-visible:ring-0"
+            maxLength={4}
         />
         </div>
     );
