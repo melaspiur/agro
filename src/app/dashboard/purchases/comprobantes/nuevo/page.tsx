@@ -151,8 +151,8 @@ export default function ComprobanteCompraPage() {
   const watchDetalles = form.watch("detalles");
   const watchPercepciones = form.watch("percepciones");
 
-  const totalGravado = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.unitario), 0);
-  const totalIva = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.unitario * item.tasaIva / 100), 0);
+  const totalGravado = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0)), 0);
+  const totalIva = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0) * (parseFloat(String(item.tasaIva)) || 0) / 100), 0);
   const totalExento = watchDetalles.reduce((sum, item) => sum + (parseFloat(String(item.exento)) || 0), 0);
   const totalPercepciones = watchPercepciones.reduce((sum, item) => sum + (parseFloat(String(item.importe)) || 0), 0);
   const totalComprobante = totalGravado + totalIva + totalExento + totalPercepciones;
@@ -212,8 +212,8 @@ export default function ComprobanteCompraPage() {
 
       // 3. Create anexo (percepcion) documents
       data.percepciones.forEach(percepcionItem => {
-         if (percepcionItem.percepcion && percepcionItem.importe > 0) {
-            const anexoRef = doc(collection(db, "AnexoCompra"));
+         if (percepcionItem.percepcion && typeof percepcionItem.importe === 'number' && percepcionItem.importe > 0) {
+            const anexoRef = doc(collection(db, "AnexosCompra"));
             batch.set(anexoRef, {
                 compraId: comprobanteRef.id,
                 percepcionId: percepcionItem.percepcion.id,
@@ -641,3 +641,5 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
+    
