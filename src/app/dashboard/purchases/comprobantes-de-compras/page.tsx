@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -118,7 +117,7 @@ export default function ComprobanteCompraPage() {
       tipoComprobanteId: "",
       numero: "",
       fecha: new Date(),
-      detalles: [{ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0 }],
+      detalles: [{ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" }],
       percepciones: [],
     },
      mode: "onBlur" 
@@ -273,16 +272,8 @@ export default function ComprobanteCompraPage() {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="min-w-[200px]">Cuenta</TableHead>
-                                <TableHead className="min-w-[200px]">Artículo</TableHead>
-                                <TableHead className="min-w-[150px]">Almacén</TableHead>
-                                <TableHead className="min-w-[200px]">Descripción</TableHead>
-                                <TableHead className="min-w-[100px] text-right">Cantidad</TableHead>
-                                <TableHead className="min-w-[120px] text-right">Unitario</TableHead>
-                                <TableHead className="min-w-[100px]">Tasa IVA</TableHead>
-                                <TableHead className="min-w-[120px] text-right">Exento</TableHead>
-                                <TableHead className="min-w-[150px] text-right">Subtotal</TableHead>
-                                <TableHead><span className="sr-only">Acción</span></TableHead>
+                                <TableHead>Concepto</TableHead>
+                                <TableHead className="text-right">Acción</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -294,119 +285,144 @@ export default function ComprobanteCompraPage() {
                                 const totalIva = (cantidad * unitario * tasaIva) / 100;
                                 const subtotal = (cantidad * unitario) + totalIva + exento;
                                 return (
-                                <TableRow key={field.id}>
-                                    <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.cuentaId`}
-                                            control={form.control}
-                                            render={({ field }) => (
-                                                <Combobox
-                                                    options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
-                                                    value={field.value}
-                                                    onChange={field.onChange}
-                                                    placeholder="Buscar cuenta..."
-                                                    notfoundtext="No se encontró la cuenta."
-                                                    disabled={loading}
+                                <React.Fragment key={field.id}>
+                                <TableRow>
+                                    <TableCell colSpan={2} className="p-0">
+                                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
+                                            {/* Cuenta */}
+                                            <FormItem>
+                                                <FormLabel>Cuenta</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.cuentaId`}
+                                                    control={form.control}
+                                                    render={({ field }) => (
+                                                        <Combobox
+                                                            options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                                                            value={field.value}
+                                                            onChange={field.onChange}
+                                                            placeholder="Buscar cuenta..."
+                                                            notfoundtext="No se encontró la cuenta."
+                                                            disabled={loading}
+                                                        />
+                                                    )}
                                                 />
-                                            )}
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.articuloId`}
-                                            control={form.control}
-                                            render={({ field }) => (
-                                                <Combobox
-                                                    options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
-                                                    value={field.value}
-                                                    onChange={(value) => {
-                                                        field.onChange(value);
-                                                        const articulo = articulos.find(a => a.id === value);
-                                                        const cuenta = cuentas.find(c => c.codigo === articulo?.cuentaContable);
-                                                        if (cuenta) {
-                                                            form.setValue(`detalles.${index}.cuentaId`, cuenta.id, { shouldValidate: true });
-                                                        }
-                                                    }}
-                                                    placeholder="Buscar artículo..."
-                                                    notfoundtext="No se encontró el artículo."
-                                                    disabled={loading}
+                                            </FormItem>
+                                            {/* Articulo */}
+                                            <FormItem>
+                                                <FormLabel>Artículo</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.articuloId`}
+                                                    control={form.control}
+                                                    render={({ field }) => (
+                                                        <Combobox
+                                                            options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                                            value={field.value}
+                                                            onChange={(value) => {
+                                                                field.onChange(value);
+                                                                const articulo = articulos.find(a => a.id === value);
+                                                                const cuenta = cuentas.find(c => c.codigo === articulo?.cuentaContable);
+                                                                if (cuenta) {
+                                                                    form.setValue(`detalles.${index}.cuentaId`, cuenta.id, { shouldValidate: true });
+                                                                }
+                                                            }}
+                                                            placeholder="Buscar artículo..."
+                                                            notfoundtext="No se encontró el artículo."
+                                                            disabled={loading}
+                                                        />
+                                                    )}
                                                 />
-                                            )}
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.almacenId`}
-                                            control={form.control}
-                                            render={({ field }) => (
-                                                <Combobox
-                                                    options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
-                                                    value={field.value}
-                                                    onChange={field.onChange}
-                                                    placeholder="Buscar almacén..."
-                                                    notfoundtext="No se encontró el almacén."
-                                                    disabled={loading}
+                                            </FormItem>
+                                            {/* Almacen */}
+                                             <FormItem>
+                                                <FormLabel>Almacén</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.almacenId`}
+                                                    control={form.control}
+                                                    render={({ field }) => (
+                                                        <Combobox
+                                                            options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                                            value={field.value}
+                                                            onChange={field.onChange}
+                                                            placeholder="Buscar almacén..."
+                                                            notfoundtext="No se encontró el almacén."
+                                                            disabled={loading}
+                                                        />
+                                                    )}
                                                 />
-                                            )}
-                                        />
+                                            </FormItem>
+                                            {/* Descripcion */}
+                                            <FormItem>
+                                                <FormLabel>Descripción</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.descripcion`}
+                                                    control={form.control}
+                                                    render={({ field }) => <Input {...field} placeholder="Descripción..." />}
+                                                />
+                                            </FormItem>
+                                       </div>
                                     </TableCell>
-                                     <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.descripcion`}
-                                            control={form.control}
-                                            render={({ field }) => <Input {...field} placeholder="Descripción..." />}
-                                        />
+                                </TableRow>
+                                <TableRow>
+                                    <TableCell className="pl-8 py-4">
+                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+                                            <FormItem>
+                                                <FormLabel>Cantidad</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.cantidad`}
+                                                    control={form.control}
+                                                    render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                />
+                                            </FormItem>
+                                            <FormItem>
+                                                <FormLabel>Unitario</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.unitario`}
+                                                    control={form.control}
+                                                    render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                />
+                                            </FormItem>
+                                            <FormItem>
+                                                <FormLabel>Tasa IVA</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.tasaIva`}
+                                                    control={form.control}
+                                                    render={({ field }) => (
+                                                        <Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}>
+                                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                                            <SelectContent>
+                                                                {[0, 2, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    )}
+                                                />
+                                            </FormItem>
+                                            <FormItem>
+                                                <FormLabel>Exento</FormLabel>
+                                                <Controller
+                                                    name={`detalles.${index}.exento`}
+                                                    control={form.control}
+                                                    render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
+                                                />
+                                            </FormItem>
+                                            <div className="text-right font-medium">
+                                                <p className="text-sm text-muted-foreground">Subtotal</p>
+                                                <p className="font-bold text-lg">${subtotal.toFixed(2)}</p>
+                                            </div>
+                                        </div>
                                     </TableCell>
-                                    <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.cantidad`}
-                                            control={form.control}
-                                            render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.unitario`}
-                                            control={form.control}
-                                            render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                         <Controller
-                                            name={`detalles.${index}.tasaIva`}
-                                            control={form.control}
-                                            render={({ field }) => (
-                                                <Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}>
-                                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {[0, 2, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
-                                            )}
-                                        />
-                                    </TableCell>
-                                     <TableCell>
-                                        <Controller
-                                            name={`detalles.${index}.exento`}
-                                            control={form.control}
-                                            render={({ field }) => <Input type="text" inputMode="decimal" {...field} className="text-right" />}
-                                        />
-                                    </TableCell>
-                                    <TableCell className="text-right font-medium">
-                                        {subtotal.toFixed(2)}
-                                    </TableCell>
-                                    <TableCell>
+                                    <TableCell className="text-right align-top pt-4">
                                         <Button variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}>
                                             <Trash2 className="h-4 w-4 text-destructive" />
                                         </Button>
                                     </TableCell>
                                 </TableRow>
+                                </React.Fragment>
                                 );
                             })}
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0 })}>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" })}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón
                 </Button>
              </CardContent>
@@ -501,4 +517,3 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
