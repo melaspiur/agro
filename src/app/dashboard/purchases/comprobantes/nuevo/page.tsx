@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -68,6 +69,8 @@ export default function ComprobanteCompraPage() {
   const [percepciones, setPercepciones] = useState<Percepcion[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+
 
   const fetchData = useCallback(async () => {
     try {
@@ -311,7 +314,7 @@ export default function ComprobanteCompraPage() {
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
                       <FormLabel>Fecha del Comprobante</FormLabel>
-                      <Popover>
+                      <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
                         <PopoverTrigger asChild>
                           <FormControl>
                             <Button
@@ -327,7 +330,15 @@ export default function ComprobanteCompraPage() {
                           </FormControl>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0" align="start">
-                          <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
+                          <Calendar
+                            mode="single"
+                            selected={field.value}
+                            onSelect={(date) => {
+                                field.onChange(date);
+                                setIsCalendarOpen(false);
+                            }}
+                            initialFocus
+                          />
                         </PopoverContent>
                       </Popover>
                       <FormMessage />
@@ -593,3 +604,4 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
