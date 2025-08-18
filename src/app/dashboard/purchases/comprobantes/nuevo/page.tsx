@@ -11,7 +11,6 @@ import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -32,10 +31,18 @@ import { PeriodoInput } from "@/components/periodo-input";
 import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 import { CurrencyInput } from "@/components/currency-input";
 
+// Schemas para los datos de referencia
+const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
+const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
+const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
+const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
+const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
+
 const detalleSchema = z.object({
-  cuentaId: z.string().optional(),
-  articuloId: z.string().optional(),
-  almacenId: z.string().optional(),
+  cuenta: cuentaSchemaRef,
+  articulo: articuloSchemaRef,
+  almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
   cantidad: z.coerce.number().min(0),
   unitario: z.coerce.number().min(0),
@@ -43,19 +50,19 @@ const detalleSchema = z.object({
   exento: z.coerce.number().min(0),
 });
 
-const percepcionSchema = z.object({
-  percepcionId: z.string().min(1, "Debe seleccionar una percepción"),
+const percepcionFormSchema = z.object({
+  percepcion: percepcionSchemaRef.nullable(),
   importe: z.coerce.number().min(0, "El importe no puede ser negativo"),
 });
 
 const comprobanteSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
-  proveedorId: z.string().min(1, "Debe seleccionar un proveedor"),
-  tipoComprobanteId: z.string().min(1, "Debe seleccionar un tipo de comprobante"),
+  proveedor: proveedorSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar un proveedor"),
+  tipoComprobante: tipoComprobanteSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar un tipo de comprobante"),
   numero: z.string().regex(/^\d{5}\/\d{8}$/, "Formato incorrecto. Debe ser 00000/00000000"),
   fecha: z.date({ required_error: "La fecha es requerida" }),
   detalles: z.array(detalleSchema).min(1, "Debe haber al menos un renglón en el detalle"),
-  percepciones: z.array(percepcionSchema),
+  percepciones: z.array(percepcionFormSchema),
 });
 
 type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
@@ -115,13 +122,13 @@ export default function ComprobanteCompraPage() {
     fetchData();
   }, [fetchData]);
 
-   const defaultFormValues = {
+   const defaultFormValues: ComprobanteFormData = {
       periodo: format(new Date(), "MM/yyyy"),
-      proveedorId: "",
-      tipoComprobanteId: "",
+      proveedor: null,
+      tipoComprobante: null,
       numero: "",
       fecha: new Date(),
-      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" }],
+      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: undefined, articulo: undefined, almacen: undefined }],
       percepciones: [],
     };
 
@@ -155,60 +162,66 @@ export default function ComprobanteCompraPage() {
     setIsSaving(true);
     try {
       const batch = writeBatch(db);
+      
+      if (!data.proveedor || !data.tipoComprobante) {
+          throw new Error("Proveedor o Tipo de Comprobante no están seleccionados.");
+      }
 
       // 1. Create main comprobante document
       const comprobanteRef = doc(collection(db, "ComprobanteCompra"));
-      const proveedor = proveedores.find(p => p.id === data.proveedorId);
-      const tipoComprobante = comprobantesAfip.find(c => c.id === data.tipoComprobanteId);
       
       batch.set(comprobanteRef, {
-        proveedorId: data.proveedorId,
-        proveedorNombre: proveedor?.nombre || '',
-        proveedorCuit: proveedor?.cuit || '',
-        tipoComprobanteId: data.tipoComprobanteId,
-        tipoComprobanteNombre: tipoComprobante?.nombre || '',
-        tipoComprobanteCodigo: tipoComprobante?.codigo || 0,
+        proveedorId: data.proveedor.id,
+        proveedorNombre: data.proveedor.nombre,
+        proveedorCuit: data.proveedor.cuit,
+        tipoComprobanteId: data.tipoComprobante.id,
+        tipoComprobanteNombre: data.tipoComprobante.nombre,
+        tipoComprobanteCodigo: data.tipoComprobante.codigo,
         numero: data.numero,
         fecha: Timestamp.fromDate(data.fecha),
         periodo: data.periodo,
-        totalGravado: totalGravado,
-        totalIva: totalIva,
-        totalExento: totalExento,
-        totalPercepciones: totalPercepciones,
-        totalComprobante: totalComprobante,
+        totalGravado,
+        totalIva,
+        totalExento,
+        totalPercepciones,
+        totalComprobante,
         createdAt: Timestamp.now(),
       });
 
       // 2. Create detail documents
       data.detalles.forEach(detalle => {
         const detalleRef = doc(collection(db, "DetalleCompra"));
-        const cuenta = cuentas.find(c => c.id === detalle.cuentaId);
-        const articulo = articulos.find(a => a.id === detalle.articuloId);
-        const almacen = almacenes.find(a => a.id === detalle.almacenId);
-        
         batch.set(detalleRef, {
           compraId: comprobanteRef.id,
-          ...detalle,
-          cuentaNombre: cuenta?.nombre || '',
-          cuentaCodigo: cuenta?.codigo || '',
-          articuloNombre: articulo?.nombre || '',
-          articuloCodigo: articulo?.codigo || '',
-          almacenNombre: almacen?.nombre || '',
-          almacenCodigo: almacen?.codigo || 0,
+          cuentaId: detalle.cuenta?.id || null,
+          cuentaNombre: detalle.cuenta?.nombre || '',
+          cuentaCodigo: detalle.cuenta?.codigo || '',
+          articuloId: detalle.articulo?.id || null,
+          articuloNombre: detalle.articulo?.nombre || '',
+          articuloCodigo: detalle.articulo?.codigo || '',
+          almacenId: detalle.almacen?.id || null,
+          almacenNombre: detalle.almacen?.nombre || '',
+          almacenCodigo: detalle.almacen?.codigo || 0,
+          descripcion: detalle.descripcion || '',
+          cantidad: detalle.cantidad,
+          unitario: detalle.unitario,
+          tasaIva: detalle.tasaIva,
+          exento: detalle.exento,
         });
       });
 
       // 3. Create anexo (percepcion) documents
       data.percepciones.forEach(percepcionItem => {
-         const anexoRef = doc(collection(db, "AnexoCompra"));
-         const percepcionInfo = percepciones.find(p => p.id === percepcionItem.percepcionId);
-
-         batch.set(anexoRef, {
-            compraId: comprobanteRef.id,
-            ...percepcionItem,
-            percepcionNombre: percepcionInfo?.nombre || '',
-            percepcionCodigo: percepcionInfo?.codigo || 0,
-         });
+         if (percepcionItem.percepcion) {
+            const anexoRef = doc(collection(db, "AnexoCompra"));
+            batch.set(anexoRef, {
+                compraId: comprobanteRef.id,
+                percepcionId: percepcionItem.percepcion.id,
+                percepcionNombre: percepcionItem.percepcion.nombre,
+                percepcionCodigo: percepcionItem.percepcion.codigo,
+                importe: percepcionItem.importe,
+            });
+         }
       });
 
       await batch.commit();
@@ -259,14 +272,17 @@ export default function ComprobanteCompraPage() {
                 {/* Proveedor */}
                 <FormField
                   control={form.control}
-                  name="proveedorId"
+                  name="proveedor"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Proveedor</FormLabel>
                        <Combobox
                             options={proveedores.map(p => ({ value: p.id!, label: `${p.cuit} - ${p.nombre}` }))}
-                            value={field.value}
-                            onChange={field.onChange}
+                            value={field.value?.id}
+                            onChange={(id) => {
+                                const selected = proveedores.find(p => p.id === id);
+                                field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, cuit: selected.cuit } : null);
+                            }}
                             placeholder="Buscar proveedor..."
                             notfoundtext="No se encontró el proveedor."
                             disabled={loading}
@@ -278,14 +294,17 @@ export default function ComprobanteCompraPage() {
                  {/* Tipo de Comprobante */}
                 <FormField
                   control={form.control}
-                  name="tipoComprobanteId"
+                  name="tipoComprobante"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Tipo de Comprobante</FormLabel>
                        <Combobox
                             options={comprobantesAfip.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
-                            value={field.value}
-                            onChange={field.onChange}
+                            value={field.value?.id}
+                            onChange={(id) => {
+                                const selected = comprobantesAfip.find(c => c.id === id);
+                                field.onChange(selected ? { id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);
+                            }}
                             placeholder="Buscar tipo..."
                             notfoundtext="No se encontró el tipo."
                             disabled={loading}
@@ -379,73 +398,82 @@ export default function ComprobanteCompraPage() {
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
                                             {/* Cuenta */}
-                                            <FormItem>
-                                                <FormLabel>Cuenta</FormLabel>
-                                                <Controller
-                                                    name={`detalles.${index}.cuentaId`}
-                                                    control={form.control}
-                                                    render={({ field }) => (
-                                                        <Combobox
-                                                            options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
-                                                            value={field.value}
-                                                            onChange={field.onChange}
-                                                            placeholder="Buscar cuenta..."
-                                                            notfoundtext="No se encontró la cuenta."
-                                                            disabled={loading}
-                                                        />
-                                                    )}
-                                                />
-                                            </FormItem>
+                                            <Controller
+                                                name={`detalles.${index}.cuenta`}
+                                                control={form.control}
+                                                render={({ field }) => (
+                                                  <FormItem>
+                                                    <FormLabel>Cuenta</FormLabel>
+                                                    <Combobox
+                                                        options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                                                        value={field.value?.id}
+                                                        onChange={(id) => {
+                                                            const selected = cuentas.find(c => c.id === id);
+                                                            field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);
+                                                        }}
+                                                        placeholder="Buscar cuenta..."
+                                                        notfoundtext="No se encontró la cuenta."
+                                                        disabled={loading}
+                                                    />
+                                                  </FormItem>
+                                                )}
+                                            />
                                             {/* Articulo */}
-                                            <FormItem>
-                                                <FormLabel>Artículo</FormLabel>
-                                                <Controller
-                                                    name={`detalles.${index}.articuloId`}
-                                                    control={form.control}
-                                                    render={({ field }) => (
-                                                        <Combobox
-                                                            options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
-                                                            value={field.value}
-                                                            onChange={(value) => {
-                                                                field.onChange(value);
-                                                                const articulo = articulos.find(a => a.id === value);
-                                                                const cuenta = cuentas.find(c => c.codigo === articulo?.cuentaContable);
-                                                                if (cuenta) {
-                                                                    form.setValue(`detalles.${index}.cuentaId`, cuenta.id, { shouldValidate: true });
-                                                                }
-                                                            }}
-                                                            placeholder="Buscar artículo..."
-                                                            notfoundtext="No se encontró el artículo."
-                                                            disabled={loading}
-                                                        />
-                                                    )}
-                                                />
-                                            </FormItem>
+                                            <Controller
+                                                name={`detalles.${index}.articulo`}
+                                                control={form.control}
+                                                render={({ field }) => (
+                                                  <FormItem>
+                                                    <FormLabel>Artículo</FormLabel>
+                                                    <Combobox
+                                                        options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                                        value={field.value?.id}
+                                                        onChange={(id) => {
+                                                            const selectedArticulo = articulos.find(a => a.id === id);
+                                                            field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined);
+                                                            
+                                                            if (selectedArticulo) {
+                                                              const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable);
+                                                              if (cuentaAsociada) {
+                                                                form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
+                                                              }
+                                                            }
+                                                        }}
+                                                        placeholder="Buscar artículo..."
+                                                        notfoundtext="No se encontró el artículo."
+                                                        disabled={loading}
+                                                    />
+                                                  </FormItem>
+                                                )}
+                                            />
                                             {/* Almacen */}
-                                             <FormItem>
-                                                <FormLabel>Almacén</FormLabel>
-                                                <Controller
-                                                    name={`detalles.${index}.almacenId`}
-                                                    control={form.control}
-                                                    render={({ field }) => (
-                                                        <Combobox
-                                                            options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
-                                                            value={field.value}
-                                                            onChange={field.onChange}
-                                                            placeholder="Buscar almacén..."
-                                                            notfoundtext="No se encontró el almacén."
-                                                            disabled={loading}
-                                                        />
-                                                    )}
-                                                />
-                                            </FormItem>
+                                             <Controller
+                                                name={`detalles.${index}.almacen`}
+                                                control={form.control}
+                                                render={({ field }) => (
+                                                  <FormItem>
+                                                    <FormLabel>Almacén</FormLabel>
+                                                    <Combobox
+                                                        options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                                        value={field.value?.id}
+                                                        onChange={(id) => {
+                                                            const selected = almacenes.find(a => a.id === id);
+                                                            field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);
+                                                        }}
+                                                        placeholder="Buscar almacén..."
+                                                        notfoundtext="No se encontró el almacén."
+                                                        disabled={loading}
+                                                    />
+                                                   </FormItem>
+                                                )}
+                                            />
                                             {/* Descripcion */}
                                             <FormItem>
                                                 <FormLabel>Descripción</FormLabel>
                                                 <Controller
                                                     name={`detalles.${index}.descripcion`}
                                                     control={form.control}
-                                                    render={({ field }) => <Input {...field} placeholder="Descripción..." />}
+                                                    render={({ field }) => <FormControl><input {...field} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>}
                                                 />
                                             </FormItem>
                                        </div>
@@ -500,7 +528,7 @@ export default function ComprobanteCompraPage() {
                                         </div>
                                     </TableCell>
                                     <TableCell className="text-right align-top pt-4">
-                                        <Button variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}>
+                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}>
                                             <Trash2 className="h-4 w-4 text-destructive" />
                                         </Button>
                                     </TableCell>
@@ -511,7 +539,7 @@ export default function ComprobanteCompraPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuentaId: "", articuloId: "", almacenId: "" })}>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "" })}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón
                 </Button>
              </CardContent>
@@ -537,10 +565,17 @@ export default function ComprobanteCompraPage() {
                                     <TableRow key={field.id}>
                                         <TableCell>
                                             <Controller
-                                                name={`percepciones.${index}.percepcionId`}
+                                                name={`percepciones.${index}.percepcion`}
                                                 control={form.control}
                                                 render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
+                                                    <Select
+                                                      onValueChange={(id) => {
+                                                        const selected = percepciones.find(p => p.id === id);
+                                                        field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null)
+                                                      }}
+                                                      value={field.value?.id}
+                                                      disabled={loading}
+                                                    >
                                                         <SelectTrigger><SelectValue placeholder="Percepción..." /></SelectTrigger>
                                                         <SelectContent>
                                                             {percepciones.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}
@@ -557,7 +592,7 @@ export default function ComprobanteCompraPage() {
                                             />
                                         </TableCell>
                                          <TableCell>
-                                            <Button variant="ghost" size="icon" onClick={() => removePercepcion(index)}>
+                                            <Button type="button" variant="ghost" size="icon" onClick={() => removePercepcion(index)}>
                                                 <Trash2 className="h-4 w-4 text-destructive" />
                                             </Button>
                                         </TableCell>
@@ -565,7 +600,7 @@ export default function ComprobanteCompraPage() {
                                 ))}
                             </TableBody>
                          </Table>
-                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ percepcionId: '', importe: 0 })}>
+                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ percepcion: null, importe: 0 })}>
                              <PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción
                         </Button>
                     </CardContent>
@@ -606,5 +641,3 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-    
