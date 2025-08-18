@@ -29,6 +29,7 @@ import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Percepcion } from "@/components/percepcion-form-dialog";
 import { PeriodoInput } from "@/components/periodo-input";
+import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 
 const detalleSchema = z.object({
   cuentaId: z.string().optional(),
@@ -115,7 +116,7 @@ export default function ComprobanteCompraPage() {
       periodo: format(new Date(), "MM/yyyy"),
       proveedorId: "",
       tipoComprobanteId: "",
-      numero: "00000/00000000",
+      numero: "",
       fecha: new Date(),
       detalles: [{ cantidad: 0, unitario: 0, tasaIva: 21, exento: 0 }],
       percepciones: [],
@@ -150,18 +151,6 @@ export default function ComprobanteCompraPage() {
       description: "Los datos del comprobante se han registrado en la consola.",
     });
   }
-
-  const handleNumeroBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    if (!value.includes('/')) return;
-
-    const parts = value.split('/');
-    const puntoVenta = (parts[0] || '0').padStart(5, '0');
-    const numero = (parts[1] || '0').padStart(8, '0');
-
-    form.setValue('numero', `${puntoVenta}/${numero}`, { shouldValidate: true });
-  };
-
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -234,7 +223,7 @@ export default function ComprobanteCompraPage() {
                     <FormItem>
                       <FormLabel>Número</FormLabel>
                       <FormControl>
-                        <Input placeholder="00001/00000001" {...field} onBlur={handleNumeroBlur} />
+                        <NumeroComprobanteInput value={field.value} onChange={field.onChange} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -512,3 +501,4 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
