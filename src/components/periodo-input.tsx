@@ -27,10 +27,8 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
     const mesRef = useRef<HTMLInputElement>(null);
     const anoRef = useRef<HTMLInputElement>(null);
     
-    // Update parent form when mes or ano are valid and change
     useEffect(() => {
-        const numericMes = parseInt(mes, 10);
-        if (!isNaN(numericMes) && mes.length === 2 && ano.length === 4) {
+        if (mes.length === 2 && ano.length === 4) {
              const formattedValue = `${mes}/${ano}`;
              if (value !== formattedValue) {
                 onChange(formattedValue);
@@ -38,7 +36,6 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
         }
     }, [mes, ano, onChange, value]);
     
-    // Sync with external value changes from the form state
     useEffect(() => {
         if (value && /^(0[1-9]|1[0-2])\/\d{4}$/.test(value)) {
             const [m, a] = value.split('/');
@@ -50,27 +47,19 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
 
     const handleMesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value.replace(/[^0-9]/g, '');
-        if (val.length <= 2) {
-            setMes(val);
-            if (val.length === 2) {
-                anoRef.current?.focus();
-                anoRef.current?.select();
-            }
-        }
+        setMes(val);
     };
 
     const handleAnoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value.replace(/[^0-9]/g, '');
-        if (val.length <= 4) {
-            setAno(val);
-        }
+        setAno(val);
     };
     
     const handleMesBlur = () => {
         if (mes.length > 0) {
             const numericMes = parseInt(mes, 10);
             if(isNaN(numericMes)) {
-                setMes(format(new Date(), 'MM')); // reset if invalid
+                setMes(format(new Date(), 'MM')); 
                 return;
             };
 
@@ -84,7 +73,7 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
 
      const handleAnoBlur = () => {
         if (ano.length > 0 && ano.length < 4) {
-           setAno(format(new Date(), 'yyyy')); // reset if incomplete
+           setAno(format(new Date(), 'yyyy')); 
         }
     };
     
