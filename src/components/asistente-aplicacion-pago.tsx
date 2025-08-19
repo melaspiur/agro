@@ -131,7 +131,7 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
   const totalAplicarRecibos = Object.values(selectedRecibos).reduce((sum, r) => sum + r.monto, 0);
   const totalPendienteFacturas = facturas
     .filter(f => selectedFacturas[f.id])
-    .reduce((sum, f) => sum + (f.totalComprobante - f.Aplicacion), 0);
+    .reduce((sum, f) => sum + (f.totalComprobante - (f.Aplicacion || 0)), 0);
 
   const totalAplicado = Math.min(totalAplicarRecibos, totalPendienteFacturas);
 
@@ -158,11 +158,11 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
         for (const factura of facturasSeleccionadas) {
             if (montoRestanteParaAplicar <= 0) break;
             
-            const pendienteFactura = factura.totalComprobante - factura.Aplicacion;
+            const pendienteFactura = factura.totalComprobante - (factura.Aplicacion || 0);
             const montoAAplicarEnFactura = Math.min(montoRestanteParaAplicar, pendienteFactura);
             
             const facturaRef = doc(db, "ComprobanteCompra", factura.id);
-            batch.update(facturaRef, { Aplicacion: factura.Aplicacion + montoAAplicarEnFactura });
+            batch.update(facturaRef, { Aplicacion: (factura.Aplicacion || 0) + montoAAplicarEnFactura });
             
             // Create record in aplicacionesPago
             const aplicacionRef = doc(collection(db, "aplicacionesPago"));
@@ -243,8 +243,8 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
                  {facturas.length > 0 ? facturas.map(f => (
                 <TableRow key={f.id}>
                   <TableCell><Checkbox checked={!!selectedFacturas[f.id]} onCheckedChange={(checked) => handleFacturaSelect(f.id, !!checked)} /></TableCell>
-                  <TableCell>{(f.totalComprobante - f.Aplicacion).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
-                  <TableCell>{(f.Aplicacion).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
+                  <TableCell>{(f.totalComprobante - (f.Aplicacion || 0)).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
+                  <TableCell>{(f.Aplicacion || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
                   <TableCell>{format(f.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
                   <TableCell>{f.numero}</TableCell>
                   <TableCell>{f.totalComprobante.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
