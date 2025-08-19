@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -29,11 +28,9 @@ export const NumeroComprobanteInput: React.FC<NumeroComprobanteInputProps> = ({ 
     useEffect(() => {
         if (codigo.length === 5 && numero.length === 8) {
              const formattedValue = `${codigo}/${numero}`;
-             if (value !== formattedValue) {
-                onChange(formattedValue);
-             }
+             onChange(formattedValue);
         }
-    }, [codigo, numero, onChange, value]);
+    }, [codigo, numero, onChange]);
     
     useEffect(() => {
         if (value && /^\d{5}\/\d{8}$/.test(value)) {

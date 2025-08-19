@@ -30,11 +30,9 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
     useEffect(() => {
         if (mes.length === 2 && ano.length === 4) {
              const formattedValue = `${mes}/${ano}`;
-             if (value !== formattedValue) {
-                onChange(formattedValue);
-             }
+             onChange(formattedValue);
         }
-    }, [mes, ano, onChange, value]);
+    }, [mes, ano, onChange]);
     
     useEffect(() => {
         if (value && /^(0[1-9]|1[0-2])\/\d{4}$/.test(value)) {
