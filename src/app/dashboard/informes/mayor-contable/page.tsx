@@ -106,13 +106,13 @@ export default function MayorContablePage() {
             const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
             const mainDocsMap = new Map<string, DocumentData>();
             
-            // Fetch main documents in chunks if necessary (not strictly needed for 'in' with 30 items max)
-            const mainQuery = query(collection(db, mainCollectionName), where("__name__", "in", mainIds));
-            const mainSnapshot = await getDocs(mainQuery);
-            mainSnapshot.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
+            if (mainIds.length > 0) {
+                const mainQuery = query(collection(db, mainCollectionName), where("__name__", "in", mainIds));
+                const mainSnapshot = await getDocs(mainQuery);
+                mainSnapshot.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
+            }
 
-            let saldoAcumulado = 0;
-            const dataList: ReportData[] = [];
+            const dataListUnordered: Omit<ReportData, 'saldo'>[] = [];
 
             detailSnapshot.forEach(doc => {
                 const detalle = doc.data();
@@ -120,22 +120,27 @@ export default function MayorContablePage() {
                 if (mainDoc && mainDoc.periodo === data.periodo) {
                     const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
                     const exento = detalle.exento || 0;
-                    const totalLinea = gravado + exento;
-                    saldoAcumulado += totalLinea;
                     
-                    dataList.push({
+                    dataListUnordered.push({
                         fecha: mainDoc.fecha.toDate(),
                         comprobanteNumero: mainDoc.numero,
                         terceroNombre: mainDoc[terceroNombreField],
                         totalGravado: gravado,
                         totalExento: exento,
-                        totalLinea: totalLinea,
-                        saldo: saldoAcumulado,
+                        totalLinea: gravado + exento,
                     });
                 }
             });
+
+            const sortedData = dataListUnordered.sort((a,b) => a.fecha.getTime() - b.fecha.getTime());
+
+            let saldoAcumulado = 0;
+            const finalList = sortedData.map(item => {
+                saldoAcumulado += item.totalLinea;
+                return { ...item, saldo: saldoAcumulado };
+            });
             
-            setReportData(dataList.sort((a,b) => a.fecha.getTime() - b.fecha.getTime()));
+            setReportData(finalList);
             
         } catch (error) {
             console.error("Error fetching report data: ", error);
