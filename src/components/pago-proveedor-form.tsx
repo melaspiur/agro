@@ -165,6 +165,7 @@ export default function PagoProveedorForm() {
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || "",
             total: totalPago,
+            Aplicacion: 0,
             createdAt: Timestamp.now(),
         });
 
