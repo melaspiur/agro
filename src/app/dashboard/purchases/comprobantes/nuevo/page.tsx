@@ -53,7 +53,16 @@ const detalleSchema = z.object({
 const percepcionFormSchema = z.object({
   percepcion: percepcionSchemaRef,
   importe: z.coerce.number().min(0, "El importe no puede ser negativo"),
+}).refine(data => {
+    if ((data.importe ?? 0) > 0) {
+        return !!data.percepcion;
+    }
+    return true;
+}, {
+    message: "Seleccione un tipo.",
+    path: ["percepcion"],
 });
+
 
 const comprobanteSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
@@ -62,16 +71,7 @@ const comprobanteSchema = z.object({
   numero: z.string().regex(/^\d{5}\/\d{8}$/, "Formato incorrecto. Debe ser 00000/00000000"),
   fecha: z.date({ required_error: "La fecha es requerida" }),
   detalles: z.array(detalleSchema).min(1, "Debe haber al menos un renglón en el detalle"),
-  percepciones: z.array(percepcionFormSchema).refine((items) => {
-    return items.every(item => {
-      if ((item.importe ?? 0) > 0) {
-        return !!item.percepcion;
-      }
-      return true;
-    });
-  }, {
-    message: "Si hay un importe, se debe seleccionar un tipo de percepción.",
-  }),
+  percepciones: z.array(percepcionFormSchema),
 });
 
 type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
@@ -163,12 +163,7 @@ export default function ComprobanteCompraPage() {
   const totalGravado = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0)), 0);
   const totalIva = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0) * (parseFloat(String(item.tasaIva)) || 0) / 100), 0);
   const totalExento = watchDetalles.reduce((sum, item) => sum + (parseFloat(String(item.exento)) || 0), 0);
-  const totalPercepciones = watchPercepciones.reduce((sum, item) => {
-    if (item.percepcion && (item.importe ?? 0) > 0) {
-        return sum + (parseFloat(String(item.importe)) || 0);
-    }
-    return sum;
-  }, 0);
+  const totalPercepciones = watchPercepciones.reduce((sum, item) => sum + (parseFloat(String(item.importe)) || 0), 0);
   const totalComprobante = totalGravado + totalIva + totalExento + totalPercepciones;
 
 
@@ -623,7 +618,7 @@ export default function ComprobanteCompraPage() {
                                 ))}
                             </TableBody>
                          </Table>
-                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ importe: 0 })}>
+                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ importe: 0, percepcion: undefined })}>
                              <PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción
                         </Button>
                     </CardContent>
@@ -664,7 +659,5 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-
 
     
