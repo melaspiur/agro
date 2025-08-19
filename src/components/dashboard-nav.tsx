@@ -10,6 +10,7 @@ import {
   Banknote,
   LayoutDashboard,
   Settings,
+  BookCopy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -142,6 +143,17 @@ const menuItems = [
       },
       { href: "/dashboard/finance/movimientos", label: "Movimientos" },
       { href: "/dashboard/finance/varios", label: "Varios" },
+    ],
+  },
+   {
+    label: "Informes",
+    icon: BookCopy,
+    href: "/dashboard/informes",
+    subItems: [
+      {
+        href: "/dashboard/informes/libro-iva",
+        label: "Libro de Iva",
+      },
     ],
   },
   {
