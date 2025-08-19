@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -30,6 +30,7 @@ import type { Percepcion } from "@/components/percepcion-form-dialog";
 import { PeriodoInput } from "@/components/periodo-input";
 import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 import { CurrencyInput } from "@/components/currency-input";
+import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 
 // Schemas para los datos de referencia
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
@@ -64,7 +65,7 @@ const percepcionFormSchema = z.object({
 });
 
 
-const comprobanteSchema = z.object({
+const comprobanteSchemaBase = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
   proveedor: proveedorSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar un proveedor"),
   tipoComprobante: tipoComprobanteSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar un tipo de comprobante"),
@@ -74,7 +75,6 @@ const comprobanteSchema = z.object({
   percepciones: z.array(percepcionFormSchema),
 });
 
-type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
 
 export default function ComprobanteCompraPage() {
   const { toast } = useToast();
@@ -84,10 +84,27 @@ export default function ComprobanteCompraPage() {
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
   const [percepciones, setPercepciones] = useState<Percepcion[]>([]);
+  const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
+  const comprobanteSchema = useMemo(() => {
+    return comprobanteSchemaBase.refine(
+      (data) => {
+        if (!activeEjercicio) return false; // Always invalid if no active ejercicio
+        return data.fecha >= activeEjercicio.fechaInicio && data.fecha <= activeEjercicio.fechaCierre;
+      },
+      {
+        message: activeEjercicio 
+          ? `La fecha debe estar entre ${format(activeEjercicio.fechaInicio, 'dd/MM/yyyy')} y ${format(activeEjercicio.fechaCierre, 'dd/MM/yyyy')}.`
+          : "No hay un ejercicio activo configurado.",
+        path: ["fecha"],
+      }
+    );
+  }, [activeEjercicio]);
+
+  type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
 
   const fetchData = useCallback(async () => {
     try {
@@ -99,6 +116,7 @@ export default function ComprobanteCompraPage() {
         articulosSnap,
         almacenesSnap,
         percepcionesSnap,
+        ejerciciosSnap,
       ] = await Promise.all([
         getDocs(collection(db, "proveedores")),
         getDocs(collection(db, "comprobantesAfip")),
@@ -106,6 +124,7 @@ export default function ComprobanteCompraPage() {
         getDocs(collection(db, "articulos")),
         getDocs(collection(db, "almacenes")),
         getDocs(collection(db, "percepciones")),
+        getDocs(collection(db, "ejercicios")),
       ]);
 
       setProveedores(proveedoresSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor)).sort((a, b) => a.nombre.localeCompare(b.nombre)));
@@ -114,11 +133,32 @@ export default function ComprobanteCompraPage() {
       setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a, b) => a.codigo - b.codigo));
       setPercepciones(percepcionesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Percepcion)));
+      
+      const ejerciciosList = ejerciciosSnap.docs.map(doc => {
+          const data = doc.data();
+          return {
+              id: doc.id,
+              ...data,
+              fechaInicio: data.fechaInicio.toDate(),
+              fechaCierre: data.fechaCierre.toDate(),
+          } as Ejercicio;
+      });
+      const active = ejerciciosList.find(e => e.activado);
+      setActiveEjercicio(active || null);
+
+      if (!active) {
+          toast({
+              title: "Sin Ejercicio Activo",
+              description: "No se encontró un ejercicio contable activo. No podrá guardar comprobantes hasta que active uno.",
+              variant: "destructive",
+              duration: 9000
+          });
+      }
 
     } catch (error) {
       console.error("Error fetching data:", error);
       toast({
-        title: "Error",
+        title: "Error de Carga",
         description: "No se pudieron cargar los datos necesarios para el formulario.",
         variant: "destructive",
       });
@@ -219,21 +259,22 @@ export default function ComprobanteCompraPage() {
         });
       });
       
-      // 3. Create anexo (percepcion) documents only for valid ones
+      // 3. Create anexo (percepcion) documents
       const percepcionesValidas = data.percepciones.filter(
-          p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
+        p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
       );
 
       percepcionesValidas.forEach((percepcionItem) => {
-          const anexoRef = doc(collection(db, "AnexoCompra"));
-          batch.set(anexoRef, {
-              compraId: comprobanteRef.id,
-              percepcionId: percepcionItem.percepcion!.id,
-              percepcionNombre: percepcionItem.percepcion!.nombre,
-              percepcionCodigo: percepcionItem.percepcion!.codigo,
-              importe: percepcionItem.importe,
-          });
+        const anexoRef = doc(collection(db, "AnexoCompra"));
+        batch.set(anexoRef, {
+            compraId: comprobanteRef.id,
+            percepcionId: percepcionItem.percepcion!.id,
+            percepcionNombre: percepcionItem.percepcion!.nombre,
+            percepcionCodigo: percepcionItem.percepcion!.codigo,
+            importe: percepcionItem.importe,
+        });
       });
+
 
       await batch.commit();
 
@@ -365,9 +406,15 @@ export default function ComprobanteCompraPage() {
                             mode="single"
                             selected={field.value}
                             onSelect={(date) => {
-                                if (date) field.onChange(date);
+                                if (date) {
+                                  field.onChange(date);
+                                  form.setValue("periodo", format(date, "MM/yyyy"), { shouldValidate: true });
+                                }
                                 setIsCalendarOpen(false);
                             }}
+                            disabled={(date) =>
+                              (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false
+                            }
                             initialFocus
                           />
                         </PopoverContent>
@@ -650,7 +697,7 @@ export default function ComprobanteCompraPage() {
                         </div>
                     </CardContent>
                      <CardFooter>
-                        <Button type="submit" className="w-full" loading={isSaving || loading}>Guardar Comprobante</Button>
+                        <Button type="submit" className="w-full" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Comprobante</Button>
                     </CardFooter>
                 </Card>
             </div>
@@ -659,5 +706,3 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-    
