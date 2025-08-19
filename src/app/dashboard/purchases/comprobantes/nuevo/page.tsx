@@ -391,8 +391,8 @@ export default function ComprobanteCompraPage() {
                                 const tasaIva = parseFloat(String(form.watch(`detalles.${index}.tasaIva`))) || 0;
                                 const exento = parseFloat(String(form.watch(`detalles.${index}.exento`))) || 0;
                                 
-                                const totalIva = (cantidad * unitario * tasaIva) / 100;
-                                const subtotal = (cantidad * unitario) + totalIva + exento;
+                                const totalIvaDetalle = (cantidad * unitario * tasaIva) / 100;
+                                const subtotal = (cantidad * unitario) + totalIvaDetalle + exento;
                                 return (
                                 <React.Fragment key={field.id}>
                                 <TableRow>
