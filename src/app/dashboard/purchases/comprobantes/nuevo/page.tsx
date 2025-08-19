@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -61,7 +62,23 @@ const comprobanteSchema = z.object({
   numero: z.string().regex(/^\d{5}\/\d{8}$/, "Formato incorrecto. Debe ser 00000/00000000"),
   fecha: z.date({ required_error: "La fecha es requerida" }),
   detalles: z.array(detalleSchema).min(1, "Debe haber al menos un renglón en el detalle"),
-  percepciones: z.array(percepcionFormSchema),
+  percepciones: z.array(percepcionFormSchema).refine((items) => {
+    // Check each perception item
+    return items.every((item) => {
+      // If an import is entered, a perception type must be selected.
+      if (item.importe > 0) {
+        return !!item.percepcion;
+      }
+      return true; // Otherwise, it's valid (either both empty or just perception selected with 0 amount)
+    });
+  }, {
+    // This message will be a general message for the array.
+    // To set it on a specific field, we need to pass the path.
+    // We will handle showing the message manually or use a more complex Zod setup if needed.
+    // For now, this validation will block form submission, and UI cues should guide the user.
+    message: "Debe seleccionar un tipo de percepción si el importe es mayor a cero.",
+    // path: ["..."] You could point to a specific item, but it's tricky in arrays.
+  }),
 });
 
 type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
@@ -153,7 +170,13 @@ export default function ComprobanteCompraPage() {
   const totalGravado = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0)), 0);
   const totalIva = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0) * (parseFloat(String(item.tasaIva)) || 0) / 100), 0);
   const totalExento = watchDetalles.reduce((sum, item) => sum + (parseFloat(String(item.exento)) || 0), 0);
-  const totalPercepciones = watchPercepciones.reduce((sum, item) => sum + (parseFloat(String(item.importe)) || 0), 0);
+  const totalPercepciones = watchPercepciones.reduce((sum, item) => {
+      // Only add to the total if a perception type is selected
+    if (item.percepcion) {
+        return sum + (parseFloat(String(item.importe)) || 0);
+    }
+    return sum;
+  }, 0);
   const totalComprobante = totalGravado + totalIva + totalExento + totalPercepciones;
 
 
@@ -209,19 +232,22 @@ export default function ComprobanteCompraPage() {
         });
       });
       
-      // 3. Create anexo (percepcion) documents
-      data.percepciones.forEach(percepcionItem => {
-        if (percepcionItem.percepcion && typeof percepcionItem.importe === 'number' && percepcionItem.importe > 0) {
-          const anexoRef = doc(collection(db, "AnexoCompra")); // Corrected collection name
-          batch.set(anexoRef, {
-            compraId: comprobanteRef.id,
-            percepcionId: percepcionItem.percepcion.id,
-            percepcionNombre: percepcionItem.percepcion.nombre,
-            percepcionCodigo: percepcionItem.percepcion.codigo,
-            importe: percepcionItem.importe,
-          });
-        }
-      });
+        // 3. Create anexo (percepcion) documents only for valid ones
+        const percepcionesValidas = data.percepciones.filter(
+            (p) => p.percepcion && typeof p.importe === 'number' && p.importe > 0
+        );
+
+        percepcionesValidas.forEach((percepcionItem) => {
+            const anexoRef = doc(collection(db, "AnexoCompra"));
+            batch.set(anexoRef, {
+                compraId: comprobanteRef.id,
+                percepcionId: percepcionItem.percepcion!.id,
+                percepcionNombre: percepcionItem.percepcion!.nombre,
+                percepcionCodigo: percepcionItem.percepcion!.codigo,
+                importe: percepcionItem.importe,
+            });
+        });
+
 
       await batch.commit();
 
@@ -472,7 +498,7 @@ export default function ComprobanteCompraPage() {
                                                 <Controller
                                                     name={`detalles.${index}.descripcion`}
                                                     control={form.control}
-                                                    render={({ field }) => <FormControl><input {...field} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>}
+                                                    render={({ field }) => <FormControl><input {...field} value={field.value ?? ''} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>}
                                                 />
                                             </FormItem>
                                        </div>
@@ -563,23 +589,30 @@ export default function ComprobanteCompraPage() {
                                 {percepcionFields.map((field, index) => (
                                     <TableRow key={field.id}>
                                         <TableCell>
-                                            <Controller
-                                                name={`percepciones.${index}.percepcion`}
+                                            <FormField
                                                 control={form.control}
-                                                render={({ field }) => (
-                                                    <Select
-                                                      onValueChange={(id) => {
-                                                        const selected = percepciones.find(p => p.id === id);
-                                                        field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined)
-                                                      }}
-                                                      value={field.value?.id}
-                                                      disabled={loading}
-                                                    >
-                                                        <SelectTrigger><SelectValue placeholder="Percepción..." /></SelectTrigger>
-                                                        <SelectContent>
-                                                            {percepciones.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}
-                                                        </SelectContent>
-                                                    </Select>
+                                                name={`percepciones.${index}.percepcion`}
+                                                render={({ field, fieldState }) => (
+                                                    <FormItem>
+                                                        <Select
+                                                          onValueChange={(id) => {
+                                                            const selected = percepciones.find(p => p.id === id);
+                                                            field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined)
+                                                          }}
+                                                          value={field.value?.id}
+                                                          disabled={loading}
+                                                        >
+                                                            <FormControl>
+                                                                <SelectTrigger className={cn({"border-destructive": fieldState.invalid})}>
+                                                                    <SelectValue placeholder="Percepción..." />
+                                                                </SelectTrigger>
+                                                            </FormControl>
+                                                            <SelectContent>
+                                                                {percepciones.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}
+                                                            </SelectContent>
+                                                        </Select>
+                                                         <FormMessage />
+                                                    </FormItem>
                                                 )}
                                             />
                                         </TableCell>
@@ -640,3 +673,4 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
