@@ -74,7 +74,9 @@ export default function SaldosCuentaCorrientePage() {
                     cuit: p.cuit,
                     nombre: p.nombre,
                     saldo: (debitosPorProveedor.get(p.id!) || 0) - (creditosPorProveedor.get(p.id!) || 0)
-                })).sort((a,b) => a.nombre.localeCompare(b.nombre));
+                }))
+                .filter(item => item.saldo !== 0)
+                .sort((a,b) => a.nombre.localeCompare(b.nombre));
 
                 setReportData(balances);
             } else { // Ventas
@@ -101,7 +103,9 @@ export default function SaldosCuentaCorrientePage() {
                     cuit: c.cuit,
                     nombre: c.nombre,
                     saldo: (debitosPorCliente.get(c.id!) || 0) - (creditosPorCliente.get(c.id!) || 0)
-                })).sort((a,b) => a.nombre.localeCompare(b.nombre));
+                }))
+                .filter(item => item.saldo !== 0)
+                .sort((a,b) => a.nombre.localeCompare(b.nombre));
 
                 setReportData(balances);
             }
