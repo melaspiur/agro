@@ -51,6 +51,7 @@ type ComprobanteCompra = {
     totalExento: number;
     totalPercepciones: number;
     totalComprobante: number;
+    Aplicacion: number;
     createdAt: Timestamp;
 };
 type DetalleCompra = { id?: string; compraId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuenta?: any; articulo?: any; almacen?: any; };
@@ -309,7 +310,9 @@ export default function ModificarComprobantePage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
-            totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante
+            totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante,
+            // Aplicacion is not edited here, so we preserve its value.
+            Aplicacion: editingComprobante.Aplicacion,
         });
 
         // Delete old details and annexes
@@ -471,7 +474,7 @@ export default function ModificarComprobantePage() {
                                                 <TableCell>{format(c.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
                                                 <TableCell>{c.tipoComprobanteNombre}</TableCell>
                                                 <TableCell>{c.numero}</TableCell>
-                                                <TableCell className="text-right font-medium">${c.totalComprobante.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                                                <TableCell className="text-right font-medium">${c.totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                                             </TableRow>
                                         ))
                                     ) : (

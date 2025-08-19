@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, doc, Timestamp, getDoc, writeBatch, updateDoc } from "firebase/firestore";
+import { collection, getDocs, doc, Timestamp, getDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
@@ -14,17 +14,20 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
-import { format, parse } from "date-fns";
+import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/currency-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AsistenteAplicacionPago } from "@/components/asistente-aplicacion-pago";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
 import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+
 
 // Zod Schemas
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
@@ -61,6 +64,7 @@ const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
 export default function PagoProveedorForm() {
   const { toast } = useToast();
+  const [view, setView] = useState<'form' | 'asistente'>('form');
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -68,6 +72,9 @@ export default function PagoProveedorForm() {
   const [retencionesData, setRetencionesData] = useState<Retencion[]>([]);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
+  const [lastSavedInfo, setLastSavedInfo] = useState<{proveedorId: string} | null>(null);
+  const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
+
 
   const pagoSchema = useMemo(() => {
     return pagoSchemaBase.refine(
@@ -156,7 +163,6 @@ export default function PagoProveedorForm() {
 
         if (!data.proveedor) throw new Error("Proveedor no seleccionado.");
         
-        // 1. Create ReciboPago document
         const reciboPagoRef = doc(collection(db, "ReciboPago"));
         batch.set(reciboPagoRef, {
             proveedorId: data.proveedor.id,
@@ -169,7 +175,6 @@ export default function PagoProveedorForm() {
             createdAt: Timestamp.now(),
         });
 
-        // 2. Create DetallePago documents
         data.detalles.forEach(detalle => {
             const detalleRef = doc(collection(db, "DetallePago"));
             batch.set(detalleRef, {
@@ -184,7 +189,6 @@ export default function PagoProveedorForm() {
             });
         });
 
-        // 3. Create RetencionPago documents
         data.retenciones.forEach(retencionItem => {
           if (retencionItem.retencion && typeof retencionItem.importe === 'number' && retencionItem.importe > 0) {
             const retencionRef = doc(collection(db, "RetencionPago"));
@@ -197,14 +201,14 @@ export default function PagoProveedorForm() {
           }
         });
 
-        // 4. Update ultimoReciboCompra
         const configRef = doc(db, "configuracion", "numeracion");
         batch.update(configRef, { ultimoReciboCompra: nuevoNumeroRecibo });
         
         await batch.commit();
 
         toast({ title: "Éxito", description: `El recibo de pago N° ${nuevoNumeroRecibo} ha sido guardado.` });
-        form.reset(defaultFormValues);
+        setLastSavedInfo({ proveedorId: data.proveedor.id });
+        setShowAsistenteDialog(true);
         setUltimoRecibo(nuevoNumeroRecibo);
 
     } catch (error) {
@@ -213,6 +217,13 @@ export default function PagoProveedorForm() {
     } finally {
         setIsSaving(false);
     }
+  }
+  
+  const resetAndClose = () => {
+    form.reset(defaultFormValues);
+    setShowAsistenteDialog(false);
+    setLastSavedInfo(null);
+    setView('form');
   }
 
   const handleCancel = () => {
@@ -223,7 +234,12 @@ export default function PagoProveedorForm() {
     });
   };
 
+  if (view === 'asistente' && lastSavedInfo) {
+      return <AsistenteAplicacionPago proveedorId={lastSavedInfo.proveedorId} onFinish={resetAndClose} />
+  }
+
   return (
+    <>
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Nuevo Pago a Proveedor</h1>
       <Form {...form}>
@@ -310,5 +326,25 @@ export default function PagoProveedorForm() {
         </form>
       </Form>
     </div>
+    <AlertDialog open={showAsistenteDialog} onOpenChange={setShowAsistenteDialog}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Pago Guardado</AlertDialogTitle>
+                <AlertDialogDescription>
+                    ¿Desea abrir el asistente de aplicaciones para vincular la transacción a alguna factura?
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel onClick={resetAndClose}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction onClick={() => {
+                     setShowAsistenteDialog(false);
+                     setView('asistente');
+                }}>
+                    Abrir
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

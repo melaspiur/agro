@@ -262,6 +262,7 @@ export default function ComprobanteCompraPage() {
             totalExento,
             totalPercepciones,
             totalComprobante,
+            Aplicacion: 0,
             createdAt: Timestamp.now(),
         });
 
