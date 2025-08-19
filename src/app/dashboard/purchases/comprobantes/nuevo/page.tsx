@@ -37,7 +37,7 @@ const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), 
 const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
 const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
-const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
+const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
 const detalleSchema = z.object({
   cuenta: cuentaSchemaRef,
@@ -51,7 +51,7 @@ const detalleSchema = z.object({
 });
 
 const percepcionFormSchema = z.object({
-  percepcion: percepcionSchemaRef.optional(),
+  percepcion: percepcionSchemaRef,
   importe: z.coerce.number().min(0, "El importe no puede ser negativo"),
 });
 
@@ -63,21 +63,14 @@ const comprobanteSchema = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   detalles: z.array(detalleSchema).min(1, "Debe haber al menos un renglón en el detalle"),
   percepciones: z.array(percepcionFormSchema).refine((items) => {
-    // Check each perception item
-    return items.every((item) => {
-      // If an import is entered, a perception type must be selected.
-      if (item.importe > 0) {
+    return items.every(item => {
+      if ((item.importe ?? 0) > 0) {
         return !!item.percepcion;
       }
-      return true; // Otherwise, it's valid (either both empty or just perception selected with 0 amount)
+      return true;
     });
   }, {
-    // This message will be a general message for the array.
-    // To set it on a specific field, we need to pass the path.
-    // We will handle showing the message manually or use a more complex Zod setup if needed.
-    // For now, this validation will block form submission, and UI cues should guide the user.
-    message: "Debe seleccionar un tipo de percepción si el importe es mayor a cero.",
-    // path: ["..."] You could point to a specific item, but it's tricky in arrays.
+    message: "Si hay un importe, se debe seleccionar un tipo de percepción.",
   }),
 });
 
@@ -151,7 +144,7 @@ export default function ComprobanteCompraPage() {
   const form = useForm<ComprobanteFormData>({
     resolver: zodResolver(comprobanteSchema),
     defaultValues: defaultFormValues,
-     mode: "onBlur" 
+     mode: "onChange" 
   });
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({
@@ -171,8 +164,7 @@ export default function ComprobanteCompraPage() {
   const totalIva = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0) * (parseFloat(String(item.tasaIva)) || 0) / 100), 0);
   const totalExento = watchDetalles.reduce((sum, item) => sum + (parseFloat(String(item.exento)) || 0), 0);
   const totalPercepciones = watchPercepciones.reduce((sum, item) => {
-      // Only add to the total if a perception type is selected
-    if (item.percepcion) {
+    if (item.percepcion && (item.importe ?? 0) > 0) {
         return sum + (parseFloat(String(item.importe)) || 0);
     }
     return sum;
@@ -232,22 +224,21 @@ export default function ComprobanteCompraPage() {
         });
       });
       
-        // 3. Create anexo (percepcion) documents only for valid ones
-        const percepcionesValidas = data.percepciones.filter(
-            (p) => p.percepcion && typeof p.importe === 'number' && p.importe > 0
-        );
+      // 3. Create anexo (percepcion) documents only for valid ones
+      const percepcionesValidas = data.percepciones.filter(
+          p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
+      );
 
-        percepcionesValidas.forEach((percepcionItem) => {
-            const anexoRef = doc(collection(db, "AnexoCompra"));
-            batch.set(anexoRef, {
-                compraId: comprobanteRef.id,
-                percepcionId: percepcionItem.percepcion!.id,
-                percepcionNombre: percepcionItem.percepcion!.nombre,
-                percepcionCodigo: percepcionItem.percepcion!.codigo,
-                importe: percepcionItem.importe,
-            });
-        });
-
+      percepcionesValidas.forEach((percepcionItem) => {
+          const anexoRef = doc(collection(db, "AnexoCompra"));
+          batch.set(anexoRef, {
+              compraId: comprobanteRef.id,
+              percepcionId: percepcionItem.percepcion!.id,
+              percepcionNombre: percepcionItem.percepcion!.nombre,
+              percepcionCodigo: percepcionItem.percepcion!.codigo,
+              importe: percepcionItem.importe,
+          });
+      });
 
       await batch.commit();
 
@@ -611,7 +602,7 @@ export default function ComprobanteCompraPage() {
                                                                 {percepciones.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}
                                                             </SelectContent>
                                                         </Select>
-                                                         <FormMessage />
+                                                        <FormMessage />
                                                     </FormItem>
                                                 )}
                                             />
@@ -632,7 +623,7 @@ export default function ComprobanteCompraPage() {
                                 ))}
                             </TableBody>
                          </Table>
-                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ percepcion: undefined, importe: 0 })}>
+                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ importe: 0 })}>
                              <PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción
                         </Button>
                     </CardContent>
@@ -674,3 +665,6 @@ export default function ComprobanteCompraPage() {
   );
 }
 
+
+
+    
