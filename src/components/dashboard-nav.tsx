@@ -93,16 +93,16 @@ const menuItems = [
     subItems: [
       { href: "/dashboard/sales/clientes", label: "Clientes" },
       {
-        label: "Comprobantes Venta",
+        label: "Comprobantes",
         href: "/dashboard/sales/comprobantes",
         subItems: [
           {
             href: "/dashboard/sales/comprobantes/nuevo",
-            label: "Nuevo Comprobante Venta",
+            label: "Nuevo Comprobante",
           },
           {
             href: "/dashboard/sales/comprobantes/modificar",
-            label: "Modificacion Comprobante Venta",
+            label: "Modificar Comprobante",
           },
         ],
       },
@@ -152,11 +152,15 @@ const menuItems = [
     subItems: [
       {
         href: "/dashboard/informes/libro-iva",
-        label: "Libro de Iva",
+        label: "Libro de IVA",
       },
        {
         href: "/dashboard/informes/saldos-cuenta-corriente",
         label: "Saldos de Cuenta Corriente",
+      },
+       {
+        href: "/dashboard/informes/saldos-contables",
+        label: "Saldos Contables",
       },
     ],
   },
