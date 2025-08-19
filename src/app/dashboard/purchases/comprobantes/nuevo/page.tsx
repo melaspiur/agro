@@ -31,6 +31,7 @@ import { PeriodoInput } from "@/components/periodo-input";
 import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 import { CurrencyInput } from "@/components/currency-input";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+import { Input } from "@/components/ui/input";
 
 // Schemas para los datos de referencia
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
@@ -88,6 +89,8 @@ export default function ComprobanteCompraPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [manualDateInput, setManualDateInput] = useState('');
+
 
   const comprobanteSchema = useMemo(() => {
     return comprobanteSchemaBase.refine(
@@ -204,6 +207,13 @@ export default function ComprobanteCompraPage() {
     defaultValues: defaultFormValues,
      mode: "onChange" 
   });
+  
+  const watchFecha = form.watch("fecha");
+  useEffect(() => {
+    if (watchFecha) {
+      setManualDateInput(format(watchFecha, "dd/MM/yyyy"));
+    }
+  }, [watchFecha]);
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({
     control: form.control,
@@ -283,8 +293,8 @@ export default function ComprobanteCompraPage() {
         );
 
         percepcionesValidas.forEach((percepcionItem) => {
-            if (percepcionItem.percepcion && percepcionItem.importe > 0) {
-                const anexoRef = doc(collection(db, "AnexoCompra"));
+            if (percepcionItem.percepcion) { // Extra check for type safety
+                const anexoRef = doc(collection(db, "AnexosCompra"));
                 batch.set(anexoRef, {
                     compraId: comprobanteRef.id,
                     percepcionId: percepcionItem.percepcion.id,
@@ -314,6 +324,30 @@ export default function ComprobanteCompraPage() {
         setIsSaving(false);
     }
   }
+
+  const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawValue = e.target.value;
+    setManualDateInput(rawValue);
+    const numbersOnly = rawValue.replace(/[^0-9]/g, '');
+    if (numbersOnly.length === 8) {
+      const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
+      if (!isNaN(parsedDate.getTime())) {
+        form.setValue("fecha", parsedDate, { shouldValidate: true });
+        form.setValue("periodo", format(parsedDate, "MM/yyyy"), { shouldValidate: true });
+        setManualDateInput(format(parsedDate, "dd/MM/yyyy"));
+      }
+    }
+  };
+
+  const handleDateSelect = (date: Date | undefined) => {
+    if (date) {
+      form.setValue("fecha", date, { shouldValidate: true });
+      form.setValue("periodo", format(date, "MM/yyyy"), { shouldValidate: true });
+      setManualDateInput(format(date, "dd/MM/yyyy"));
+    }
+    setIsCalendarOpen(false);
+  };
+
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -405,32 +439,29 @@ export default function ComprobanteCompraPage() {
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
                       <FormLabel>Fecha del Comprobante</FormLabel>
-                      <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
-                        <PopoverTrigger asChild>
-                          <FormControl>
-                            <Button
-                              variant={"outline"}
-                              className={cn(
-                                "w-full pl-3 text-left font-normal",
-                                !field.value && "text-muted-foreground"
-                              )}
-                            >
-                              {field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione una fecha</span>}
-                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                            </Button>
-                          </FormControl>
-                        </PopoverTrigger>
+                       <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+                         <div className="relative flex items-center">
+                            <FormControl>
+                                <Input
+                                    placeholder="dd/MM/yyyy"
+                                    value={manualDateInput}
+                                    onChange={handleManualDateChange}
+                                />
+                            </FormControl>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant={"outline"}
+                                    className="absolute right-0 h-full rounded-l-none border-l"
+                                >
+                                    <CalendarIcon className="h-4 w-4" />
+                                </Button>
+                            </PopoverTrigger>
+                        </div>
                         <PopoverContent className="w-auto p-0" align="start">
                           <Calendar
                             mode="single"
                             selected={field.value}
-                            onSelect={(date) => {
-                                if (date) {
-                                  field.onChange(date);
-                                  form.setValue("periodo", format(date, "MM/yyyy"), { shouldValidate: true });
-                                }
-                                setIsCalendarOpen(false);
-                            }}
+                            onSelect={handleDateSelect}
                             disabled={(date) =>
                               (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false
                             }
@@ -725,3 +756,5 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
+    
