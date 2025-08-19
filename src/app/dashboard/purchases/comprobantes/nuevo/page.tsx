@@ -209,20 +209,19 @@ export default function ComprobanteCompraPage() {
         });
       });
 
-      // 3. Filter and create anexo (percepcion) documents
-      const percepcionesValidas = data.percepciones.filter(
-        p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
-      );
-
-      percepcionesValidas.forEach(percepcionItem => {
-        const anexoRef = doc(collection(db, "AnexosCompra"));
-        batch.set(anexoRef, {
+      // 3. Create anexo (percepcion) documents
+      data.percepciones.forEach(percepcionItem => {
+        // Only save if a perception type is selected and the amount is greater than 0
+        if (percepcionItem.percepcion && typeof percepcionItem.importe === 'number' && percepcionItem.importe > 0) {
+          const anexoRef = doc(collection(db, "AnexosCompra"));
+          batch.set(anexoRef, {
             compraId: comprobanteRef.id,
-            percepcionId: percepcionItem.percepcion!.id,
-            percepcionNombre: percepcionItem.percepcion!.nombre,
-            percepcionCodigo: percepcionItem.percepcion!.codigo,
+            percepcionId: percepcionItem.percepcion.id,
+            percepcionNombre: percepcionItem.percepcion.nombre,
+            percepcionCodigo: percepcionItem.percepcion.codigo,
             importe: percepcionItem.importe,
-        });
+          });
+        }
       });
 
       await batch.commit();
