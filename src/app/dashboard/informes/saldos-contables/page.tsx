@@ -77,6 +77,7 @@ export default function SaldosContablesPage() {
             const mainIds = mainSnapshot.docs.map(doc => doc.id);
             if (mainIds.length === 0) {
                  setLoading(false);
+                 setReportData([]);
                  return;
             }
             
