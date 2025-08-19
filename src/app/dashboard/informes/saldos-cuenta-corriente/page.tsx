@@ -5,6 +5,9 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -16,6 +19,7 @@ import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { Cliente } from "@/components/cliente-form-dialog";
+import { FileDown, FileText } from "lucide-react";
 
 type BalanceData = {
     id: string;
@@ -123,6 +127,47 @@ export default function SaldosCuentaCorrientePage() {
     
     const totalSaldo = reportData.reduce((sum, item) => sum + item.saldo, 0);
 
+    const handleExportPDF = () => {
+        const doc = new jsPDF();
+        const tipo = form.getValues('tipo');
+        doc.text(`Saldos de Cuenta Corriente - ${tipo === 'compras' ? 'Proveedores' : 'Clientes'}`, 14, 16);
+        
+        (doc as any).autoTable({
+            head: [['CUIT', 'Nombre / Razón Social', 'Saldo']],
+            body: reportData.map(item => [
+                item.cuit,
+                item.nombre,
+                formatCurrency(item.saldo)
+            ]),
+            startY: 20,
+            foot: [['', 'Total General', formatCurrency(totalSaldo)]],
+            footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' }
+        });
+
+        doc.save(`saldos-cc-${tipo}.pdf`);
+    };
+
+    const handleExportExcel = () => {
+        const tipo = form.getValues('tipo');
+        const dataToExport = reportData.map(item => ({
+            'CUIT': item.cuit,
+            'Nombre / Razón Social': item.nombre,
+            'Saldo': item.saldo,
+        }));
+
+        dataToExport.push({
+            'CUIT': '',
+            'Nombre / Razón Social': 'Total General',
+            'Saldo': totalSaldo
+        });
+
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Saldos CC');
+        XLSX.writeFile(workbook, `saldos-cc-${tipo}.xlsx`);
+    };
+
+
   return (
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Saldos de Cuenta Corriente</h1>
@@ -174,10 +219,20 @@ export default function SaldosCuentaCorrientePage() {
       
       {showReport && (
         <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
                     Saldos de {form.watch('tipo') === 'compras' ? 'Proveedores' : 'Clientes'}
                 </CardTitle>
+                 <div className="flex gap-2">
+                    <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}>
+                        <FileText className="mr-2 h-4 w-4" />
+                        PDF
+                    </Button>
+                    <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}>
+                        <FileDown className="mr-2 h-4 w-4" />
+                        Excel
+                    </Button>
+                </div>
             </CardHeader>
             <CardContent>
                 {loading ? <Loader /> : (

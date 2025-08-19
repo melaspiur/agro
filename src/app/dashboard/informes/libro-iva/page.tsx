@@ -7,6 +7,9 @@ import * as z from "zod";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { format } from "date-fns";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -17,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { FileDown, FileText } from "lucide-react";
 
 type ReportData = {
     fecha: Timestamp;
@@ -117,6 +121,79 @@ export default function LibroIvaPage() {
         return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
     }
 
+    const handleExportPDF = () => {
+        const doc = new jsPDF();
+        const tipo = form.getValues('tipo');
+        const periodo = form.getValues('periodo');
+        doc.text(`Libro de IVA ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${periodo}`, 14, 16);
+        
+        const head = [['Fecha', 'Comprobante', 'Razón Social', 'CUIT', 'Neto Gravado', 'IVA', 'Exento', 'Percepciones', 'Total']];
+        const body = reportData.map(item => [
+            format(item.fecha.toDate(), 'dd/MM/yyyy'),
+            `${item.tipoComprobante} ${item.numeroComprobante}`,
+            item.razonSocial,
+            item.cuit,
+            formatCurrency(item.netoGravado),
+            formatCurrency(item.iva),
+            formatCurrency(item.exento),
+            formatCurrency(item.percepciones),
+            formatCurrency(item.total),
+        ]);
+        
+        body.push([
+            '', '', '', 'TOTALES', 
+            formatCurrency(totals.netoGravado),
+            formatCurrency(totals.iva),
+            formatCurrency(totals.exento),
+            formatCurrency(totals.percepciones),
+            formatCurrency(totals.total),
+        ]);
+
+        (doc as any).autoTable({
+            head,
+            body,
+            startY: 20,
+            styles: { fontSize: 8 },
+            headStyles: { fillColor: [22, 163, 74] },
+            footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' },
+            bodyStyles: { minCellHeight: 4 },
+        });
+
+        doc.save(`libro-iva-${tipo}-${periodo.replace('/', '-')}.pdf`);
+    };
+
+    const handleExportExcel = () => {
+        const tipo = form.getValues('tipo');
+        const periodo = form.getValues('periodo');
+
+        const dataToExport = reportData.map(item => ({
+            'Fecha': format(item.fecha.toDate(), 'dd/MM/yyyy'),
+            'Tipo Comprobante': item.tipoComprobante,
+            'Número': item.numeroComprobante,
+            'Razón Social': item.razonSocial,
+            'CUIT': item.cuit,
+            'Neto Gravado': item.netoGravado,
+            'IVA': item.iva,
+            'Exento': item.exento,
+            'Percepciones': item.percepciones,
+            'Total': item.total,
+        }));
+        
+        dataToExport.push({
+            'Fecha': '', 'Tipo Comprobante': '', 'Número': '', 'Razón Social': 'TOTALES', 'CUIT': '',
+            'Neto Gravado': totals.netoGravado,
+            'IVA': totals.iva,
+            'Exento': totals.exento,
+            'Percepciones': totals.percepciones,
+            'Total': totals.total,
+        });
+
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Libro IVA');
+        XLSX.writeFile(workbook, `libro-iva-${tipo}-${periodo.replace('/', '-')}.xlsx`);
+    };
+
   return (
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Libro de IVA</h1>
@@ -181,10 +258,20 @@ export default function LibroIvaPage() {
       
       {showReport && (
         <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
                     Libro de IVA {form.watch('tipo') === 'compras' ? 'Compras' : 'Ventas'} - Período {form.watch('periodo')}
                 </CardTitle>
+                <div className="flex gap-2">
+                    <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}>
+                        <FileText className="mr-2 h-4 w-4" />
+                        PDF
+                    </Button>
+                    <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}>
+                        <FileDown className="mr-2 h-4 w-4" />
+                        Excel
+                    </Button>
+                </div>
             </CardHeader>
             <CardContent>
                 {loading ? <Loader /> : (
