@@ -11,7 +11,7 @@ interface CurrencyInputProps {
 }
 
 const formatValue = (val: number) => {
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('es-AR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(val);
@@ -22,34 +22,47 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
-    // When the external value changes and the input is not focused, update the display value
     if (!isFocused) {
-      setDisplayValue(formatValue(value || 0));
+        // Use es-AR locale which uses '.' for thousands and ',' for decimals in formatting
+        const formatted = new Intl.NumberFormat('es-AR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        }).format(value || 0);
+        setDisplayValue(formatted);
     }
   }, [value, isFocused]);
 
   const handleFocus = () => {
     setIsFocused(true);
-    // When focusing, show the raw number for easier editing
-    setDisplayValue(String(value || ''));
+    // On focus, show the raw number for editing, using a dot for the decimal separator
+    const rawValue = String(value || '').replace('.', ',');
+    setDisplayValue(rawValue === '0' ? '' : rawValue);
   };
 
   const handleBlur = () => {
     setIsFocused(false);
-    // On blur, format the value back to currency format
-    const numericValue = parseFloat(String(value)) || 0;
-    setDisplayValue(formatValue(numericValue));
+    // On blur, re-format the value to currency format
+    const numericValue = parseFloat(String(value || '0').replace(',', '.')) || 0;
+     const formatted = new Intl.NumberFormat('es-AR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(numericValue);
+    setDisplayValue(formatted);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
-    // Allow only numbers and a single decimal point
-    if (/^\d*\.?\d*$/.test(rawValue)) {
+    
+    // Allow numbers and a single comma or dot as decimal separator
+    if (/^[\d,.]*$/.test(rawValue)) {
       setDisplayValue(rawValue);
-      const numericValue = parseFloat(rawValue);
+      // Replace comma with a dot for parseFloat
+      const normalizedValue = rawValue.replace(',', '.');
+      const numericValue = parseFloat(normalizedValue);
+
       if (!isNaN(numericValue)) {
         onChange(numericValue);
-      } else if (rawValue === '' || rawValue === '.') {
+      } else if (rawValue === '' || rawValue === ',' || rawValue === '.') {
         onChange(0);
       }
     }
@@ -59,7 +72,7 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
     <Input
       type="text"
       inputMode="decimal"
-      value={isFocused ? (value === 0 ? '' : value) : displayValue}
+      value={displayValue}
       onChange={handleChange}
       onFocus={handleFocus}
       onBlur={handleBlur}
@@ -68,5 +81,3 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
     />
   );
 };
-
-    
