@@ -93,6 +93,10 @@ const menuItems = [
         href: "/dashboard/sales/cuentas-corrientes",
         label: "Cuentas Corrientes",
       },
+      {
+        href: "/dashboard/sales/retenciones",
+        label: "Retenciones",
+      },
     ],
   },
   {
