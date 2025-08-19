@@ -85,8 +85,18 @@ const menuItems = [
     subItems: [
       { href: "/dashboard/sales/clientes", label: "Clientes" },
       {
-        href: "/dashboard/sales/comprobantes-de-ventas",
-        label: "Comprobantes de Ventas",
+        label: "Comprobantes Venta",
+        href: "/dashboard/sales/comprobantes",
+        subItems: [
+          {
+            href: "/dashboard/sales/comprobantes/nuevo",
+            label: "Nuevo Comprobante Venta",
+          },
+          {
+            href: "/dashboard/sales/comprobantes/modificar",
+            label: "Modificacion Comprobante Venta",
+          },
+        ],
       },
       { href: "/dashboard/sales/cobranza", label: "Cobranza" },
       {
@@ -139,7 +149,7 @@ const menuItems = [
 
 const renderSubItems = (items: any[], pathname: string) => {
   return items.map((subItem) => {
-    if (subItem.subItems && subItem.subItem.length > 0) {
+    if (subItem.subItems && subItem.subItems.length > 0) {
       return (
         <Collapsible key={subItem.label}>
           <CollapsibleTrigger asChild>
