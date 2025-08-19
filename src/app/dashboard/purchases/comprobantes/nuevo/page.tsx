@@ -723,23 +723,23 @@ export default function ComprobanteCompraPage() {
                     <CardContent className="space-y-4">
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total Gravado:</FormLabel>
-                            <span>${totalGravado.toFixed(2)}</span>
+                            <span>${totalGravado.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total Exento:</FormLabel>
-                            <span>${totalExento.toFixed(2)}</span>
+                            <span>${totalExento.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total IVA:</FormLabel>
-                            <span>${totalIva.toFixed(2)}</span>
+                            <span>${totalIva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total Percepciones:</FormLabel>
-                            <span>${totalPercepciones.toFixed(2)}</span>
+                            <span>${totalPercepciones.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4">
                             <FormLabel>TOTAL:</FormLabel>
-                            <span>${totalComprobante.toFixed(2)}</span>
+                            <span>${totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                     </CardContent>
                      <CardFooter>
@@ -752,5 +752,7 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
+    
 
     

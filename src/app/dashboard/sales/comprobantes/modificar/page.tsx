@@ -593,11 +593,11 @@ export default function ModificarComprobanteVentaPage() {
                 <Card>
                     <CardHeader><CardTitle>Totales del Comprobante</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Gravado:</FormLabel><span>${totalGravado.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Exento:</FormLabel><span>${totalExento.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total IVA:</FormLabel><span>${totalIva.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-medium text-destructive"><FormLabel>Total Retenciones:</FormLabel><span>-${totalRetenciones.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toFixed(2)}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Gravado:</FormLabel><span>${totalGravado.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Exento:</FormLabel><span>${totalExento.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total IVA:</FormLabel><span>${totalIva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium text-destructive"><FormLabel>Total Retenciones:</FormLabel><span>-${totalRetenciones.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                     </CardContent>
                      <CardFooter className="flex justify-end gap-2">
                         <Button type="button" variant="outline" onClick={handleCancel}>Cancelar</Button>
@@ -628,3 +628,5 @@ export default function ModificarComprobanteVentaPage() {
     </div>
   );
 }
+
+    

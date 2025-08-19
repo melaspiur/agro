@@ -114,7 +114,7 @@ export default function ModificarComprobantePage() {
   const [cuentas, setCuentas] = useState<Account[]>([]);
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
-  const [percepciones, setPercepcionesData] = useState<Percepcion[]>([]);
+  const [percepcionesData, setPercepcionesData] = useState<Percepcion[]>([]);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -265,7 +265,7 @@ export default function ModificarComprobantePage() {
         })),
         percepciones: anexos.map(a => ({
             id: a.id,
-            percepcion: percepciones.find(p => p.id === a.percepcion?.id),
+            percepcion: percepcionesData.find(p => p.id === a.percepcion?.id),
             importe: a.importe,
         })),
       });
@@ -276,7 +276,7 @@ export default function ModificarComprobantePage() {
     } finally {
         setLoading(false);
     }
-  }, [form, toast, cuentas, articulos, almacenes, percepciones]);
+  }, [form, toast, cuentas, articulos, almacenes, percepcionesData]);
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
   const { fields: percepcionFields, append: appendPercepcion, remove: removePercepcion } = useFieldArray({ control: form.control, name: "percepciones" });
@@ -579,7 +579,7 @@ export default function ModificarComprobantePage() {
                                 {percepcionFields.map((field, index) => (
                                     <TableRow key={field.id}>
                                         <TableCell>
-                                            <FormField control={form.control} name={`percepciones.${index}.percepcion`} render={({ field, fieldState }) => (<FormItem><Select onValueChange={(id) => { const selected = percepciones.find(p => p.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined) }} value={field.value?.id} disabled={loading}><FormControl><SelectTrigger className={cn({"border-destructive": fieldState.invalid})}><SelectValue placeholder="Percepción..." /></SelectTrigger></FormControl><SelectContent>{percepciones.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>)} />
+                                            <FormField control={form.control} name={`percepciones.${index}.percepcion`} render={({ field, fieldState }) => (<FormItem><Select onValueChange={(id) => { const selected = percepcionesData.find(p => p.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined) }} value={field.value?.id} disabled={loading}><FormControl><SelectTrigger className={cn({"border-destructive": fieldState.invalid})}><SelectValue placeholder="Percepción..." /></SelectTrigger></FormControl><SelectContent>{percepcionesData.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>)} />
                                         </TableCell>
                                         <TableCell><Controller name={`percepciones.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
                                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removePercepcion(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
@@ -593,11 +593,11 @@ export default function ModificarComprobantePage() {
                 <Card>
                     <CardHeader><CardTitle>Totales del Comprobante</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Gravado:</FormLabel><span>${totalGravado.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Exento:</FormLabel><span>${totalExento.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total IVA:</FormLabel><span>${totalIva.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Percepciones:</FormLabel><span>${totalPercepciones.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toFixed(2)}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Gravado:</FormLabel><span>${totalGravado.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Exento:</FormLabel><span>${totalExento.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total IVA:</FormLabel><span>${totalIva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Percepciones:</FormLabel><span>${totalPercepciones.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                     </CardContent>
                      <CardFooter className="flex justify-end gap-2">
                         <Button type="button" variant="outline" onClick={handleCancel}>Cancelar</Button>
@@ -629,4 +629,5 @@ export default function ModificarComprobantePage() {
   );
 }
 
+    
     
