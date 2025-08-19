@@ -208,12 +208,11 @@ export default function ComprobanteCompraPage() {
           exento: detalle.exento,
         });
       });
-
+      
       // 3. Create anexo (percepcion) documents
       data.percepciones.forEach(percepcionItem => {
-        // Only save if a perception type is selected and the amount is greater than 0
         if (percepcionItem.percepcion && typeof percepcionItem.importe === 'number' && percepcionItem.importe > 0) {
-          const anexoRef = doc(collection(db, "AnexosCompra"));
+          const anexoRef = doc(collection(db, "AnexoCompra")); // Corrected collection name
           batch.set(anexoRef, {
             compraId: comprobanteRef.id,
             percepcionId: percepcionItem.percepcion.id,
