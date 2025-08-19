@@ -143,6 +143,7 @@ const menuItems = [
         label: "Comprobantes Afip",
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
+      { href: "/dashboard/ajuste/recibo", label: "Recibo" },
     ],
   },
 ];
