@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
-import { format } from "date-fns";
+import { format, parse, startOfMonth, lastDayOfMonth } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "@/components/ui/combobox";
@@ -100,6 +100,24 @@ export default function ComprobanteCompraPage() {
           ? `La fecha debe estar entre ${format(activeEjercicio.fechaInicio, 'dd/MM/yyyy')} y ${format(activeEjercicio.fechaCierre, 'dd/MM/yyyy')}.`
           : "No hay un ejercicio activo configurado.",
         path: ["fecha"],
+      }
+    ).refine(
+      (data) => {
+        if (!activeEjercicio) return false;
+         try {
+            const periodoDate = parse(data.periodo, "MM/yyyy", new Date());
+            const inicioEjercicio = startOfMonth(activeEjercicio.fechaInicio);
+            const finEjercicio = lastDayOfMonth(activeEjercicio.fechaCierre);
+            return periodoDate >= inicioEjercicio && periodoDate <= finEjercicio;
+        } catch (e) {
+            return false;
+        }
+      },
+      {
+        message: activeEjercicio
+          ? `El período no corresponde al ejercicio activo (${format(activeEjercicio.fechaInicio, 'MM/yyyy')} - ${format(activeEjercicio.fechaCierre, 'MM/yyyy')}).`
+          : "No hay un ejercicio activo.",
+        path: ["periodo"],
       }
     );
   }, [activeEjercicio]);
@@ -210,87 +228,88 @@ export default function ComprobanteCompraPage() {
   async function onSubmit(data: ComprobanteFormData) {
     setIsSaving(true);
     try {
-      const batch = writeBatch(db);
-      
-      if (!data.proveedor || !data.tipoComprobante) {
-          throw new Error("Proveedor o Tipo de Comprobante no están seleccionados.");
-      }
+        const batch = writeBatch(db);
 
-      // 1. Create main comprobante document
-      const comprobanteRef = doc(collection(db, "ComprobanteCompra"));
-      
-      batch.set(comprobanteRef, {
-        proveedorId: data.proveedor.id,
-        proveedorNombre: data.proveedor.nombre,
-        proveedorCuit: data.proveedor.cuit,
-        tipoComprobanteId: data.tipoComprobante.id,
-        tipoComprobanteNombre: data.tipoComprobante.nombre,
-        tipoComprobanteCodigo: data.tipoComprobante.codigo,
-        numero: data.numero,
-        fecha: Timestamp.fromDate(data.fecha),
-        periodo: data.periodo,
-        totalGravado,
-        totalIva,
-        totalExento,
-        totalPercepciones,
-        totalComprobante,
-        createdAt: Timestamp.now(),
-      });
+        if (!data.proveedor || !data.tipoComprobante) {
+            throw new Error("Proveedor o Tipo de Comprobante no están seleccionados.");
+        }
 
-      // 2. Create detail documents
-      data.detalles.forEach(detalle => {
-        const detalleRef = doc(collection(db, "DetalleCompra"));
-        batch.set(detalleRef, {
-          compraId: comprobanteRef.id,
-          cuentaId: detalle.cuenta?.id || null,
-          cuentaNombre: detalle.cuenta?.nombre || '',
-          cuentaCodigo: detalle.cuenta?.codigo || '',
-          articuloId: detalle.articulo?.id || null,
-          articuloNombre: detalle.articulo?.nombre || '',
-          articuloCodigo: detalle.articulo?.codigo || '',
-          almacenId: detalle.almacen?.id || null,
-          almacenNombre: detalle.almacen?.nombre || '',
-          almacenCodigo: detalle.almacen?.codigo || 0,
-          descripcion: detalle.descripcion || '',
-          cantidad: detalle.cantidad,
-          unitario: detalle.unitario,
-          tasaIva: detalle.tasaIva,
-          exento: detalle.exento,
+        // 1. Create main comprobante document
+        const comprobanteRef = doc(collection(db, "ComprobanteCompra"));
+
+        batch.set(comprobanteRef, {
+            proveedorId: data.proveedor.id,
+            proveedorNombre: data.proveedor.nombre,
+            proveedorCuit: data.proveedor.cuit,
+            tipoComprobanteId: data.tipoComprobante.id,
+            tipoComprobanteNombre: data.tipoComprobante.nombre,
+            tipoComprobanteCodigo: data.tipoComprobante.codigo,
+            numero: data.numero,
+            fecha: Timestamp.fromDate(data.fecha),
+            periodo: data.periodo,
+            totalGravado,
+            totalIva,
+            totalExento,
+            totalPercepciones,
+            totalComprobante,
+            createdAt: Timestamp.now(),
         });
-      });
-      
-      // 3. Create anexo (percepcion) documents
-      const percepcionesValidas = data.percepciones.filter(
-        p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
-      );
 
-      percepcionesValidas.forEach((percepcionItem) => {
-        const anexoRef = doc(collection(db, "AnexoCompra"));
-        batch.set(anexoRef, {
-            compraId: comprobanteRef.id,
-            percepcionId: percepcionItem.percepcion!.id,
-            percepcionNombre: percepcionItem.percepcion!.nombre,
-            percepcionCodigo: percepcionItem.percepcion!.codigo,
-            importe: percepcionItem.importe,
+        // 2. Create detail documents
+        data.detalles.forEach(detalle => {
+            const detalleRef = doc(collection(db, "DetalleCompra"));
+            batch.set(detalleRef, {
+                compraId: comprobanteRef.id,
+                cuentaId: detalle.cuenta?.id || null,
+                cuentaNombre: detalle.cuenta?.nombre || '',
+                cuentaCodigo: detalle.cuenta?.codigo || '',
+                articuloId: detalle.articulo?.id || null,
+                articuloNombre: detalle.articulo?.nombre || '',
+                articuloCodigo: detalle.articulo?.codigo || '',
+                almacenId: detalle.almacen?.id || null,
+                almacenNombre: detalle.almacen?.nombre || '',
+                almacenCodigo: detalle.almacen?.codigo || 0,
+                descripcion: detalle.descripcion || '',
+                cantidad: detalle.cantidad,
+                unitario: detalle.unitario,
+                tasaIva: detalle.tasaIva,
+                exento: detalle.exento,
+            });
         });
-      });
 
+        // 3. Create anexo (percepcion) documents
+        const percepcionesValidas = data.percepciones.filter(
+            p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
+        );
 
-      await batch.commit();
+        percepcionesValidas.forEach((percepcionItem) => {
+            if (percepcionItem.percepcion && percepcionItem.importe > 0) {
+                const anexoRef = doc(collection(db, "AnexoCompra"));
+                batch.set(anexoRef, {
+                    compraId: comprobanteRef.id,
+                    percepcionId: percepcionItem.percepcion.id,
+                    percepcionNombre: percepcionItem.percepcion.nombre,
+                    percepcionCodigo: percepcionItem.percepcion.codigo,
+                    importe: percepcionItem.importe,
+                });
+            }
+        });
 
-      toast({
-        title: "Éxito",
-        description: "El comprobante de compra ha sido guardado correctamente.",
-      });
-      form.reset(defaultFormValues);
+        await batch.commit();
+
+        toast({
+            title: "Éxito",
+            description: "El comprobante de compra ha sido guardado correctamente.",
+        });
+        form.reset(defaultFormValues);
 
     } catch (error) {
-       console.error("Error saving document: ", error);
-       toast({
-        title: "Error al Guardar",
-        description: "No se pudo guardar el comprobante. Por favor, intente de nuevo.",
-        variant: "destructive",
-      });
+        console.error("Error saving document: ", error);
+        toast({
+            title: "Error al Guardar",
+            description: "No se pudo guardar el comprobante. Por favor, intente de nuevo.",
+            variant: "destructive",
+        });
     } finally {
         setIsSaving(false);
     }
