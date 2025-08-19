@@ -154,6 +154,10 @@ const menuItems = [
         href: "/dashboard/informes/libro-iva",
         label: "Libro de Iva",
       },
+       {
+        href: "/dashboard/informes/saldos-cuenta-corriente",
+        label: "Saldos de Cuenta Corriente",
+      },
     ],
   },
   {
