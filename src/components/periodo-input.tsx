@@ -28,29 +28,29 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
     const anoRef = useRef<HTMLInputElement>(null);
     
     useEffect(() => {
-        if (mes.length === 2 && ano.length === 4) {
-             const formattedValue = `${mes}/${ano}`;
-             onChange(formattedValue);
-        }
-    }, [mes, ano, onChange]);
-    
-    useEffect(() => {
-        if (value && /^(0[1-9]|1[0-2])\/\d{4}$/.test(value)) {
-            const [m, a] = value.split('/');
-            if(m !== mes) setMes(m);
-            if(a !== ano) setAno(a);
-        }
+        const [m, a] = getInitialState(value);
+        if(m !== mes) setMes(m);
+        if(a !== ano) setAno(a);
     }, [value]);
+
+    const triggerChange = (newMes: string, newAno: string) => {
+        if (newMes.length === 2 && newAno.length === 4) {
+            const formattedValue = `${newMes}/${newAno}`;
+            onChange(formattedValue);
+        }
+    }
 
 
     const handleMesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value.replace(/[^0-9]/g, '');
         setMes(val);
+        triggerChange(val, ano);
     };
 
     const handleAnoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value.replace(/[^0-9]/g, '');
         setAno(val);
+        triggerChange(mes, val);
     };
     
     const handleMesBlur = () => {
@@ -64,14 +64,20 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
             let finalMes = numericMes;
             if (finalMes > 12) finalMes = 12;
             if (finalMes === 0) finalMes = 1;
-
-            setMes(String(finalMes).padStart(2, '0'));
+            
+            const newMes = String(finalMes).padStart(2, '0');
+            setMes(newMes);
+            triggerChange(newMes, ano);
         }
     };
 
      const handleAnoBlur = () => {
         if (ano.length > 0 && ano.length < 4) {
-           setAno(format(new Date(), 'yyyy')); 
+           const newAno = format(new Date(), 'yyyy');
+           setAno(newAno);
+           triggerChange(mes, newAno);
+        } else if (ano.length > 0) {
+            triggerChange(mes, ano);
         }
     };
     

@@ -26,43 +26,43 @@ export const NumeroComprobanteInput: React.FC<NumeroComprobanteInputProps> = ({ 
     const numeroRef = useRef<HTMLInputElement>(null);
     
     useEffect(() => {
-        if (codigo.length === 5 && numero.length === 8) {
-             const formattedValue = `${codigo}/${numero}`;
-             onChange(formattedValue);
-        }
-    }, [codigo, numero, onChange]);
-    
-    useEffect(() => {
-        if (value && /^\d{5}\/\d{8}$/.test(value)) {
-            const [c, n] = value.split('/');
-            if(c !== codigo) setCodigo(c);
-            if(n !== numero) setNumero(n);
-        } else if (!value) {
-            setCodigo('');
-            setNumero('');
-        }
+        const [c, n] = getInitialState(value);
+        if(c !== codigo) setCodigo(c);
+        if(n !== numero) setNumero(n);
     }, [value]);
 
+    const triggerChange = (newCodigo: string, newNumero: string) => {
+        if (newCodigo.length === 5 && newNumero.length === 8) {
+             const formattedValue = `${newCodigo}/${newNumero}`;
+             onChange(formattedValue);
+        }
+    }
 
     const handleCodigoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value.replace(/[^0-9]/g, '');
         setCodigo(val);
+        triggerChange(val, numero);
     };
 
     const handleNumeroChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value.replace(/[^0-9]/g, '');
         setNumero(val);
+        triggerChange(codigo, val);
     };
     
     const handleCodigoBlur = () => {
         if (codigo.length > 0) {
-            setCodigo(String(codigo).padStart(5, '0'));
+            const newCodigo = String(codigo).padStart(5, '0');
+            setCodigo(newCodigo);
+            triggerChange(newCodigo, numero);
         }
     };
 
      const handleNumeroBlur = () => {
         if (numero.length > 0) {
-           setNumero(String(numero).padStart(8, '0'));
+           const newNumero = String(numero).padStart(8, '0');
+           setNumero(newNumero);
+           triggerChange(codigo, newNumero);
         }
     };
     
