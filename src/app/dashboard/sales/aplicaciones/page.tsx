@@ -1,0 +1,70 @@
+
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Combobox } from "@/components/ui/combobox";
+import { useToast } from "@/hooks/use-toast";
+import type { Cliente } from "@/components/cliente-form-dialog";
+import { AsistenteAplicacionCobranza } from "@/components/asistente-aplicacion-cobranza";
+import Loader from "@/components/loader";
+
+export default function AplicacionesPage() {
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [selectedClienteId, setSelectedClienteId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+
+  const fetchClientes = useCallback(async () => {
+    setLoading(true);
+    try {
+      const cliSnap = await getDocs(collection(db, "clientes"));
+      setClientes(cliSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cliente)).sort((a, b) => a.nombre.localeCompare(b.nombre)));
+    } catch (error) {
+      console.error("Error fetching clientes: ", error);
+      toast({ title: "Error", description: "No se pudieron cargar los clientes.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchClientes();
+  }, [fetchClientes]);
+
+  const handleFinish = () => {
+    // This is a bit of a trick to force the assistant to re-fetch data
+    const currentId = selectedClienteId;
+    setSelectedClienteId(null);
+    setTimeout(() => setSelectedClienteId(currentId), 0);
+  };
+  
+  if (loading) return <Loader />;
+
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <h1 className="text-3xl font-bold tracking-tight">Aplicación de Cobranzas a Clientes</h1>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle>Seleccionar Cliente</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Combobox
+            options={clientes.map(p => ({ value: p.id!, label: `${p.cuit} - ${p.nombre}` }))}
+            value={selectedClienteId || ''}
+            onChange={(id) => setSelectedClienteId(id)}
+            placeholder="Buscar cliente..."
+            notfoundtext="No se encontró el cliente."
+          />
+        </CardContent>
+      </Card>
+      
+      {selectedClienteId && (
+        <AsistenteAplicacionCobranza clienteId={selectedClienteId} onFinish={handleFinish} />
+      )}
+    </div>
+  );
+}

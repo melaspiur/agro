@@ -106,6 +106,10 @@ const menuItems = [
         ],
       },
       { href: "/dashboard/sales/cobranza", label: "Cobranza" },
+       {
+        href: "/dashboard/sales/aplicaciones",
+        label: "Aplicaciones",
+      },
       {
         href: "/dashboard/sales/cuentas-corrientes",
         label: "Cuentas Corrientes",
