@@ -74,6 +74,10 @@ const menuItems = [
         href: "/dashboard/purchases/pagos",
         label: "Pagos",
       },
+       {
+        href: "/dashboard/purchases/aplicaciones",
+        label: "Aplicaciones",
+      },
       {
         href: "/dashboard/purchases/cuenta-corriente",
         label: "Cuenta Corriente",

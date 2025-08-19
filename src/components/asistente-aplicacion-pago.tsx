@@ -195,7 +195,6 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Asistente de Aplicaciones: Seleccione los Items a Aplicar</h1>
       
       <Card>
         <CardHeader><CardTitle>Recibos Pendientes de Aplicación</CardTitle></CardHeader>
