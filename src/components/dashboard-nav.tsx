@@ -162,6 +162,10 @@ const menuItems = [
         href: "/dashboard/informes/saldos-contables",
         label: "Saldos Contables",
       },
+       {
+        href: "/dashboard/informes/mayor-contable",
+        label: "Mayor Contable",
+      },
     ],
   },
   {

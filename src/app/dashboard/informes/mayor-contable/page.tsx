@@ -1,0 +1,298 @@
+
+"use client";
+
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useForm, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
+import { format } from "date-fns";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { PeriodoInput } from "@/components/periodo-input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { FileDown, FileText } from "lucide-react";
+import { Combobox, ComboboxOption } from "@/components/ui/combobox";
+import type { Account } from "@/components/account-form-dialog";
+
+type ReportData = {
+    fecha: Date;
+    comprobanteNumero: string;
+    terceroNombre: string;
+    totalGravado: number;
+    totalExento: number;
+    totalLinea: number;
+    saldo: number;
+}
+
+const formSchema = z.object({
+  tipo: z.enum(["compras", "ventas"], {
+    required_error: "Debes seleccionar un tipo de informe.",
+  }),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  cuentaContableId: z.string().min(1, "Debes seleccionar una cuenta contable."),
+});
+
+type FormData = z.infer<typeof formSchema>;
+
+export default function MayorContablePage() {
+    const { toast } = useToast();
+    const [reportData, setReportData] = useState<ReportData[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [showReport, setShowReport] = useState(false);
+    const [cuentas, setCuentas] = useState<ComboboxOption[]>([]);
+    const [loadingCuentas, setLoadingCuentas] = useState(true);
+
+    const form = useForm<FormData>({
+        resolver: zodResolver(formSchema),
+        defaultValues: {
+            tipo: "compras",
+            periodo: format(new Date(), "MM/yyyy"),
+            cuentaContableId: "",
+        },
+    });
+
+    const fetchCuentas = useCallback(async () => {
+        try {
+            const querySnapshot = await getDocs(collection(db, "accounts"));
+            const cuentasList = querySnapshot.docs
+                .map(doc => doc.data() as Account)
+                .sort((a,b) => a.codigo.localeCompare(b.codigo))
+                .map(c => ({ value: c.codigo, label: `${c.codigo} - ${c.nombre}` }));
+            setCuentas(cuentasList);
+        } catch (error) {
+             toast({ title: "Error", description: "No se pudieron cargar las cuentas contables.", variant: "destructive" });
+        } finally {
+            setLoadingCuentas(false);
+        }
+    }, [toast]);
+
+    useEffect(() => {
+        fetchCuentas();
+    }, [fetchCuentas]);
+
+    const onSubmit = async (data: FormData) => {
+        setLoading(true);
+        setShowReport(true);
+        setReportData([]);
+        try {
+            const mainCollectionName = data.tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
+            const detailCollectionName = data.tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
+            const mainIdField = data.tipo === 'compras' ? 'compraId' : 'ventaId';
+            const terceroNombreField = data.tipo === 'compras' ? 'proveedorNombre' : 'clienteNombre';
+
+            const detailQuery = query(
+                collection(db, detailCollectionName),
+                where("cuentaCodigo", "==", data.cuentaContableId)
+            );
+            const detailSnapshot = await getDocs(detailQuery);
+
+            if (detailSnapshot.empty) {
+                toast({ title: "Sin resultados", description: "No hay movimientos para esta cuenta." });
+                setLoading(false);
+                return;
+            }
+
+            const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
+            const mainDocsMap = new Map<string, DocumentData>();
+            
+            // Fetch main documents in chunks if necessary (not strictly needed for 'in' with 30 items max)
+            const mainQuery = query(collection(db, mainCollectionName), where("__name__", "in", mainIds));
+            const mainSnapshot = await getDocs(mainQuery);
+            mainSnapshot.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
+
+            let saldoAcumulado = 0;
+            const dataList: ReportData[] = [];
+
+            detailSnapshot.forEach(doc => {
+                const detalle = doc.data();
+                const mainDoc = mainDocsMap.get(detalle[mainIdField]);
+                if (mainDoc && mainDoc.periodo === data.periodo) {
+                    const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
+                    const exento = detalle.exento || 0;
+                    const totalLinea = gravado + exento;
+                    saldoAcumulado += totalLinea;
+                    
+                    dataList.push({
+                        fecha: mainDoc.fecha.toDate(),
+                        comprobanteNumero: mainDoc.numero,
+                        terceroNombre: mainDoc[terceroNombreField],
+                        totalGravado: gravado,
+                        totalExento: exento,
+                        totalLinea: totalLinea,
+                        saldo: saldoAcumulado,
+                    });
+                }
+            });
+            
+            setReportData(dataList.sort((a,b) => a.fecha.getTime() - b.fecha.getTime()));
+            
+        } catch (error) {
+            console.error("Error fetching report data: ", error);
+            toast({ title: "Error", description: "No se pudo generar el informe.", variant: "destructive" });
+        } finally {
+            setLoading(false);
+        }
+    };
+    
+    const formatCurrency = (value: number) => {
+        return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+    }
+    
+    const handleExportPDF = () => {
+        const doc = new jsPDF();
+        const { tipo, periodo, cuentaContableId } = form.getValues();
+        const cuentaNombre = cuentas.find(c => c.value === cuentaContableId)?.label || cuentaContableId;
+        doc.text(`Mayor Contable - ${cuentaNombre}`, 14, 16);
+        doc.text(`Tipo: ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${periodo}`, 14, 22);
+        
+        (doc as any).autoTable({
+            head: [['Fecha', 'Comprobante', 'Tercero', 'Gravado', 'Exento', 'Total', 'Saldo']],
+            body: reportData.map(item => [
+                format(item.fecha, 'dd/MM/yyyy'),
+                item.comprobanteNumero,
+                item.terceroNombre,
+                formatCurrency(item.totalGravado),
+                formatCurrency(item.totalExento),
+                formatCurrency(item.totalLinea),
+                formatCurrency(item.saldo),
+            ]),
+            startY: 30,
+            styles: { fontSize: 8 },
+        });
+
+        doc.save(`mayor-contable-${tipo}-${periodo.replace('/', '-')}.pdf`);
+    };
+
+    const handleExportExcel = () => {
+        const { tipo, periodo } = form.getValues();
+        const dataToExport = reportData.map(item => ({
+            'Fecha': format(item.fecha, 'dd/MM/yyyy'),
+            'Comprobante': item.comprobanteNumero,
+            'Tercero': item.terceroNombre,
+            'Gravado': item.totalGravado,
+            'Exento': item.totalExento,
+            'Total': item.totalLinea,
+            'Saldo': item.saldo,
+        }));
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Mayor Contable');
+        XLSX.writeFile(workbook, `mayor-contable-${tipo}-${periodo.replace('/', '-')}.xlsx`);
+    };
+
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <h1 className="text-3xl font-bold tracking-tight">Mayor Contable</h1>
+      
+      <Card>
+        <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)}>
+                <CardHeader>
+                    <CardTitle>Generar Informe</CardTitle>
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                    <FormField
+                        control={form.control}
+                        name="tipo"
+                        render={({ field }) => (
+                            <FormItem className="space-y-3"><FormLabel>Tipo de Movimiento</FormLabel><FormControl>
+                                <RadioGroup onValueChange={field.onChange} defaultValue={field.value} className="flex space-x-4">
+                                <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="compras" /></FormControl><FormLabel className="font-normal">Compras</FormLabel></FormItem>
+                                <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="ventas" /></FormControl><FormLabel className="font-normal">Ventas</FormLabel></FormItem>
+                                </RadioGroup>
+                            </FormControl><FormMessage /></FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name="cuentaContableId"
+                        render={({ field }) => (
+                            <FormItem><FormLabel>Cuenta Contable</FormLabel><FormControl>
+                               <Combobox
+                                    options={cuentas}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    placeholder="Seleccione una cuenta..."
+                                    notfoundtext="No se encontró la cuenta."
+                                    disabled={loadingCuentas}
+                                />
+                            </FormControl><FormMessage /></FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name="periodo"
+                        render={({ field }) => (
+                            <FormItem><FormLabel>Período</FormLabel><FormControl>
+                                <PeriodoInput value={field.value} onChange={field.onChange} />
+                            </FormControl><FormMessage /></FormItem>
+                        )}
+                    />
+                </CardContent>
+                <CardFooter>
+                    <Button type="submit" loading={loading}>Generar Informe</Button>
+                </CardFooter>
+            </form>
+        </Form>
+      </Card>
+      
+      {showReport && (
+        <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle>
+                    Mayor Contable - Período {form.watch('periodo')}
+                </CardTitle>
+                <div className="flex gap-2">
+                    <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>
+                    <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}><FileDown className="mr-2 h-4 w-4" />Excel</Button>
+                </div>
+            </CardHeader>
+            <CardContent>
+                {loading ? <Loader /> : (
+                <ScrollArea className="h-[500px] w-full">
+                    <Table>
+                        <TableHeader className="sticky top-0 bg-background">
+                            <TableRow>
+                                <TableHead>Fecha</TableHead>
+                                <TableHead>Comprobante</TableHead>
+                                <TableHead>Tercero</TableHead>
+                                <TableHead className="text-right">Gravado</TableHead>
+                                <TableHead className="text-right">Exento</TableHead>
+                                <TableHead className="text-right">Total</TableHead>
+                                <TableHead className="text-right">Saldo</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {reportData.map((item, index) => (
+                                <TableRow key={index}>
+                                    <TableCell>{format(item.fecha, 'dd/MM/yyyy')}</TableCell>
+                                    <TableCell>{item.comprobanteNumero}</TableCell>
+                                    <TableCell>{item.terceroNombre}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatCurrency(item.totalGravado)}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatCurrency(item.totalExento)}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatCurrency(item.totalLinea)}</TableCell>
+                                    <TableCell className="text-right font-mono font-bold">{formatCurrency(item.saldo)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </ScrollArea>
+                )}
+            </CardContent>
+        </Card>
+      )}
+
+    </div>
+  );
+}
