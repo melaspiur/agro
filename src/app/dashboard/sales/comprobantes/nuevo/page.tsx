@@ -631,7 +631,7 @@ export default function ComprobanteVentaPage() {
                                             </FormItem>
                                             <div className="text-right font-medium">
                                                 <p className="text-sm text-muted-foreground">Subtotal</p>
-                                                <p className="font-bold text-lg">${subtotal.toFixed(2)}</p>
+                                                <p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                                             </div>
                                         </div>
                                     </TableCell>
@@ -756,3 +756,4 @@ export default function ComprobanteVentaPage() {
     </div>
   );
 }
+

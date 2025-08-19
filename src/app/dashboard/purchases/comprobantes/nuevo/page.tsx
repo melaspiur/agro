@@ -288,21 +288,17 @@ export default function ComprobanteCompraPage() {
         });
 
         // 3. Create anexo (percepcion) documents
-        const percepcionesValidas = data.percepciones.filter(
-            p => p.percepcion && typeof p.importe === 'number' && p.importe > 0
-        );
-
-        percepcionesValidas.forEach((percepcionItem) => {
-            if (percepcionItem.percepcion) { // Extra check for type safety
-                const anexoRef = doc(collection(db, "AnexosCompra"));
-                batch.set(anexoRef, {
-                    compraId: comprobanteRef.id,
-                    percepcionId: percepcionItem.percepcion.id,
-                    percepcionNombre: percepcionItem.percepcion.nombre,
-                    percepcionCodigo: percepcionItem.percepcion.codigo,
-                    importe: percepcionItem.importe,
-                });
-            }
+        data.percepciones.forEach((percepcionItem) => {
+          if (percepcionItem.percepcion && typeof percepcionItem.importe === 'number' && percepcionItem.importe > 0) {
+            const anexoRef = doc(collection(db, "AnexoCompra"));
+            batch.set(anexoRef, {
+                compraId: comprobanteRef.id,
+                percepcionId: percepcionItem.percepcion.id,
+                percepcionNombre: percepcionItem.percepcion.nombre,
+                percepcionCodigo: percepcionItem.percepcion.codigo,
+                importe: percepcionItem.importe,
+            });
+          }
         });
 
         await batch.commit();
@@ -631,7 +627,7 @@ export default function ComprobanteCompraPage() {
                                             </FormItem>
                                             <div className="text-right font-medium">
                                                 <p className="text-sm text-muted-foreground">Subtotal</p>
-                                                <p className="font-bold text-lg">${subtotal.toFixed(2)}</p>
+                                                <p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                                             </div>
                                         </div>
                                     </TableCell>
