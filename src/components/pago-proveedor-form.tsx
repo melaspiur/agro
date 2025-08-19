@@ -214,6 +214,14 @@ export default function PagoProveedorForm() {
     }
   }
 
+  const handleCancel = () => {
+    form.reset(defaultFormValues);
+    toast({
+      title: "Cancelado",
+      description: "Se han descartado los datos del nuevo pago.",
+    });
+  };
+
   return (
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Nuevo Pago a Proveedor</h1>
@@ -234,32 +242,34 @@ export default function PagoProveedorForm() {
           <Card>
             <CardHeader><CardTitle>Instrumentos de Pago</CardTitle></CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[20%]">Cuenta</TableHead>
-                    <TableHead className="w-[15%]">Importe</TableHead>
-                    <TableHead>Cheque Terceros</TableHead>
-                    <TableHead>Cheque Propio</TableHead>
-                    <TableHead>Banco</TableHead>
-                    <TableHead>Descripción</TableHead>
-                    <TableHead><span className="sr-only">Acción</span></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {detalleFields.map((field, index) => (
-                    <TableRow key={field.id}>
-                      <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
-                      <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
-                      <TableCell><Controller name={`detalles.${index}.chequeTerceros`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
-                      <TableCell><Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
-                      <TableCell><Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} defaultValue={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} /></TableCell>
-                      <TableCell><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
-                      <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+              <div className="w-full overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[20%]">Cuenta</TableHead>
+                      <TableHead className="w-[15%]">Importe</TableHead>
+                      <TableHead>Cheque Terceros</TableHead>
+                      <TableHead>Cheque Propio</TableHead>
+                      <TableHead>Banco</TableHead>
+                      <TableHead>Descripción</TableHead>
+                      <TableHead><span className="sr-only">Acción</span></TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {detalleFields.map((field, index) => (
+                      <TableRow key={field.id}>
+                        <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.chequeTerceros`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} defaultValue={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
+                        <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
               <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ importe: 0 })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Instrumento</Button>
             </CardContent>
           </Card>
@@ -290,8 +300,9 @@ export default function PagoProveedorForm() {
                     <div className="flex justify-between items-center font-medium"><FormLabel>Total Retenciones:</FormLabel><span>${totalRetenciones.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                     <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>TOTAL PAGO:</FormLabel><span>${totalPago.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                 </CardContent>
-                <CardFooter>
-                    <Button type="submit" className="w-full" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Pago</Button>
+                <CardFooter className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={handleCancel}>Cancelar</Button>
+                    <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Pago</Button>
                 </CardFooter>
              </Card>
           </div>
