@@ -75,6 +75,11 @@ export default function SaldosContablesPage() {
             }
 
             const mainIds = mainSnapshot.docs.map(doc => doc.id);
+            if (mainIds.length === 0) {
+                 setLoading(false);
+                 return;
+            }
+            
             const detailQuery = query(collection(db, detailCollectionName), where(mainIdField, 'in', mainIds));
             const detailSnapshot = await getDocs(detailQuery);
 
@@ -94,6 +99,7 @@ export default function SaldosContablesPage() {
                         };
                     }
 
+                    // Correctly use item-level values
                     const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
                     const exento = detalle.exento || 0;
                     
