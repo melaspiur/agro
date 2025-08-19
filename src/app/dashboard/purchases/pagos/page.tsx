@@ -1,5 +1,5 @@
-import PagoProveedorPage from "@/components/pago-proveedor";
+import PagoProveedorForm from "@/components/pago-proveedor-form";
 
 export default function PagosPage() {
-  return <PagoProveedorPage />;
+  return <PagoProveedorForm />;
 }

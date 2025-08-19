@@ -71,17 +71,8 @@ const menuItems = [
         ],
       },
       {
+        href: "/dashboard/purchases/pagos",
         label: "Pagos",
-        subItems: [
-          {
-            href: "/dashboard/purchases/pagos/nuevo",
-            label: "Pagos Nuevos",
-          },
-          {
-            href: "/dashboard/purchases/pagos/modificar",
-            label: "Pagos Modificaciones",
-          },
-        ],
       },
       {
         href: "/dashboard/purchases/cuenta-corriente",
