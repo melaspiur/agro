@@ -262,6 +262,7 @@ export default function ComprobanteVentaPage() {
             totalExento,
             totalRetenciones,
             totalComprobante,
+            Aplicacion: 0,
             createdAt: Timestamp.now(),
         });
 

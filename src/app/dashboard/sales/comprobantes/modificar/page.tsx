@@ -51,6 +51,7 @@ type ComprobanteVenta = {
     totalExento: number;
     totalRetenciones: number;
     totalComprobante: number;
+    Aplicacion: number;
     createdAt: Timestamp;
 };
 type DetalleVenta = { id?: string; ventaId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuenta?: any; articulo?: any; almacen?: any; };
@@ -309,7 +310,8 @@ export default function ModificarComprobanteVentaPage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
-            totalGravado, totalIva, totalExento, totalRetenciones, totalComprobante
+            totalGravado, totalIva, totalExento, totalRetenciones, totalComprobante,
+            Aplicacion: editingComprobante.Aplicacion || 0,
         });
 
         // Delete old details and annexes
