@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -20,22 +20,18 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
-import { Combobox, ComboboxOption } from "@/components/ui/combobox";
-import type { Articulo } from "@/components/articulo-form-dialog";
 
 type ReportData = {
-    fecha: Date;
-    comprobanteNumero: string;
-    comprobanteTipo: string;
-    terceroNombre: string;
-    entrada: number;
-    salida: number;
+    articuloId: string;
+    articuloCodigo: string;
+    articuloNombre: string;
+    entradas: number;
+    salidas: number;
     saldo: number;
 }
 
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
-  articuloId: z.string().min(1, "Debes seleccionar un artículo."),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -45,110 +41,70 @@ export default function SaldosArticulosPage() {
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
-    const [articulos, setArticulos] = useState<ComboboxOption[]>([]);
-    const [loadingArticulos, setLoadingArticulos] = useState(true);
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
         defaultValues: {
             periodo: format(new Date(), "MM/yyyy"),
-            articuloId: "",
         },
     });
-
-    const fetchArticulos = useCallback(async () => {
-        try {
-            const querySnapshot = await getDocs(collection(db, "articulos"));
-            const articulosList = querySnapshot.docs
-                .map(doc => doc.data() as Articulo & { id: string })
-                .sort((a,b) => a.codigo.localeCompare(b.codigo))
-                .map(a => ({ value: a.id, label: `${a.codigo} - ${a.nombre}` }));
-            setArticulos(articulosList);
-        } catch (error) {
-             toast({ title: "Error", description: "No se pudieron cargar los artículos.", variant: "destructive" });
-        } finally {
-            setLoadingArticulos(false);
-        }
-    }, [toast]);
-
-    useEffect(() => {
-        fetchArticulos();
-    }, [fetchArticulos]);
 
     const onSubmit = async (data: FormData) => {
         setLoading(true);
         setShowReport(true);
         setReportData([]);
         try {
-            const selectedArticulo = articulos.find(a => a.value === data.articuloId);
-            if (!selectedArticulo) {
-                toast({ title: "Error", description: "Artículo no encontrado.", variant: "destructive" });
-                setLoading(false);
-                return;
-            }
+            const saldos: Record<string, Omit<ReportData, 'articuloId'>> = {};
 
-            // Fetch compras
+            // Compras (Entradas)
             const comprasQuery = query(collection(db, "ComprobanteCompra"), where("periodo", "==", data.periodo));
             const comprasSnap = await getDocs(comprasQuery);
-            const compraIds = comprasSnap.docs.map(doc => doc.id);
-
-            const detallesCompraList: any[] = [];
-            if(compraIds.length > 0) {
-                const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("compraId", "in", compraIds), where("articuloId", "==", data.articuloId));
+            if (!comprasSnap.empty) {
+                const compraIds = comprasSnap.docs.map(doc => doc.id);
+                const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("compraId", "in", compraIds));
                 const detallesCompraSnap = await getDocs(detallesCompraQuery);
+                
                 detallesCompraSnap.forEach(doc => {
                     const detalle = doc.data();
-                    const compra = comprasSnap.docs.find(c => c.id === detalle.compraId)?.data();
-                    if(compra) {
-                        detallesCompraList.push({ ...detalle, ...compra });
+                    if (detalle.articuloId) {
+                        if (!saldos[detalle.articuloId]) {
+                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0 };
+                        }
+                        saldos[detalle.articuloId].entradas += detalle.cantidad || 0;
                     }
                 });
             }
 
-            // Fetch ventas
+            // Ventas (Salidas)
             const ventasQuery = query(collection(db, "ComprobanteVenta"), where("periodo", "==", data.periodo));
             const ventasSnap = await getDocs(ventasQuery);
-            const ventaIds = ventasSnap.docs.map(doc => doc.id);
-            
-            const detallesVentaList: any[] = [];
-            if(ventaIds.length > 0) {
-                const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("ventaId", "in", ventaIds), where("articuloId", "==", data.articuloId));
+            if (!ventasSnap.empty) {
+                const ventaIds = ventasSnap.docs.map(doc => doc.id);
+                const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("ventaId", "in", ventaIds));
                 const detallesVentaSnap = await getDocs(detallesVentaQuery);
+
                 detallesVentaSnap.forEach(doc => {
                     const detalle = doc.data();
-                    const venta = ventasSnap.docs.find(v => v.id === detalle.ventaId)?.data();
-                     if(venta) {
-                        detallesVentaList.push({ ...detalle, ...venta });
+                     if (detalle.articuloId) {
+                        if (!saldos[detalle.articuloId]) {
+                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0 };
+                        }
+                        saldos[detalle.articuloId].salidas += detalle.cantidad || 0;
                     }
                 });
             }
             
-            const combined = [
-                ...detallesCompraList.map(item => ({
-                    fecha: (item.fecha as Timestamp).toDate(),
-                    comprobanteNumero: item.numero,
-                    comprobanteTipo: item.tipoComprobanteNombre,
-                    terceroNombre: item.proveedorNombre,
-                    entrada: item.cantidad,
-                    salida: 0,
-                })),
-                 ...detallesVentaList.map(item => ({
-                    fecha: (item.fecha as Timestamp).toDate(),
-                    comprobanteNumero: item.numero,
-                    comprobanteTipo: item.tipoComprobanteNombre,
-                    terceroNombre: item.clienteNombre,
-                    entrada: 0,
-                    salida: item.cantidad,
-                }))
-            ].sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
-
-            let saldoAcumulado = 0;
-            const finalList = combined.map(item => {
-                saldoAcumulado += item.entrada - item.salida;
-                return { ...item, saldo: saldoAcumulado };
-            });
-
-            setReportData(finalList);
+            const dataList = Object.entries(saldos).map(([id, data]) => ({
+                articuloId: id,
+                ...data,
+                saldo: data.entradas - data.salidas
+            })).sort((a,b) => a.articuloCodigo.localeCompare(b.articuloCodigo));
+            
+            setReportData(dataList);
+            
+            if(dataList.length === 0) {
+                 toast({ title: "Sin resultados", description: `No se encontraron movimientos de artículos para el período ${data.periodo}.` });
+            }
 
         } catch (error) {
             console.error("Error fetching report data: ", error);
@@ -158,45 +114,43 @@ export default function SaldosArticulosPage() {
         }
     };
     
+    const formatNumber = (value: number) => {
+        return value.toLocaleString('es-AR');
+    }
+
     const handleExportPDF = () => {
         const doc = new jsPDF();
-        const { periodo, articuloId } = form.getValues();
-        const articuloLabel = articulos.find(a => a.value === articuloId)?.label || articuloId;
-        doc.text(`Saldos por Artículo - ${articuloLabel}`, 14, 16);
-        doc.text(`Período ${periodo}`, 14, 22);
+        const periodo = form.getValues('periodo');
+        doc.text(`Saldos por Artículo - Período ${periodo}`, 14, 16);
         
         (doc as any).autoTable({
-            head: [['Fecha', 'Comprobante', 'Tercero', 'Entrada', 'Salida', 'Saldo']],
+            head: [['Código', 'Artículo', 'Entradas', 'Salidas', 'Saldo Final']],
             body: reportData.map(item => [
-                format(item.fecha, 'dd/MM/yyyy'),
-                `${item.comprobanteTipo} ${item.comprobanteNumero}`,
-                item.terceroNombre,
-                item.entrada.toLocaleString('es-AR'),
-                item.salida.toLocaleString('es-AR'),
-                item.saldo.toLocaleString('es-AR'),
+                item.articuloCodigo,
+                item.articuloNombre,
+                formatNumber(item.entradas),
+                formatNumber(item.salidas),
+                formatNumber(item.saldo),
             ]),
-            startY: 30,
-            styles: { fontSize: 8 },
+            startY: 20,
         });
 
-        doc.save(`saldos-articulo-${periodo.replace('/', '-')}.pdf`);
+        doc.save(`saldos-articulos-${periodo.replace('/', '-')}.pdf`);
     };
 
     const handleExportExcel = () => {
-        const { periodo, articuloId } = form.getValues();
-         const articuloLabel = articulos.find(a => a.value === articuloId)?.label || articuloId;
+        const periodo = form.getValues('periodo');
         const dataToExport = reportData.map(item => ({
-            'Fecha': format(item.fecha, 'dd/MM/yyyy'),
-            'Comprobante': `${item.comprobanteTipo} ${item.comprobanteNumero}`,
-            'Tercero': item.terceroNombre,
-            'Entrada': item.entrada,
-            'Salida': item.salida,
-            'Saldo': item.saldo,
+            'Código': item.articuloCodigo,
+            'Artículo': item.articuloNombre,
+            'Entradas': item.entradas,
+            'Salidas': item.salidas,
+            'Saldo Final': item.saldo,
         }));
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Saldos Artículo');
-        XLSX.writeFile(workbook, `saldos-articulo-${articuloLabel}-${periodo.replace('/', '-')}.xlsx`);
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Saldos Artículos');
+        XLSX.writeFile(workbook, `saldos-articulos-${periodo.replace('/', '-')}.xlsx`);
     };
 
   return (
@@ -209,30 +163,18 @@ export default function SaldosArticulosPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
-                    <FormField
-                        control={form.control}
-                        name="articuloId"
-                        render={({ field }) => (
-                            <FormItem><FormLabel>Artículo</FormLabel><FormControl>
-                               <Combobox
-                                    options={articulos}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    placeholder="Seleccione un artículo..."
-                                    notfoundtext="No se encontró el artículo."
-                                    disabled={loadingArticulos}
-                                />
-                            </FormControl><FormMessage /></FormItem>
-                        )}
-                    />
+                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
                     <FormField
                         control={form.control}
                         name="periodo"
                         render={({ field }) => (
-                            <FormItem><FormLabel>Período</FormLabel><FormControl>
+                            <FormItem>
+                            <FormLabel>Período</FormLabel>
+                            <FormControl>
                                 <PeriodoInput value={field.value} onChange={field.onChange} />
-                            </FormControl><FormMessage /></FormItem>
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
                         )}
                     />
                 </CardContent>
@@ -247,11 +189,17 @@ export default function SaldosArticulosPage() {
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
-                    Movimientos del Artículo - Período {form.watch('periodo')}
+                    Saldos por Artículo - Período {form.watch('periodo')}
                 </CardTitle>
                 <div className="flex gap-2">
-                    <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>
-                    <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}><FileDown className="mr-2 h-4 w-4" />Excel</Button>
+                    <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}>
+                        <FileText className="mr-2 h-4 w-4" />
+                        PDF
+                    </Button>
+                    <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}>
+                        <FileDown className="mr-2 h-4 w-4" />
+                        Excel
+                    </Button>
                 </div>
             </CardHeader>
             <CardContent>
@@ -260,23 +208,21 @@ export default function SaldosArticulosPage() {
                     <Table>
                         <TableHeader className="sticky top-0 bg-background">
                             <TableRow>
-                                <TableHead>Fecha</TableHead>
-                                <TableHead>Comprobante</TableHead>
-                                <TableHead>Tercero</TableHead>
-                                <TableHead className="text-right">Entrada</TableHead>
-                                <TableHead className="text-right">Salida</TableHead>
-                                <TableHead className="text-right">Saldo</TableHead>
+                                <TableHead>Código</TableHead>
+                                <TableHead>Artículo</TableHead>
+                                <TableHead className="text-right">Entradas</TableHead>
+                                <TableHead className="text-right">Salidas</TableHead>
+                                <TableHead className="text-right">Saldo Final</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {reportData.map((item, index) => (
                                 <TableRow key={index}>
-                                    <TableCell>{format(item.fecha, 'dd/MM/yyyy')}</TableCell>
-                                    <TableCell>{item.comprobanteTipo} {item.comprobanteNumero}</TableCell>
-                                    <TableCell>{item.terceroNombre}</TableCell>
-                                    <TableCell className="text-right font-mono">{item.entrada > 0 ? item.entrada.toLocaleString('es-AR') : ''}</TableCell>
-                                    <TableCell className="text-right font-mono text-destructive">{item.salida > 0 ? item.salida.toLocaleString('es-AR') : ''}</TableCell>
-                                    <TableCell className="text-right font-mono font-bold">{item.saldo.toLocaleString('es-AR')}</TableCell>
+                                    <TableCell>{item.articuloCodigo}</TableCell>
+                                    <TableCell>{item.articuloNombre}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatNumber(item.entradas)}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatNumber(item.salidas)}</TableCell>
+                                    <TableCell className="text-right font-mono font-bold">{formatNumber(item.saldo)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -286,7 +232,6 @@ export default function SaldosArticulosPage() {
             </CardContent>
         </Card>
       )}
-
     </div>
   );
 }
