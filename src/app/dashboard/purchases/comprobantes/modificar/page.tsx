@@ -311,8 +311,7 @@ export default function ModificarComprobantePage() {
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
             totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante,
-            // Aplicacion is not edited here, so we preserve its value.
-            Aplicacion: editingComprobante.Aplicacion,
+            Aplicacion: editingComprobante.Aplicacion || 0,
         });
 
         // Delete old details and annexes
@@ -474,7 +473,7 @@ export default function ModificarComprobantePage() {
                                                 <TableCell>{format(c.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
                                                 <TableCell>{c.tipoComprobanteNombre}</TableCell>
                                                 <TableCell>{c.numero}</TableCell>
-                                                <TableCell className="text-right font-medium">${c.totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                                                <TableCell className="text-right font-medium">${c.totalComprobante.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                                             </TableRow>
                                         ))
                                     ) : (
@@ -596,11 +595,11 @@ export default function ModificarComprobantePage() {
                 <Card>
                     <CardHeader><CardTitle>Totales del Comprobante</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Gravado:</FormLabel><span>${totalGravado.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Exento:</FormLabel><span>${totalExento.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total IVA:</FormLabel><span>${totalIva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Percepciones:</FormLabel><span>${totalPercepciones.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Gravado:</FormLabel><span>${totalGravado.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Exento:</FormLabel><span>${totalExento.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total IVA:</FormLabel><span>${totalIva.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-medium"><FormLabel>Total Percepciones:</FormLabel><span>${totalPercepciones.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                        <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                     </CardContent>
                      <CardFooter className="flex justify-end gap-2">
                         <Button type="button" variant="outline" onClick={handleCancel}>Cancelar</Button>
