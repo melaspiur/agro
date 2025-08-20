@@ -129,6 +129,7 @@ const menuItems = [
       { href: "/dashboard/inventory/articulos", label: "Articulos" },
       { href: "/dashboard/inventory/almacenes", label: "Almacenes" },
       { href: "/dashboard/inventory/ajustes", label: "Ajustes" },
+      { href: "/dashboard/inventory/saldos-articulos", label: "Saldos Artículos" },
       { href: "/dashboard/inventory/stock", label: "Stock" },
     ],
   },
