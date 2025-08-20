@@ -42,7 +42,7 @@ const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: 
 const retencionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
 const detalleSchema = z.object({
-  cuenta: cuentaSchemaRef,
+  cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar una cuenta"),
   articulo: articuloSchemaRef,
   almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
@@ -198,7 +198,7 @@ export default function ComprobanteVentaPage() {
       tipoComprobante: null,
       numero: "",
       fecha: new Date(),
-      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: undefined, articulo: undefined, almacen: undefined }],
+      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null, articulo: undefined, almacen: undefined }],
       retenciones: [],
     };
 
@@ -518,12 +518,13 @@ export default function ComprobanteVentaPage() {
                                                         value={field.value?.id}
                                                         onChange={(id) => {
                                                             const selected = cuentas.find(c => c.id === id);
-                                                            field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);
+                                                            field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);
                                                         }}
                                                         placeholder="Buscar cuenta..."
                                                         notfoundtext="No se encontró la cuenta."
                                                         disabled={loading}
                                                     />
+                                                    <FormMessage/>
                                                   </FormItem>
                                                 )}
                                             />
@@ -648,7 +649,7 @@ export default function ComprobanteVentaPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "" })}>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null })}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón
                 </Button>
              </CardContent>
@@ -757,6 +758,3 @@ export default function ComprobanteVentaPage() {
     </div>
   );
 }
-
-
-    

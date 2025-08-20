@@ -68,7 +68,7 @@ const retencionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo
 
 const detalleSchema = z.object({
   id: z.string().optional(),
-  cuenta: cuentaSchemaRef,
+  cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar una cuenta"),
   articulo: articuloSchemaRef,
   almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
@@ -255,7 +255,7 @@ export default function ModificarComprobanteVentaPage() {
         fecha: comprobante.fecha.toDate(),
         detalles: detalles.map(d => ({
           id: d.id,
-          cuenta: cuentas.find(c => c.id === d.cuenta?.id),
+          cuenta: cuentas.find(c => c.id === d.cuenta?.id) ? { id: d.cuenta.id, nombre: d.cuenta.nombre, codigo: d.cuenta.codigo } : null,
           articulo: articulos.find(a => a.id === d.articulo?.id),
           almacen: almacenes.find(al => al.id === d.almacen?.id),
           descripcion: d.descripcion,
@@ -542,7 +542,7 @@ export default function ModificarComprobanteVentaPage() {
                                 <TableRow>
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
-                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar cuenta..." notfoundtext="No se encontró la cuenta." disabled={loading} /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No se encontró la cuenta." disabled={loading} /><FormMessage /></FormItem>)} />
                                             <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selectedArticulo = articulos.find(a => a.id === id); field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined); if (selectedArticulo) { const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable); if (cuentaAsociada) { form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true }); }}}} placeholder="Buscar artículo..." notfoundtext="No se encontró el artículo." disabled={loading} /></FormItem>)} />
                                             <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No se encontró el almacén." disabled={loading} /></FormItem>)} />
                                             <FormItem><FormLabel>Descripción</FormLabel><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <FormControl><input {...field} value={field.value ?? ''} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>} /></FormItem>
@@ -567,7 +567,7 @@ export default function ModificarComprobanteVentaPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "" })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
              </CardContent>
           </Card>
           
@@ -630,5 +630,3 @@ export default function ModificarComprobanteVentaPage() {
     </div>
   );
 }
-
-    
