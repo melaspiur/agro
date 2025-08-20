@@ -100,7 +100,6 @@ export default function SaldosContablesPage() {
                         };
                     }
 
-                    // Correctly use item-level values
                     const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
                     const exento = detalle.exento || 0;
                     
@@ -133,23 +132,36 @@ export default function SaldosContablesPage() {
         return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
     }
 
+    const totals = useMemo(() => {
+        return reportData.reduce((acc, item) => ({
+            totalGravado: acc.totalGravado + item.totalGravado,
+            totalExento: acc.totalExento + item.totalExento,
+            total: acc.total + item.total,
+        }), { totalGravado: 0, totalExento: 0, total: 0 });
+    }, [reportData]);
+
     const handleExportPDF = () => {
         const doc = new jsPDF();
         const tipo = form.getValues('tipo');
         const periodo = form.getValues('periodo');
         doc.text(`Saldos Contables ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${periodo}`, 14, 16);
         
+        const head = [['Código', 'Cuenta Contable', 'Total Gravado', 'Total Exento', 'Total']];
+        const body = reportData.map(item => [
+            item.cuentaCodigo,
+            item.cuentaNombre,
+            formatCurrency(item.totalGravado),
+            formatCurrency(item.totalExento),
+            formatCurrency(item.total),
+        ]);
+
         (doc as any).autoTable({
-            head: [['Código', 'Cuenta Contable', 'Total Gravado', 'Total Exento', 'Total']],
-            body: reportData.map(item => [
-                item.cuentaCodigo,
-                item.cuentaNombre,
-                formatCurrency(item.totalGravado),
-                formatCurrency(item.totalExento),
-                formatCurrency(item.total),
-            ]),
+            head,
+            body,
+            foot: [['', 'TOTALES', formatCurrency(totals.totalGravado), formatCurrency(totals.totalExento), formatCurrency(totals.total)]],
             startY: 20,
             styles: { fontSize: 8 },
+            footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' },
         });
 
         doc.save(`saldos-contables-${tipo}-${periodo.replace('/', '-')}.pdf`);
@@ -166,6 +178,14 @@ export default function SaldosContablesPage() {
             'Total Exento': item.totalExento,
             'Total': item.total,
         }));
+
+        dataToExport.push({
+            'Código': '',
+            'Cuenta Contable': 'TOTALES',
+            'Total Gravado': totals.totalGravado,
+            'Total Exento': totals.totalExento,
+            'Total': totals.total,
+        });
 
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
@@ -280,6 +300,20 @@ export default function SaldosContablesPage() {
                 </ScrollArea>
                 )}
             </CardContent>
+            <CardFooter>
+                 <div className="w-full font-bold">
+                    <Table>
+                        <TableBody>
+                            <TableRow>
+                                <TableCell className="w-[30%] text-right text-lg" colSpan={2}>TOTALES</TableCell>
+                                <TableCell className="text-right font-mono">{formatCurrency(totals.totalGravado)}</TableCell>
+                                <TableCell className="text-right font-mono">{formatCurrency(totals.totalExento)}</TableCell>
+                                <TableCell className="text-right font-mono">{formatCurrency(totals.total)}</TableCell>
+                            </TableRow>
+                        </TableBody>
+                    </Table>
+                </div>
+            </CardFooter>
         </Card>
       )}
 
