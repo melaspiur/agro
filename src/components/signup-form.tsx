@@ -35,7 +35,7 @@ const formSchema = z.object({
   initialPassword: z.string().min(1, { message: "La contraseña inicial es requerida." }),
 });
 
-const INITIAL_PASSWORD_SECRET = "start";
+const INITIAL_PASSWORD_SECRET = "Martin1234";
 
 export function SignupForm() {
   const router = useRouter();
