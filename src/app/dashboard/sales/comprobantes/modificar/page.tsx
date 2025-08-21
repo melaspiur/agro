@@ -54,8 +54,8 @@ type ComprobanteVenta = {
     Aplicacion: number;
     createdAt: Timestamp;
 };
-type DetalleVenta = { id?: string; ventaId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuenta?: any; articulo?: any; almacen?: any; };
-type AnexoVenta = { id?: string; ventaId: string; importe: number; retencion?: any; };
+type DetalleVenta = { id?: string; ventaId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuentaId: string, cuentaNombre: string, cuentaCodigo: string, articuloId: string, articuloNombre: string, articuloCodigo: string, almacenId: string, almacenNombre: string, almacenCodigo: number };
+type AnexoVenta = { id?: string; ventaId: string; importe: number; retencionId: string; retencionNombre: string; retencionCodigo: number; };
 
 
 // Schemas for form validation
@@ -243,8 +243,8 @@ export default function ModificarComprobanteVentaPage() {
         getDocs(query(collection(db, "AnexoVenta"), where("ventaId", "==", comprobante.id)))
       ]);
 
-      const detalles: DetalleVenta[] = detallesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DetalleVenta));
-      const anexos: AnexoVenta[] = anexosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as AnexoVenta));
+      const detallesData: DetalleVenta[] = detallesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DetalleVenta));
+      const anexosData: AnexoVenta[] = anexosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as AnexoVenta));
 
       // Populate form
       form.reset({
@@ -253,22 +253,30 @@ export default function ModificarComprobanteVentaPage() {
         tipoComprobante: { id: comprobante.tipoComprobanteId, nombre: comprobante.tipoComprobanteNombre, codigo: comprobante.tipoComprobanteCodigo },
         numero: comprobante.numero,
         fecha: comprobante.fecha.toDate(),
-        detalles: detalles.map(d => ({
-          id: d.id,
-          cuenta: cuentas.find(c => c.id === d.cuenta?.id) ? { id: d.cuenta.id, nombre: d.cuenta.nombre, codigo: d.cuenta.codigo } : null,
-          articulo: articulos.find(a => a.id === d.articulo?.id),
-          almacen: almacenes.find(al => al.id === d.almacen?.id),
-          descripcion: d.descripcion,
-          cantidad: d.cantidad,
-          unitario: d.unitario,
-          tasaIva: d.tasaIva,
-          exento: d.exento
-        })),
-        retenciones: anexos.map(a => ({
-            id: a.id,
-            retencion: retencionesData.find(p => p.id === a.retencion?.id),
-            importe: a.importe,
-        })),
+        detalles: detallesData.map(d => {
+            const cuentaObj = d.cuentaId ? cuentas.find(c => c.id === d.cuentaId) : undefined;
+            const articuloObj = d.articuloId ? articulos.find(a => a.id === d.articuloId) : undefined;
+            const almacenObj = d.almacenId ? almacenes.find(al => al.id === d.almacenId) : undefined;
+            return {
+                id: d.id,
+                cuenta: cuentaObj ? { id: cuentaObj.id!, nombre: cuentaObj.nombre, codigo: cuentaObj.codigo } : null,
+                articulo: articuloObj,
+                almacen: almacenObj,
+                descripcion: d.descripcion,
+                cantidad: d.cantidad,
+                unitario: d.unitario,
+                tasaIva: d.tasaIva,
+                exento: d.exento
+            };
+        }),
+        retenciones: anexosData.map(a => {
+            const retencionObj = a.retencionId ? retencionesData.find(p => p.id === a.retencionId) : undefined;
+            return {
+                id: a.id,
+                retencion: retencionObj,
+                importe: a.importe,
+            }
+        }),
       });
       setView('edit');
     } catch (error) {
