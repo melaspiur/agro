@@ -3,7 +3,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { useEffect } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,7 +32,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
+import { useToast } from "@/hooks/use-toast";
+import type { CondicionGanancias } from "./condicion-ganancias-form-dialog";
 
 // Función de validación de CUIT
 const validateCuit = (cuit: string): boolean => {
@@ -70,6 +73,7 @@ const proveedorSchemaBase = z.object({
   provincia: z.string().min(1, { message: "Debe seleccionar una provincia." }),
   mail: z.string().email({ message: "El formato del mail no es válido." }).or(z.literal('')).optional(),
   telefono: z.string().optional(),
+  condicionGananciasId: z.string().optional(),
 });
 
 export type Proveedor = z.infer<typeof proveedorSchemaBase> & { id?: string };
@@ -93,6 +97,29 @@ const provincias = [
 ];
 
 export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, existingCuits }: ProveedorFormDialogProps) {
+  const { toast } = useToast();
+  const [condiciones, setCondiciones] = useState<CondicionGanancias[]>([]);
+  const [loadingCondiciones, setLoadingCondiciones] = useState(true);
+
+  const fetchCondiciones = useCallback(async () => {
+    setLoadingCondiciones(true);
+    try {
+      const q = collection(db, "condicionesGanancias");
+      const querySnapshot = await getDocs(q);
+      setCondiciones(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CondicionGanancias)));
+    } catch (error) {
+      toast({ title: "Error", description: "No se pudieron cargar las condiciones de ganancias.", variant: "destructive" });
+    } finally {
+      setLoadingCondiciones(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (open) {
+      fetchCondiciones();
+    }
+  }, [open, fetchCondiciones]);
+
 
   const formSchema = proveedorSchemaBase.refine(
     (data) => {
@@ -117,6 +144,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
       provincia: "",
       mail: "",
       telefono: "",
+      condicionGananciasId: "",
     },
   });
 
@@ -130,6 +158,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         provincia: "",
         mail: "",
         telefono: "",
+        condicionGananciasId: "",
       });
     }
   }, [open, proveedor, form]);
@@ -217,6 +246,28 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
                         <SelectContent>
                           {provincias.map(p => (
                             <SelectItem key={p} value={p}>{p}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
+                  name="condicionGananciasId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Condición Ganancias</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loadingCondiciones}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={loadingCondiciones ? "Cargando..." : "Seleccione una condición"} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {condiciones.map(c => (
+                            <SelectItem key={c.id} value={c.id!}>{c.codigo} - {c.nombre}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>

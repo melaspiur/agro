@@ -85,6 +85,7 @@ const menuItems = [
       },
       { href: "/dashboard/purchases/percepciones", label: "Percepciones" },
       { href: "/dashboard/purchases/retenciones", label: "Retenciones de Pago" },
+      { href: "/dashboard/purchases/condicion-ganancias", label: "Condición Ganancias" },
     ],
   },
   {
