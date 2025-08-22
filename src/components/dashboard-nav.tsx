@@ -168,6 +168,10 @@ const menuItems = [
         href: "/dashboard/informes/mayor-contable",
         label: "Mayor Contable",
       },
+      {
+        href: "/dashboard/informes/libro-iva-digital",
+        label: "Libro IVA Digital",
+      },
     ],
   },
   {
