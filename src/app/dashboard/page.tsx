@@ -143,6 +143,18 @@ export default function Dashboard() {
     getDashboardData();
   }, [getDashboardData]);
 
+  const formatLargeNumber = (value: number) => {
+    if (value >= 1_000_000_000) {
+      return `$${(value / 1_000_000_000).toFixed(1)}B`;
+    }
+    if (value >= 1_000_000) {
+      return `$${(value / 1_000_000).toFixed(1)}M`;
+    }
+    if (value >= 1_000) {
+      return `$${(value / 1_000).toFixed(1)}K`;
+    }
+    return `$${value}`;
+  };
 
   if (loading) {
       return <Loader className="h-full" />;
@@ -265,7 +277,7 @@ export default function Dashboard() {
                                 fontSize={12}
                                 tickLine={false}
                                 axisLine={false}
-                                tickFormatter={(value) => `$${new Intl.NumberFormat('es-AR').format(value as number)}`}
+                                tickFormatter={(value) => formatLargeNumber(value as number)}
                                 />
                                 <Bar dataKey="total" radius={[4, 4, 0, 0]} />
                             </RechartsBarChart>
@@ -277,4 +289,3 @@ export default function Dashboard() {
     </div>
   );
 }
-
