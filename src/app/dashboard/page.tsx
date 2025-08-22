@@ -1,7 +1,94 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DollarSign, ShoppingCart, Package, CreditCard } from "lucide-react";
 
-export default function Dashboard() {
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle } from "lucide-react";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+
+async function getDashboardData() {
+    try {
+        const [comprasSnap, ventasSnap] = await Promise.all([
+            getDocs(collection(db, "ComprobanteCompra")),
+            getDocs(collection(db, "ComprobanteVenta")),
+        ]);
+
+        const totalVentas = ventasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
+        const totalCompras = comprasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
+        const ingresosNetos = totalVentas - totalCompras;
+
+        // Inventory Value Calculation
+        const [detallesCompraSnap, detallesVentaSnap] = await Promise.all([
+            getDocs(collection(db, "DetalleCompra")),
+            getDocs(collection(db, "DetalleVenta")),
+        ]);
+
+        const stock: { [articuloId: string]: { cantidad: number, ultimoCosto: number } } = {};
+
+        detallesCompraSnap.forEach(doc => {
+            const data = doc.data();
+            if (data.articuloId) {
+                if (!stock[data.articuloId]) {
+                    stock[data.articuloId] = { cantidad: 0, ultimoCosto: 0 };
+                }
+                stock[data.articuloId].cantidad += data.cantidad || 0;
+                stock[data.articuloId].ultimoCosto = data.unitario || 0; // Assume last purchase price is the cost
+            }
+        });
+
+        detallesVentaSnap.forEach(doc => {
+            const data = doc.data();
+            if (data.articuloId && stock[data.articuloId]) {
+                stock[data.articuloId].cantidad -= data.cantidad || 0;
+            }
+        });
+
+        const valorInventario = Object.values(stock).reduce((sum, item) => {
+            return sum + (item.cantidad * item.ultimoCosto);
+        }, 0);
+
+        return {
+            totalVentas,
+            totalCompras,
+            valorInventario,
+            ingresosNetos,
+            error: null
+        };
+    } catch (error: any) {
+        console.error("Error fetching dashboard data:", error);
+        return {
+            totalVentas: 0,
+            totalCompras: 0,
+            valorInventario: 0,
+            ingresosNetos: 0,
+            error: "No se pudieron cargar los datos del dashboard. Verifique la conexión y las reglas de Firestore."
+        };
+    }
+}
+
+const formatCurrency = (value: number) => {
+    return value.toLocaleString('es-AR', {
+        style: 'currency',
+        currency: 'ARS',
+    });
+};
+
+
+export default async function Dashboard() {
+  const { totalVentas, totalCompras, valorInventario, ingresosNetos, error } = await getDashboardData();
+  
+  if (error) {
+      return (
+         <Card className="col-span-4 bg-destructive/10 border-destructive">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-destructive">Error de Carga</CardTitle>
+                <AlertCircle className="h-4 w-4 text-destructive" />
+            </CardHeader>
+            <CardContent>
+                <p className="text-destructive">{error}</p>
+            </CardContent>
+        </Card>
+      )
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
@@ -11,9 +98,9 @@ export default function Dashboard() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$45,231.89</div>
+            <div className="text-2xl font-bold">{formatCurrency(totalVentas)}</div>
             <p className="text-xs text-muted-foreground">
-              +20.1% desde el último mes
+              Total facturado a clientes
             </p>
           </CardContent>
         </Card>
@@ -25,9 +112,9 @@ export default function Dashboard() {
             <ShoppingCart className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">+2350</div>
+            <div className="text-2xl font-bold">{formatCurrency(totalCompras)}</div>
             <p className="text-xs text-muted-foreground">
-              +180.1% desde el último mes
+              Total de gastos en proveedores
             </p>
           </CardContent>
         </Card>
@@ -37,9 +124,9 @@ export default function Dashboard() {
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$12,234</div>
+            <div className="text-2xl font-bold">{formatCurrency(valorInventario)}</div>
             <p className="text-xs text-muted-foreground">
-              +19% desde el último mes
+              Valor estimado de stock actual
             </p>
           </CardContent>
         </Card>
@@ -49,9 +136,9 @@ export default function Dashboard() {
             <CreditCard className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$33,000</div>
+            <div className="text-2xl font-bold">{formatCurrency(ingresosNetos)}</div>
             <p className="text-xs text-muted-foreground">
-              +21% desde el último mes
+              Ventas totales menos compras totales
             </p>
           </CardContent>
         </Card>
