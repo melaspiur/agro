@@ -3,10 +3,14 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle, Hash } from "lucide-react";
-import { collection, getDocs } from "firebase/firestore";
+import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle, BarChart } from "lucide-react";
+import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import Loader from "@/components/loader";
+import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts"
+import { ChartTooltipContent } from "@/components/ui/chart";
+
 
 const formatCurrency = (value: number) => {
     return value.toLocaleString('es-AR', {
@@ -26,8 +30,14 @@ type DashboardData = {
     ingresosNetos: number;
 };
 
+type VentasPorPeriodo = {
+    periodo: string;
+    total: number;
+}
+
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [ventasPeriodo, setVentasPeriodo] = useState<VentasPorPeriodo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -35,9 +45,17 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
+        const ejSnap = await getDocs(query(collection(db, "ejercicios"), where("activado", "==", true)));
+        if (ejSnap.empty) {
+            setError("No se encontró un ejercicio contable activo. Por favor, active uno en la sección de Ajustes para ver los datos del dashboard.");
+            setLoading(false);
+            return;
+        }
+        const activeEjercicio = { ...ejSnap.docs[0].data(), fechaInicio: ejSnap.docs[0].data().fechaInicio.toDate(), fechaCierre: ejSnap.docs[0].data().fechaCierre.toDate() } as Ejercicio;
+
         const [comprasSnap, ventasSnap] = await Promise.all([
-            getDocs(collection(db, "ComprobanteCompra")),
-            getDocs(collection(db, "ComprobanteVenta")),
+            getDocs(query(collection(db, "ComprobanteCompra"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))),
+            getDocs(query(collection(db, "ComprobanteVenta"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))),
         ]);
 
         const totalVentas = ventasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
@@ -50,31 +68,49 @@ export default function Dashboard() {
 
         const ingresosNetos = totalVentas - totalCompras;
 
-        // Inventory Value Calculation
-        const [detallesCompraSnap, detallesVentaSnap] = await Promise.all([
-            getDocs(collection(db, "DetalleCompra")),
-            getDocs(collection(db, "DetalleVenta")),
-        ]);
-
-        const stock: { [articuloId: string]: { cantidad: number, ultimoCosto: number } } = {};
-
-        detallesCompraSnap.forEach(doc => {
+        // Group sales by period for the chart
+        const ventasPorPeriodoMap: Record<string, number> = {};
+        ventasSnap.docs.forEach(doc => {
             const data = doc.data();
-            if (data.articuloId) {
-                if (!stock[data.articuloId]) {
-                    stock[data.articuloId] = { cantidad: 0, ultimoCosto: 0 };
+            const periodo = data.periodo; // MM/YYYY format
+            if(data.totalComprobante > 0) {
+                if (!ventasPorPeriodoMap[periodo]) {
+                    ventasPorPeriodoMap[periodo] = 0;
                 }
-                stock[data.articuloId].cantidad += data.cantidad || 0;
-                stock[data.articuloId].ultimoCosto = data.unitario || 0; // Assume last purchase price is the cost
+                ventasPorPeriodoMap[periodo] += data.totalComprobante;
             }
         });
+        const ventasPeriodoData = Object.entries(ventasPorPeriodoMap).map(([periodo, total]) => ({ periodo, total })).sort((a,b) => a.periodo.localeCompare(b.periodo, undefined, {numeric: true}));
+        setVentasPeriodo(ventasPeriodoData);
 
-        detallesVentaSnap.forEach(doc => {
-            const data = doc.data();
-            if (data.articuloId && stock[data.articuloId]) {
-                stock[data.articuloId].cantidad -= data.cantidad || 0;
-            }
-        });
+        // Inventory Value Calculation
+        const stock: { [articuloId: string]: { cantidad: number, ultimoCosto: number } } = {};
+        
+        const compraIds = comprasSnap.docs.map(doc => doc.id);
+        if (compraIds.length > 0) {
+            const detallesCompraSnap = await getDocs(query(collection(db, "DetalleCompra"), where("compraId", "in", compraIds)));
+            detallesCompraSnap.forEach(doc => {
+                const data = doc.data();
+                if (data.articuloId) {
+                    if (!stock[data.articuloId]) {
+                        stock[data.articuloId] = { cantidad: 0, ultimoCosto: 0 };
+                    }
+                    stock[data.articuloId].cantidad += data.cantidad || 0;
+                    stock[data.articuloId].ultimoCosto = data.unitario || 0;
+                }
+            });
+        }
+        
+        const ventaIds = ventasSnap.docs.map(doc => doc.id);
+        if (ventaIds.length > 0) {
+            const detallesVentaSnap = await getDocs(query(collection(db, "DetalleVenta"), where("ventaId", "in", ventaIds)));
+            detallesVentaSnap.forEach(doc => {
+                const data = doc.data();
+                if (data.articuloId && stock[data.articuloId]) {
+                    stock[data.articuloId].cantidad -= data.cantidad || 0;
+                }
+            });
+        }
 
         const valorInventario = Object.values(stock).reduce((sum, item) => {
             return sum + (item.cantidad * item.ultimoCosto);
@@ -135,7 +171,7 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Ventas Totales</CardTitle>
+            <CardTitle className="text-sm font-medium">Ventas Totales (Ejercicio Activo)</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -151,7 +187,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
-              Compras Totales
+              Compras Totales (Ejercicio Activo)
             </CardTitle>
             <ShoppingCart className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
@@ -179,7 +215,7 @@ export default function Dashboard() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Ingresos Netos</CardTitle>
+            <CardTitle className="text-sm font-medium">Ingresos Netos (Ejercicio Activo)</CardTitle>
             <CreditCard className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -190,8 +226,44 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        {/* Placeholder for more complex components like charts */}
+       <div className="grid gap-4">
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">
+                    Ventas por Período (Ejercicio Activo)
+                    </CardTitle>
+                    <BarChart className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent className="h-[350px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                        <RechartsBarChart data={ventasPeriodo}>
+                             <Tooltip
+                                content={<ChartTooltipContent
+                                    formatter={(value) => formatCurrency(value as number)}
+                                    labelClassName="font-bold"
+                                    indicator="dot"
+                                />}
+                                cursor={{ fill: 'hsl(var(--accent))' }}
+                            />
+                            <XAxis
+                            dataKey="periodo"
+                            stroke="#888888"
+                            fontSize={12}
+                            tickLine={false}
+                            axisLine={false}
+                            />
+                            <YAxis
+                            stroke="#888888"
+                            fontSize={12}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(value) => `$${new Intl.NumberFormat('es-AR').format(value as number)}`}
+                            />
+                            <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                        </RechartsBarChart>
+                    </ResponsiveContainer>
+                </CardContent>
+            </Card>
       </div>
     </div>
   );
