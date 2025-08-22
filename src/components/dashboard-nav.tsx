@@ -180,6 +180,10 @@ const menuItems = [
     href: "/dashboard/ajuste",
     subItems: [
       {
+        href: "/dashboard/ajuste/datos-empresa",
+        label: "Datos de la Empresa",
+      },
+      {
         href: "/dashboard/ajuste/comprobantes-afip",
         label: "Comprobantes Afip",
       },
