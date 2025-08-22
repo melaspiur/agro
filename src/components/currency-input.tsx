@@ -23,7 +23,6 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
 
   useEffect(() => {
     if (!isFocused) {
-        // Use es-AR locale which uses '.' for thousands and ',' for decimals in formatting
         const formatted = new Intl.NumberFormat('es-AR', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
@@ -34,14 +33,12 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
 
   const handleFocus = () => {
     setIsFocused(true);
-    // On focus, show the raw number for editing, using a dot for the decimal separator
     const rawValue = String(value || '').replace('.', ',');
     setDisplayValue(rawValue === '0' ? '' : rawValue);
   };
 
   const handleBlur = () => {
     setIsFocused(false);
-    // On blur, re-format the value to currency format
     const numericValue = parseFloat(String(value || '0').replace(',', '.')) || 0;
      const formatted = new Intl.NumberFormat('es-AR', {
         minimumFractionDigits: 2,
@@ -53,10 +50,8 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
     
-    // Allow an optional negative sign, numbers, and a single comma or dot as decimal separator
     if (/^-?[\d,.]*$/.test(rawValue)) {
       setDisplayValue(rawValue);
-      // Replace comma with a dot for parseFloat
       const normalizedValue = rawValue.replace(',', '.');
       const numericValue = parseFloat(normalizedValue);
 
@@ -68,6 +63,13 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  };
+
   return (
     <Input
       type="text"
@@ -76,6 +78,7 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
       onChange={handleChange}
       onFocus={handleFocus}
       onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
       disabled={disabled}
       className="text-right"
     />
