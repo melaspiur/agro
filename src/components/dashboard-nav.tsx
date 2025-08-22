@@ -185,6 +185,7 @@ const menuItems = [
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
       { href: "/dashboard/ajuste/recibo", label: "Recibo" },
+       { href: "/dashboard/ajuste/reiniciar-movimientos", label: "Reiniciar Movimientos" },
     ],
   },
 ];
