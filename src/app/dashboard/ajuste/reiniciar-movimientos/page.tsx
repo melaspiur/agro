@@ -1,32 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
-import { db } from "@/lib/firebase";
-import { collection, getDocs, writeBatch, query } from "firebase/firestore";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import React from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { useToast } from "@/hooks/use-toast";
 import { AlertCircle, Trash2 } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 
 const collectionsToDelete = [
   "ComprobanteCompra", "DetalleCompra", "AnexoCompra",
@@ -37,116 +15,66 @@ const collectionsToDelete = [
 ];
 
 export default function ReiniciarMovimientosPage() {
-  const { toast } = useToast();
-  const [loading, setLoading] = useState(false);
-  const [progress, setProgress] = useState(0);
-
-  const deleteCollection = async (collectionName: string, batch: any) => {
-    const q = query(collection(db, collectionName));
-    const querySnapshot = await getDocs(q);
-    querySnapshot.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
-  };
-
-  const handleResetData = async () => {
-    setLoading(true);
-    setProgress(0);
-
-    try {
-      const batch = writeBatch(db);
-      for (let i = 0; i < collectionsToDelete.length; i++) {
-        const collectionName = collectionsToDelete[i];
-        await deleteCollection(collectionName, batch);
-        setProgress(((i + 1) / collectionsToDelete.length) * 100);
-      }
-      
-      // Also reset receipt numbering
-      // NOTE: This might not be desirable, so I'm commenting it out. User can reset manually if needed.
-      // const configRef = doc(db, "configuracion", "numeracion");
-      // batch.update(configRef, {
-      //   ultimoReciboCompra: 0,
-      //   ultimoReciboVenta: 0
-      // });
-      
-      await batch.commit();
-      
-      toast({
-        title: "Éxito",
-        description: "Todos los datos de movimientos han sido eliminados.",
-      });
-
-    } catch (error: any) {
-      console.error("Error resetting data:", error);
-      toast({
-        title: "Error al Reiniciar",
-        description: `No se pudieron eliminar los datos. Error: ${error.message}`,
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-      setProgress(100);
-    }
-  };
 
   return (
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Reiniciar Movimientos</h1>
       <p className="text-muted-foreground">
-        Esta herramienta eliminará permanentemente todos los datos transaccionales del sistema.
+        Instrucciones para eliminar permanentemente todos los datos transaccionales del sistema.
       </p>
 
-      <Card className="max-w-xl border-destructive">
+      <Card className="max-w-2xl border-destructive">
         <CardHeader>
-          <CardTitle>Zona de Peligro</CardTitle>
-          <CardDescription>
-            Esta acción es irreversible y borrará todos los comprobantes, pagos, cobranzas y aplicaciones.
-            Las tablas maestras (proveedores, clientes, artículos, etc.) no serán afectadas.
-          </CardDescription>
+          <div className="flex items-center gap-4">
+             <Trash2 className="w-8 h-8 text-destructive" />
+            <div >
+                <CardTitle>Instrucciones para Borrado Manual</CardTitle>
+                <CardDescription>
+                    Sigue estos pasos en la Consola de Firebase para reiniciar tus datos.
+                </CardDescription>
+            </div>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-6">
             <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>¡Atención!</AlertTitle>
+                <AlertTitle>¡Atención! Acción Irreversible</AlertTitle>
                 <AlertDescription>
-                    Está a punto de realizar una operación de borrado masivo. Asegúrese de haber realizado una copia de seguridad si es necesario.
+                    El borrado de colecciones en Firebase es permanente y no se puede deshacer. Procede con extrema precaución y asegúrate de querer eliminar todos los datos de movimientos.
                 </AlertDescription>
             </Alert>
-            {loading && (
-                <div className="mt-4 space-y-2">
-                    <p className="text-sm text-muted-foreground">Eliminando datos... Por favor, no cierre esta ventana.</p>
-                    <Progress value={progress} />
-                </div>
-            )}
+
+            <div>
+                <h3 className="font-semibold mb-2">Paso 1: Ir a la base de datos de Firestore</h3>
+                <p className="text-sm text-muted-foreground">
+                    Abre tu proyecto en la <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Consola de Firebase</a>, navega a la sección <strong>Build &gt; Firestore Database</strong>.
+                </p>
+            </div>
+
+             <div>
+                <h3 className="font-semibold mb-2">Paso 2: Eliminar las siguientes colecciones</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                    Para cada uno de los nombres de la lista de abajo, haz clic en el menú de los tres puntos (⋮) junto al nombre de la colección y selecciona "Eliminar colección".
+                </p>
+                 <div className="p-4 bg-muted rounded-md border text-sm space-y-2">
+                    {collectionsToDelete.map((name, index) => (
+                        <React.Fragment key={name}>
+                            <p className="font-mono text-foreground">{name}</p>
+                            {index < collectionsToDelete.length - 1 && <Separator />}
+                        </React.Fragment>
+                    ))}
+                 </div>
+            </div>
+
+             <div>
+                <h3 className="font-semibold mb-2">Paso 3 (Opcional): Reiniciar numeradores</h3>
+                <p className="text-sm text-muted-foreground">
+                    Si también deseas que la numeración de los recibos de compra y venta comience de nuevo, ve a la colección <strong>configuracion</strong>, abre el documento <strong>numeracion</strong> y establece los campos `ultimoReciboCompra` y `ultimoReciboVenta` a `0`.
+                </p>
+            </div>
+
+
         </CardContent>
-        <CardFooter>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="destructive" loading={loading}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                Eliminar Todos los Movimientos
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>¿Está absolutamente seguro?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Esta acción no se puede deshacer. Se borrarán permanentemente todos los datos de movimientos. 
-                  Esto incluye facturas, recibos, pagos, cobranzas y sus aplicaciones.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleResetData}
-                  className="bg-destructive hover:bg-destructive/90"
-                >
-                  Sí, eliminar todo
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </CardFooter>
       </Card>
     </div>
   );
