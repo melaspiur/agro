@@ -72,7 +72,7 @@ const detalleSchema = z.object({
   articulo: articuloSchemaRef,
   almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
-  cantidad: z.coerce.number().min(0),
+  cantidad: z.coerce.number(),
   unitario: z.coerce.number().min(0),
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
@@ -254,13 +254,13 @@ export default function ModificarComprobanteVentaPage() {
         numero: comprobante.numero,
         fecha: comprobante.fecha.toDate(),
         detalles: detallesData.map(d => {
-            const cuentaObj = d.cuentaId ? cuentas.find(c => c.id === d.cuentaId) : undefined;
-            const articuloObj = d.articuloId ? articulos.find(a => a.id === d.articuloId) : undefined;
-            const almacenObj = d.almacenId ? almacenes.find(al => al.id === d.almacenId) : undefined;
+            const cuentaObj = cuentas.find(c => c.codigo === d.cuentaCodigo);
+            const articuloObj = articulos.find(a => a.id === d.articuloId);
+            const almacenObj = almacenes.find(al => al.id === d.almacenId);
             return {
                 id: d.id,
                 cuenta: cuentaObj ? { id: cuentaObj.id!, nombre: cuentaObj.nombre, codigo: cuentaObj.codigo } : null,
-                articulo: articuloObj,
+                articulo: articuloObj ? { ...articuloObj, id: articuloObj.id! } : undefined,
                 almacen: almacenObj,
                 descripcion: d.descripcion,
                 cantidad: d.cantidad,

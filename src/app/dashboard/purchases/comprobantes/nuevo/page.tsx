@@ -46,7 +46,7 @@ const detalleSchema = z.object({
   articulo: articuloSchemaRef,
   almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
-  cantidad: z.coerce.number().min(0),
+  cantidad: z.coerce.number(),
   unitario: z.coerce.number().min(0),
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
