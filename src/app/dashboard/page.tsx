@@ -1,8 +1,9 @@
+
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle } from "lucide-react";
+import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle, Hash } from "lucide-react";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import Loader from "@/components/loader";
@@ -16,7 +17,11 @@ const formatCurrency = (value: number) => {
 
 type DashboardData = {
     totalVentas: number;
+    cantidadVentas: number;
+    promedioVentas: number;
     totalCompras: number;
+    cantidadCompras: number;
+    promedioCompras: number;
     valorInventario: number;
     ingresosNetos: number;
 };
@@ -36,7 +41,13 @@ export default function Dashboard() {
         ]);
 
         const totalVentas = ventasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
+        const cantidadVentas = ventasSnap.docs.length;
+        const promedioVentas = cantidadVentas > 0 ? totalVentas / cantidadVentas : 0;
+        
         const totalCompras = comprasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
+        const cantidadCompras = comprasSnap.docs.length;
+        const promedioCompras = cantidadCompras > 0 ? totalCompras / cantidadCompras : 0;
+
         const ingresosNetos = totalVentas - totalCompras;
 
         // Inventory Value Calculation
@@ -69,7 +80,16 @@ export default function Dashboard() {
             return sum + (item.cantidad * item.ultimoCosto);
         }, 0);
         
-        setData({ totalVentas, totalCompras, valorInventario, ingresosNetos });
+        setData({ 
+            totalVentas, 
+            cantidadVentas,
+            promedioVentas,
+            totalCompras,
+            cantidadCompras,
+            promedioCompras, 
+            valorInventario, 
+            ingresosNetos 
+        });
 
     } catch (error: any) {
         console.error("Error fetching dashboard data:", error);
@@ -121,8 +141,11 @@ export default function Dashboard() {
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(data.totalVentas)}</div>
             <p className="text-xs text-muted-foreground">
-              Total facturado a clientes
+              {data.cantidadVentas} comprobantes
             </p>
+            <div className="text-sm font-medium mt-2 pt-2 border-t">
+              Promedio: {formatCurrency(data.promedioVentas)}
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -134,9 +157,12 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(data.totalCompras)}</div>
-            <p className="text-xs text-muted-foreground">
-              Total de gastos en proveedores
+             <p className="text-xs text-muted-foreground">
+              {data.cantidadCompras} comprobantes
             </p>
+            <div className="text-sm font-medium mt-2 pt-2 border-t">
+              Promedio: {formatCurrency(data.promedioCompras)}
+            </div>
           </CardContent>
         </Card>
         <Card>
