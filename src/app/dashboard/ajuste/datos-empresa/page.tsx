@@ -16,7 +16,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format } from "date-fns";
+import { format, parse } from "date-fns";
 import { cn } from "@/lib/utils";
 
 const CONFIG_DOC_ID = "datosEmpresa";
@@ -41,6 +41,8 @@ export default function DatosEmpresaPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [manualDateInput, setManualDateInput] = useState('');
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -54,10 +56,14 @@ export default function DatosEmpresaPage() {
 
       if (docSnap.exists()) {
         const data = docSnap.data();
+        const serverDate = (data.fechaInicioActividades as Timestamp)?.toDate();
         form.reset({
             ...data,
-            fechaInicioActividades: (data.fechaInicioActividades as Timestamp).toDate(),
+            fechaInicioActividades: serverDate,
         });
+        if (serverDate) {
+            setManualDateInput(format(serverDate, "dd/MM/yyyy"));
+        }
       }
     } catch (error) {
       console.error("Error fetching company data: ", error);
@@ -97,6 +103,34 @@ export default function DatosEmpresaPage() {
     }
   };
 
+  const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawValue = e.target.value;
+    setManualDateInput(rawValue);
+    const numbersOnly = rawValue.replace(/[^0-9]/g, '');
+    if (numbersOnly.length === 8) {
+      const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
+      if (!isNaN(parsedDate.getTime())) {
+        form.setValue("fechaInicioActividades", parsedDate, { shouldValidate: true });
+        setManualDateInput(format(parsedDate, "dd/MM/yyyy"));
+      }
+    }
+  };
+
+  const handleDateSelect = (date: Date | undefined) => {
+    if (date) {
+      form.setValue("fechaInicioActividades", date, { shouldValidate: true });
+      setManualDateInput(format(date, "dd/MM/yyyy"));
+    }
+    setIsCalendarOpen(false);
+  };
+  
+   const watchFecha = form.watch("fechaInicioActividades");
+    useEffect(() => {
+        if (watchFecha && !isCalendarOpen) {
+            setManualDateInput(format(watchFecha, "dd/MM/yyyy"));
+        }
+    }, [watchFecha, isCalendarOpen]);
+
   if (loading) {
     return <Loader />;
   }
@@ -128,7 +162,7 @@ export default function DatosEmpresaPage() {
                 <FormField control={form.control} name="provincia" render={({ field }) => (<FormItem><FormLabel>Provincia</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Selecciona una provincia" /></SelectTrigger></FormControl><SelectContent>{provincias.map(p => (<SelectItem key={p} value={p}>{p}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)}/>
                 <FormField control={form.control} name="condicionIva" render={({ field }) => (<FormItem><FormLabel>Condición frente al IVA</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Selecciona una condición" /></SelectTrigger></FormControl><SelectContent>{condicionesIva.map(c => (<SelectItem key={c} value={c}>{c}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)}/>
                 <FormField control={form.control} name="ingresosBrutos" render={({ field }) => (<FormItem><FormLabel>N° Ingresos Brutos</FormLabel><FormControl><Input placeholder="Ej: 901-123456-7" {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="fechaInicioActividades" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Inicio de Actividades</FormLabel><Popover><PopoverTrigger asChild><FormControl><Button variant={"outline"} className={cn("pl-3 text-left font-normal",!field.value && "text-muted-foreground")}><>{field.value ? (format(field.value, "dd/MM/yyyy")) : (<span>Selecciona una fecha</span>)}</><CalendarIcon className="ml-auto h-4 w-4 opacity-50" /></Button></FormControl></PopoverTrigger><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => date > new Date() || date < new Date("1900-01-01")} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="fechaInicioActividades" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Inicio de Actividades</FormLabel><Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}><div className="relative flex items-center"><FormControl><Input placeholder="dd/MM/yyyy" value={manualDateInput} onChange={handleManualDateChange} /></FormControl><PopoverTrigger asChild><Button variant={"outline"} className="absolute right-0 h-full rounded-l-none border-l"><CalendarIcon className="h-4 w-4" /></Button></PopoverTrigger></div><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" selected={field.value} onSelect={handleDateSelect} disabled={(date) => date > new Date() || date < new Date("1900-01-01")} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
             </CardContent>
             <CardFooter>
             <Button type="submit" loading={isSaving}>
