@@ -1,10 +1,34 @@
+"use client";
 
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle } from "lucide-react";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import Loader from "@/components/loader";
 
-async function getDashboardData() {
+const formatCurrency = (value: number) => {
+    return value.toLocaleString('es-AR', {
+        style: 'currency',
+        currency: 'ARS',
+    });
+};
+
+type DashboardData = {
+    totalVentas: number;
+    totalCompras: number;
+    valorInventario: number;
+    ingresosNetos: number;
+};
+
+export default function Dashboard() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  
+  const getDashboardData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
         const [comprasSnap, ventasSnap] = await Promise.all([
             getDocs(collection(db, "ComprobanteCompra")),
@@ -44,42 +68,29 @@ async function getDashboardData() {
         const valorInventario = Object.values(stock).reduce((sum, item) => {
             return sum + (item.cantidad * item.ultimoCosto);
         }, 0);
+        
+        setData({ totalVentas, totalCompras, valorInventario, ingresosNetos });
 
-        return {
-            totalVentas,
-            totalCompras,
-            valorInventario,
-            ingresosNetos,
-            error: null
-        };
     } catch (error: any) {
         console.error("Error fetching dashboard data:", error);
         if (error.code === 'permission-denied') {
-             return {
-                totalVentas: 0, totalCompras: 0, valorInventario: 0, ingresosNetos: 0,
-                error: "No se pudieron cargar los datos del dashboard. Parece ser un problema de permisos. Por favor, revisa las reglas de seguridad de Firestore en tu consola de Firebase para asegurar que los usuarios autenticados tengan permiso de lectura sobre las colecciones."
-            };
+             setError("No se pudieron cargar los datos del dashboard. Parece ser un problema de permisos. Por favor, revisa las reglas de seguridad de Firestore en tu consola de Firebase para asegurar que los usuarios autenticados tengan permiso de lectura sobre las colecciones.");
+        } else {
+             setError("No se pudieron cargar los datos del dashboard. Verifique la conexión y la configuración del proyecto.");
         }
-        return {
-            totalVentas: 0,
-            totalCompras: 0,
-            valorInventario: 0,
-            ingresosNetos: 0,
-            error: "No se pudieron cargar los datos del dashboard. Verifique la conexión y la configuración del proyecto."
-        };
+    } finally {
+        setLoading(false);
     }
-}
+  }, []);
 
-const formatCurrency = (value: number) => {
-    return value.toLocaleString('es-AR', {
-        style: 'currency',
-        currency: 'ARS',
-    });
-};
+  useEffect(() => {
+    getDashboardData();
+  }, [getDashboardData]);
 
 
-export default async function Dashboard() {
-  const { totalVentas, totalCompras, valorInventario, ingresosNetos, error } = await getDashboardData();
+  if (loading) {
+      return <Loader className="h-full" />;
+  }
   
   if (error) {
       return (
@@ -94,6 +105,10 @@ export default async function Dashboard() {
         </Card>
       )
   }
+  
+  if (!data) {
+      return null;
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -104,7 +119,7 @@ export default async function Dashboard() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(totalVentas)}</div>
+            <div className="text-2xl font-bold">{formatCurrency(data.totalVentas)}</div>
             <p className="text-xs text-muted-foreground">
               Total facturado a clientes
             </p>
@@ -118,7 +133,7 @@ export default async function Dashboard() {
             <ShoppingCart className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(totalCompras)}</div>
+            <div className="text-2xl font-bold">{formatCurrency(data.totalCompras)}</div>
             <p className="text-xs text-muted-foreground">
               Total de gastos en proveedores
             </p>
@@ -130,7 +145,7 @@ export default async function Dashboard() {
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(valorInventario)}</div>
+            <div className="text-2xl font-bold">{formatCurrency(data.valorInventario)}</div>
             <p className="text-xs text-muted-foreground">
               Valor estimado de stock actual
             </p>
@@ -142,7 +157,7 @@ export default async function Dashboard() {
             <CreditCard className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(ingresosNetos)}</div>
+            <div className="text-2xl font-bold">{formatCurrency(data.ingresosNetos)}</div>
             <p className="text-xs text-muted-foreground">
               Ventas totales menos compras totales
             </p>
