@@ -254,7 +254,7 @@ export default function ModificarComprobanteVentaPage() {
         numero: comprobante.numero,
         fecha: comprobante.fecha.toDate(),
         detalles: detallesData.map(d => {
-            const cuentaObj = cuentas.find(c => c.codigo === d.cuentaCodigo);
+            const cuentaObj = cuentas.find(c => c.id === d.cuentaId);
             const articuloObj = articulos.find(a => a.id === d.articuloId);
             const almacenObj = almacenes.find(al => al.id === d.almacenId);
             return {

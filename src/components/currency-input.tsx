@@ -53,8 +53,8 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
     
-    // Allow numbers and a single comma or dot as decimal separator
-    if (/^[\d,.]*$/.test(rawValue)) {
+    // Allow an optional negative sign, numbers, and a single comma or dot as decimal separator
+    if (/^-?[\d,.]*$/.test(rawValue)) {
       setDisplayValue(rawValue);
       // Replace comma with a dot for parseFloat
       const normalizedValue = rawValue.replace(',', '.');
@@ -62,7 +62,7 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
 
       if (!isNaN(numericValue)) {
         onChange(numericValue);
-      } else if (rawValue === '' || rawValue === ',' || rawValue === '.') {
+      } else if (rawValue === '' || rawValue === '-' || rawValue === ',' || rawValue === '.') {
         onChange(0);
       }
     }
