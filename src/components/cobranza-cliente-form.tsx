@@ -27,7 +27,7 @@ import { AsistenteAplicacionCobranza } from "@/components/asistente-aplicacion-c
 
 import type { Cliente } from "@/components/cliente-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
-import type { Retencion } from "@/components/retencion-form-dialog";
+import type { RetencionSufrida } from "@/components/retencion-sufrida-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 
 
@@ -71,7 +71,7 @@ export function CobranzaClienteForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
-  const [retencionesData, setRetencionesData] = useState<Retencion[]>([]);
+  const [retencionesData, setRetencionesData] = useState<RetencionSufrida[]>([]);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
   const [lastSavedInfo, setLastSavedInfo] = useState<{clienteId: string} | null>(null);
@@ -117,14 +117,14 @@ export function CobranzaClienteForm() {
       const [cliSnap, mediosSnap, retSnap, ejSnap, configSnap] = await Promise.all([
         getDocs(collection(db, "clientes")),
         getDocs(collection(db, "mediosFinancieros")),
-        getDocs(collection(db, "retenciones")),
+        getDocs(collection(db, "retencionesSufridas")),
         getDocs(collection(db, "ejercicios")),
         getDoc(doc(db, "configuracion", "numeracion")),
       ]);
 
       setClientes(cliSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cliente)).sort((a, b) => a.nombre.localeCompare(b.nombre)));
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a, b) => a.codigo - b.codigo));
-      setRetencionesData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)).sort((a, b) => a.codigo - b.codigo));
+      setRetencionesData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionSufrida)).sort((a, b) => a.codigo - b.codigo));
       
       const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
       const active = ejerciciosList.find(e => e.activado);

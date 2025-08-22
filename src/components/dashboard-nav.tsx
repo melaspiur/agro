@@ -84,7 +84,7 @@ const menuItems = [
         label: "Cuenta Corriente",
       },
       { href: "/dashboard/purchases/percepciones", label: "Percepciones" },
-      { href: "/dashboard/purchases/retenciones", label: "Retenciones" },
+      { href: "/dashboard/purchases/retenciones", label: "Retenciones de Pago" },
     ],
   },
   {
