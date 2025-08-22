@@ -8,8 +8,8 @@ import { collection, getDocs, query, where, Timestamp } from "firebase/firestore
 import { db } from "@/lib/firebase";
 import Loader from "@/components/loader";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
-import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts"
-import { ChartTooltipContent } from "@/components/ui/chart";
+import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 
 
 const formatCurrency = (value: number) => {
@@ -235,36 +235,46 @@ export default function Dashboard() {
                     <BarChart className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent className="h-[350px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <RechartsBarChart data={ventasPeriodo}>
-                             <Tooltip
-                                content={<ChartTooltipContent
-                                    formatter={(value) => formatCurrency(value as number)}
-                                    labelClassName="font-bold"
-                                    indicator="dot"
-                                />}
-                                cursor={{ fill: 'hsl(var(--accent))' }}
-                            />
-                            <XAxis
-                            dataKey="periodo"
-                            stroke="#888888"
-                            fontSize={12}
-                            tickLine={false}
-                            axisLine={false}
-                            />
-                            <YAxis
-                            stroke="#888888"
-                            fontSize={12}
-                            tickLine={false}
-                            axisLine={false}
-                            tickFormatter={(value) => `$${new Intl.NumberFormat('es-AR').format(value as number)}`}
-                            />
-                            <Bar dataKey="total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                        </RechartsBarChart>
-                    </ResponsiveContainer>
+                    <ChartContainer
+                        config={{
+                            total: {
+                                label: 'Ventas',
+                                color: "hsl(var(--primary))",
+                            },
+                        }}
+                    >
+                        <ResponsiveContainer width="100%" height="100%">
+                            <RechartsBarChart data={ventasPeriodo}>
+                                <ChartTooltip
+                                    content={<ChartTooltipContent
+                                        formatter={(value) => formatCurrency(value as number)}
+                                        labelClassName="font-bold"
+                                        indicator="dot"
+                                    />}
+                                    cursor={{ fill: 'hsl(var(--accent))' }}
+                                />
+                                <XAxis
+                                dataKey="periodo"
+                                stroke="#888888"
+                                fontSize={12}
+                                tickLine={false}
+                                axisLine={false}
+                                />
+                                <YAxis
+                                stroke="#888888"
+                                fontSize={12}
+                                tickLine={false}
+                                axisLine={false}
+                                tickFormatter={(value) => `$${new Intl.NumberFormat('es-AR').format(value as number)}`}
+                                />
+                                <Bar dataKey="total" radius={[4, 4, 0, 0]} />
+                            </RechartsBarChart>
+                        </ResponsiveContainer>
+                    </ChartContainer>
                 </CardContent>
             </Card>
       </div>
     </div>
   );
 }
+
