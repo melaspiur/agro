@@ -54,12 +54,18 @@ async function getDashboardData() {
         };
     } catch (error: any) {
         console.error("Error fetching dashboard data:", error);
+        if (error.code === 'permission-denied') {
+             return {
+                totalVentas: 0, totalCompras: 0, valorInventario: 0, ingresosNetos: 0,
+                error: "No se pudieron cargar los datos del dashboard. Parece ser un problema de permisos. Por favor, revisa las reglas de seguridad de Firestore en tu consola de Firebase para asegurar que los usuarios autenticados tengan permiso de lectura sobre las colecciones."
+            };
+        }
         return {
             totalVentas: 0,
             totalCompras: 0,
             valorInventario: 0,
             ingresosNetos: 0,
-            error: "No se pudieron cargar los datos del dashboard. Verifique la conexión y las reglas de Firestore."
+            error: "No se pudieron cargar los datos del dashboard. Verifique la conexión y la configuración del proyecto."
         };
     }
 }
@@ -77,10 +83,10 @@ export default async function Dashboard() {
   
   if (error) {
       return (
-         <Card className="col-span-4 bg-destructive/10 border-destructive">
+         <Card className="col-span-1 md:col-span-2 lg:col-span-4 bg-destructive/10 border-destructive">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-destructive">Error de Carga</CardTitle>
-                <AlertCircle className="h-4 w-4 text-destructive" />
+                <CardTitle className="text-lg font-semibold text-destructive">Error de Carga del Dashboard</CardTitle>
+                <AlertCircle className="h-6 w-6 text-destructive" />
             </CardHeader>
             <CardContent>
                 <p className="text-destructive">{error}</p>
