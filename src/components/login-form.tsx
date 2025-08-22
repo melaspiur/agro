@@ -51,6 +51,7 @@ export function LoginForm() {
     setLoading(true);
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
+      router.refresh(); // Refresh the router to update server-side auth state
       router.push("/dashboard");
     } catch (error: any) {
       console.error("Login error:", error);

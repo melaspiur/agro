@@ -70,6 +70,7 @@ export function SignupForm() {
         title: "Cuenta Creada",
         description: "Te has registrado con éxito. ¡Bienvenido!",
       });
+      router.refresh();
       router.push("/dashboard");
     } catch (error: any) {
       console.error("Signup error:", error);
