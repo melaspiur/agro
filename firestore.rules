@@ -1,0 +1,99 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Allow authenticated users to read and write to application collections
+    match /accounts/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /almacenes/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /articulos/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /clientes/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /comprobantesAfip/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /configuracion/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /ejercicios/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /mediosFinancieros/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /percepciones/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /proveedores/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /retenciones/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+     match /retencionesSufridas/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Transactional collections
+    match /ComprobanteCompra/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /DetalleCompra/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /AnexoCompra/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /ReciboPago/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+    match /DetallePago/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+     match /RetencionPago/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+     match /AplicacionPago/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+
+    match /ComprobanteVenta/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /DetalleVenta/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /AnexoVenta/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+     match /ReciboCobranza/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+     match /DetalleCobranza/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+     match /RetencionesCobranza/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+     match /AplicacionCobranza/{docId} {
+        allow read, write: if isAuthenticated();
+    }
+  }
+}
