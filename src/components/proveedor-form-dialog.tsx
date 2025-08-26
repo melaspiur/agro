@@ -149,7 +149,11 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
   }, [open, proveedor, form]);
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    onSave(values);
+    const dataToSave = {
+        ...values,
+        condicionGanancias: values.condicionGanancias ?? "",
+    };
+    onSave(dataToSave);
   }
 
   return (
