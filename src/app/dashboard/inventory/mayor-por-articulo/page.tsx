@@ -33,12 +33,16 @@ type ReportData = {
     entrada: number;
     salida: number;
     saldo: number;
+    unitario: number;
+    totalMovimiento: number;
+    saldoValorizado: number;
 }
 
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
   articuloId: z.string().min(1, "Debes seleccionar un artículo."),
   todosLosPeriodos: z.boolean().default(false),
+  valorizado: z.boolean().default(false),
 }).refine(data => {
     if (!data.todosLosPeriodos) {
         return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
@@ -66,6 +70,7 @@ export default function MayorPorArticuloPage() {
             periodo: format(new Date(), "MM/yyyy"),
             articuloId: "",
             todosLosPeriodos: false,
+            valorizado: false,
         },
     });
 
@@ -112,6 +117,8 @@ export default function MayorPorArticuloPage() {
                     terceroNombre: compra.proveedorNombre,
                     entrada: detalle.cantidad,
                     salida: 0,
+                    unitario: detalle.unitario,
+                    totalMovimiento: detalle.cantidad * detalle.unitario,
                 };
             }).filter(Boolean) as any[];
 
@@ -134,6 +141,8 @@ export default function MayorPorArticuloPage() {
                     terceroNombre: venta.clienteNombre,
                     entrada: 0,
                     salida: detalle.cantidad,
+                    unitario: detalle.unitario,
+                    totalMovimiento: detalle.cantidad * detalle.unitario * -1, // Salidas restan
                 };
             }).filter(Boolean) as any[];
 
@@ -141,9 +150,11 @@ export default function MayorPorArticuloPage() {
                 .sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
 
             let saldoAcumulado = 0;
+            let saldoValorizadoAcumulado = 0;
             const finalList = combined.map(item => {
                 saldoAcumulado += item.entrada - item.salida;
-                return { ...item, saldo: saldoAcumulado };
+                saldoValorizadoAcumulado += item.totalMovimiento;
+                return { ...item, saldo: saldoAcumulado, saldoValorizado: saldoValorizadoAcumulado };
             });
 
             if (finalList.length === 0) {
@@ -161,22 +172,43 @@ export default function MayorPorArticuloPage() {
     };
     
     const handleExportPDF = () => {
-        const doc = new jsPDF();
-        const { periodo, articuloId, todosLosPeriodos } = form.getValues();
+        const { periodo, articuloId, todosLosPeriodos, valorizado } = form.getValues();
         const articuloLabel = articulos.find(a => a.value === articuloId)?.label || articuloId;
+        const doc = new jsPDF({ orientation: valorizado ? 'landscape' : 'portrait' });
         doc.text(`Mayor por Artículo - ${articuloLabel}`, 14, 16);
         doc.text(`Período: ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 22);
-        
-        (doc as any).autoTable({
-            head: [['Fecha', 'Comprobante', 'Tercero', 'Entrada', 'Salida', 'Saldo']],
-            body: reportData.map(item => [
+
+        let head: string[][] = [];
+        let body: any[][] = [];
+
+        if (valorizado) {
+            head = [['Fecha', 'Comprobante', 'Tercero', 'Entrada', 'Salida', 'Saldo', 'Unitario', 'Total Mov.', 'Saldo Valor.']];
+            body = reportData.map(item => [
                 format(item.fecha, 'dd/MM/yyyy'),
                 `${item.comprobanteTipo} ${item.comprobanteNumero}`,
                 item.terceroNombre,
                 item.entrada.toLocaleString('es-AR'),
                 item.salida.toLocaleString('es-AR'),
                 item.saldo.toLocaleString('es-AR'),
-            ]),
+                item.unitario.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+                item.totalMovimiento.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+                item.saldoValorizado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+            ]);
+        } else {
+             head = [['Fecha', 'Comprobante', 'Tercero', 'Entrada', 'Salida', 'Saldo']];
+             body = reportData.map(item => [
+                format(item.fecha, 'dd/MM/yyyy'),
+                `${item.comprobanteTipo} ${item.comprobanteNumero}`,
+                item.terceroNombre,
+                item.entrada.toLocaleString('es-AR'),
+                item.salida.toLocaleString('es-AR'),
+                item.saldo.toLocaleString('es-AR'),
+            ]);
+        }
+        
+        (doc as any).autoTable({
+            head: head,
+            body: body,
             startY: 30,
             styles: { fontSize: 8 },
         });
@@ -185,16 +217,33 @@ export default function MayorPorArticuloPage() {
     };
 
     const handleExportExcel = () => {
-        const { periodo, articuloId, todosLosPeriodos } = form.getValues();
+        const { periodo, articuloId, todosLosPeriodos, valorizado } = form.getValues();
          const articuloLabel = articulos.find(a => a.value === articuloId)?.label || articuloId;
-        const dataToExport = reportData.map(item => ({
-            'Fecha': format(item.fecha, 'dd/MM/yyyy'),
-            'Comprobante': `${item.comprobanteTipo} ${item.comprobanteNumero}`,
-            'Tercero': item.terceroNombre,
-            'Entrada': item.entrada,
-            'Salida': item.salida,
-            'Saldo': item.saldo,
-        }));
+         
+        let dataToExport;
+        if (valorizado) {
+            dataToExport = reportData.map(item => ({
+                'Fecha': format(item.fecha, 'dd/MM/yyyy'),
+                'Comprobante': `${item.comprobanteTipo} ${item.comprobanteNumero}`,
+                'Tercero': item.terceroNombre,
+                'Entrada': item.entrada,
+                'Salida': item.salida,
+                'Saldo': item.saldo,
+                'Unitario': item.unitario,
+                'Total Movimiento': item.totalMovimiento,
+                'Saldo Valorizado': item.saldoValorizado
+            }));
+        } else {
+            dataToExport = reportData.map(item => ({
+                'Fecha': format(item.fecha, 'dd/MM/yyyy'),
+                'Comprobante': `${item.comprobanteTipo} ${item.comprobanteNumero}`,
+                'Tercero': item.terceroNombre,
+                'Entrada': item.entrada,
+                'Salida': item.salida,
+                'Saldo': item.saldo,
+            }));
+        }
+
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Mayor Artículo');
@@ -202,6 +251,7 @@ export default function MayorPorArticuloPage() {
     };
 
   const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
+  const watchValorizado = form.watch("valorizado");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -213,7 +263,7 @@ export default function MayorPorArticuloPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
                     <FormField
                         control={form.control}
                         name="articuloId"
@@ -258,6 +308,25 @@ export default function MayorPorArticuloPage() {
                             </FormItem>
                         )}
                         />
+                     <FormField
+                        control={form.control}
+                        name="valorizado"
+                        render={({ field }) => (
+                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                            <FormControl>
+                                <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                                <FormLabel>
+                                Valorizado
+                                </FormLabel>
+                            </div>
+                            </FormItem>
+                        )}
+                        />
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={loading}>Generar Informe</Button>
@@ -289,6 +358,9 @@ export default function MayorPorArticuloPage() {
                                 <TableHead className="text-right">Entrada</TableHead>
                                 <TableHead className="text-right">Salida</TableHead>
                                 <TableHead className="text-right">Saldo</TableHead>
+                                {watchValorizado && <TableHead className="text-right">Unitario</TableHead>}
+                                {watchValorizado && <TableHead className="text-right">Total</TableHead>}
+                                {watchValorizado && <TableHead className="text-right">Saldo Valor.</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -300,6 +372,9 @@ export default function MayorPorArticuloPage() {
                                     <TableCell className="text-right font-mono">{item.entrada > 0 ? item.entrada.toLocaleString('es-AR') : ''}</TableCell>
                                     <TableCell className="text-right font-mono text-destructive">{item.salida > 0 ? item.salida.toLocaleString('es-AR') : ''}</TableCell>
                                     <TableCell className="text-right font-mono font-bold">{item.saldo.toLocaleString('es-AR')}</TableCell>
+                                     {watchValorizado && <TableCell className="text-right font-mono">{item.unitario.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>}
+                                     {watchValorizado && <TableCell className="text-right font-mono">{item.totalMovimiento.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>}
+                                     {watchValorizado && <TableCell className="text-right font-mono font-bold">{item.saldoValorizado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>}
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -313,3 +388,5 @@ export default function MayorPorArticuloPage() {
     </div>
   );
 }
+
+    
