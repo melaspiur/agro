@@ -153,7 +153,7 @@ export default function ComprobanteVentaPage() {
       setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a, b) => a.codigo - b.codigo));
-      setRetenciones(retencionesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionSufrida)));
+      setRetenciones(retencionesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionSufrida)).sort((a, b) => a.codigo - b.codigo));
       
       const ejerciciosList = ejerciciosSnap.docs.map(doc => {
           const data = doc.data();

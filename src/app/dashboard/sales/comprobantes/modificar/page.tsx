@@ -185,7 +185,7 @@ export default function ModificarComprobanteVentaPage() {
       setCuentas(accSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setArticulos(artSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setAlmacenes(almSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a, b) => a.codigo - b.codigo));
-      setRetencionesData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionSufrida)));
+      setRetencionesData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionSufrida)).sort((a, b) => a.codigo - b.codigo));
       
       const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
       const active = ejerciciosList.find(e => e.activado);
