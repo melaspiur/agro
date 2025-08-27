@@ -27,7 +27,7 @@ import type { ComprobanteAfip } from "@/components/comprobante-afip-form-dialog"
 import type { Account } from "@/components/account-form-dialog";
 import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
-import type { Retencion } from "@/components/retencion-form-dialog";
+import type { RetencionSufrida } from "@/components/retencion-sufrida-form-dialog";
 import { PeriodoInput } from "@/components/periodo-input";
 import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 import { CurrencyInput } from "@/components/currency-input";
@@ -115,7 +115,7 @@ export default function ModificarComprobanteVentaPage() {
   const [cuentas, setCuentas] = useState<Account[]>([]);
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
-  const [retencionesData, setRetencionesData] = useState<Retencion[]>([]);
+  const [retencionesData, setRetencionesData] = useState<RetencionSufrida[]>([]);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -176,7 +176,7 @@ export default function ModificarComprobanteVentaPage() {
         getDocs(collection(db, "accounts")),
         getDocs(collection(db, "articulos")),
         getDocs(collection(db, "almacenes")),
-        getDocs(collection(db, "retenciones")),
+        getDocs(collection(db, "retencionesSufridas")),
         getDocs(collection(db, "ejercicios")),
       ]);
 
@@ -185,7 +185,7 @@ export default function ModificarComprobanteVentaPage() {
       setCuentas(accSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setArticulos(artSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
       setAlmacenes(almSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a, b) => a.codigo - b.codigo));
-      setRetencionesData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)));
+      setRetencionesData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionSufrida)));
       
       const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
       const active = ejerciciosList.find(e => e.activado);
