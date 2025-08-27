@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
@@ -163,6 +164,14 @@ export default function MayorContablePage() {
         }
     };
     
+    const totals = useMemo(() => {
+        return reportData.reduce((acc, item) => ({
+            totalGravado: acc.totalGravado + item.totalGravado,
+            totalExento: acc.totalExento + item.totalExento,
+            totalLinea: acc.totalLinea + item.totalLinea,
+        }), { totalGravado: 0, totalExento: 0, totalLinea: 0 });
+    }, [reportData]);
+    
     const formatCurrency = (value: number) => {
         return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
     }
@@ -174,9 +183,7 @@ export default function MayorContablePage() {
         doc.text(`Mayor Contable - ${cuentaNombre}`, 14, 16);
         doc.text(`Tipo: ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 22);
         
-        (doc as any).autoTable({
-            head: [['Fecha', 'Comprobante', 'Tercero', 'Gravado', 'Exento', 'Total', 'Saldo']],
-            body: reportData.map(item => [
+        const body = reportData.map(item => [
                 format(item.fecha, 'dd/MM/yyyy'),
                 item.comprobanteNumero,
                 item.terceroNombre,
@@ -184,9 +191,15 @@ export default function MayorContablePage() {
                 formatCurrency(item.totalExento),
                 formatCurrency(item.totalLinea),
                 formatCurrency(item.saldo),
-            ]),
+            ]);
+            
+        (doc as any).autoTable({
+            head: [['Fecha', 'Comprobante', 'Tercero', 'Gravado', 'Exento', 'Total', 'Saldo']],
+            body: body,
+            foot: [['', '', 'TOTALES', formatCurrency(totals.totalGravado), formatCurrency(totals.totalExento), formatCurrency(totals.totalLinea), '']],
             startY: 30,
             styles: { fontSize: 8 },
+            footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' },
         });
 
         doc.save(`mayor-contable-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
@@ -203,6 +216,15 @@ export default function MayorContablePage() {
             'Total': item.totalLinea,
             'Saldo': item.saldo,
         }));
+        
+        dataToExport.push({
+            'Fecha': '', 'Comprobante': '', 'Tercero': 'TOTALES',
+            'Gravado': totals.totalGravado,
+            'Exento': totals.totalExento,
+            'Total': totals.totalLinea,
+            'Saldo': 0, // Saldo total no tiene sentido aquí, pero la columna debe estar
+        });
+        
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Mayor Contable');
@@ -329,9 +351,27 @@ export default function MayorContablePage() {
                 </ScrollArea>
                 )}
             </CardContent>
+            {reportData.length > 0 && (
+                <CardFooter>
+                    <div className="w-full font-bold">
+                        <Table>
+                            <TableBody>
+                                <TableRow>
+                                    <TableCell className="w-[45%]" colSpan={3}>TOTALES</TableCell>
+                                    <TableCell className="text-right font-mono">{formatCurrency(totals.totalGravado)}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatCurrency(totals.totalExento)}</TableCell>
+                                    <TableCell className="text-right font-mono">{formatCurrency(totals.totalLinea)}</TableCell>
+                                    <TableCell></TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </div>
+                </CardFooter>
+            )}
         </Card>
       )}
 
     </div>
   );
 }
+
