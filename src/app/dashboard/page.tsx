@@ -10,6 +10,7 @@ import Loader from "@/components/loader";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 
 const formatCurrency = (value: number) => {
@@ -88,7 +89,7 @@ export default function Dashboard() {
         
         const compraIds = comprasSnap.docs.map(doc => doc.id);
         if (compraIds.length > 0) {
-            const detallesCompraSnap = await getDocs(query(collection(db, "DetalleCompra"), where("compraId", "in", compraIds)));
+            const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId');
             detallesCompraSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.articuloId) {
@@ -103,7 +104,7 @@ export default function Dashboard() {
         
         const ventaIds = ventasSnap.docs.map(doc => doc.id);
         if (ventaIds.length > 0) {
-            const detallesVentaSnap = await getDocs(query(collection(db, "DetalleVenta"), where("ventaId", "in", ventaIds)));
+            const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId');
             detallesVentaSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.articuloId && stock[data.articuloId]) {
