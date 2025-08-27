@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -101,13 +102,13 @@ export default function MayorPorArticuloPage() {
             // Fetch Purchase Details
             const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("articuloId", "==", data.articuloId));
             const detallesCompraSnap = await getDocs(detallesCompraQuery);
-            const detallesCompraList = detallesCompraSnap.docs.map(doc => doc.data());
 
-            const compraIds = [...new Set(detallesCompraList.map(d => d.compraId))];
+            const compraDetails = detallesCompraSnap.docs.map(doc => doc.data());
+            const compraIds = [...new Set(compraDetails.map(d => d.compraId))];
             const comprasSnap = compraIds.length > 0 ? await fetchDocsInBatches(compraIds, "ComprobanteCompra") : [];
             const comprasMap = new Map(comprasSnap.map(doc => [doc.id, doc.data()]));
 
-            const movimientosCompra = detallesCompraList.map(detalle => {
+            const movimientosCompra = compraDetails.map(detalle => {
                 const compra = comprasMap.get(detalle.compraId);
                 if (!compra || (!data.todosLosPeriodos && compra.periodo !== data.periodo)) return null;
                 return {
@@ -125,13 +126,13 @@ export default function MayorPorArticuloPage() {
             // Fetch Sale Details
             const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("articuloId", "==", data.articuloId));
             const detallesVentaSnap = await getDocs(detallesVentaQuery);
-            const detallesVentaList = detallesVentaSnap.docs.map(doc => doc.data());
             
-            const ventaIds = [...new Set(detallesVentaList.map(d => d.ventaId))];
+            const ventaDetails = detallesVentaSnap.docs.map(doc => doc.data());
+            const ventaIds = [...new Set(ventaDetails.map(d => d.ventaId))];
             const ventasSnap = ventaIds.length > 0 ? await fetchDocsInBatches(ventaIds, "ComprobanteVenta") : [];
             const ventasMap = new Map(ventasSnap.map(doc => [doc.id, doc.data()]));
             
-            const movimientosVenta = detallesVentaList.map(detalle => {
+            const movimientosVenta = ventaDetails.map(detalle => {
                 const venta = ventasMap.get(detalle.ventaId);
                 if (!venta || (!data.todosLosPeriodos && venta.periodo !== data.periodo)) return null;
                 return {
@@ -252,6 +253,8 @@ export default function MayorPorArticuloPage() {
 
   const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
   const watchValorizado = form.watch("valorizado");
+  const saldoFinalValorizado = reportData.length > 0 ? reportData[reportData.length - 1].saldoValorizado : 0;
+
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -382,11 +385,14 @@ export default function MayorPorArticuloPage() {
                 </ScrollArea>
                 )}
             </CardContent>
+            {watchValorizado && reportData.length > 0 && (
+                 <CardFooter className="flex justify-end font-bold text-lg pt-6">
+                    Saldo Final Valorizado: {saldoFinalValorizado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
+                </CardFooter>
+            )}
         </Card>
       )}
 
     </div>
   );
 }
-
-    
