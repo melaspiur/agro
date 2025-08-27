@@ -21,6 +21,7 @@ import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import { fetchDocsInBatches } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type ReportData = {
     articuloId: string;
@@ -33,7 +34,17 @@ type ReportData = {
 
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  todosLosPeriodos: z.boolean().default(false),
+}).refine(data => {
+    if (!data.todosLosPeriodos) {
+        return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
+    }
+    return true;
+}, {
+    message: "El formato del período debe ser MM/AAAA",
+    path: ["periodo"],
 });
+
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -47,6 +58,7 @@ export default function SaldosArticulosPage() {
         resolver: zodResolver(formSchema),
         defaultValues: {
             periodo: format(new Date(), "MM/yyyy"),
+            todosLosPeriodos: false,
         },
     });
 
@@ -58,8 +70,11 @@ export default function SaldosArticulosPage() {
             const saldos: Record<string, Omit<ReportData, 'articuloId'>> = {};
 
             // Compras (Entradas)
-            const comprasQuery = query(collection(db, "ComprobanteCompra"), where("periodo", "==", data.periodo));
+            const comprasQuery = data.todosLosPeriodos 
+                ? collection(db, "ComprobanteCompra") 
+                : query(collection(db, "ComprobanteCompra"), where("periodo", "==", data.periodo));
             const comprasSnap = await getDocs(comprasQuery);
+
             if (!comprasSnap.empty) {
                 const compraIds = comprasSnap.docs.map(doc => doc.id);
                 const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId');
@@ -76,8 +91,11 @@ export default function SaldosArticulosPage() {
             }
 
             // Ventas (Salidas)
-            const ventasQuery = query(collection(db, "ComprobanteVenta"), where("periodo", "==", data.periodo));
+            const ventasQuery = data.todosLosPeriodos 
+                ? collection(db, "ComprobanteVenta") 
+                : query(collection(db, "ComprobanteVenta"), where("periodo", "==", data.periodo));
             const ventasSnap = await getDocs(ventasQuery);
+            
             if (!ventasSnap.empty) {
                 const ventaIds = ventasSnap.docs.map(doc => doc.id);
                 const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId');
@@ -119,8 +137,8 @@ export default function SaldosArticulosPage() {
 
     const handleExportPDF = () => {
         const doc = new jsPDF();
-        const periodo = form.getValues('periodo');
-        doc.text(`Saldos por Artículo - Período ${periodo}`, 14, 16);
+        const { periodo, todosLosPeriodos } = form.getValues();
+        doc.text(`Saldos por Artículo - Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 16);
         
         (doc as any).autoTable({
             head: [['Código', 'Artículo', 'Entradas', 'Salidas', 'Saldo Final']],
@@ -134,11 +152,11 @@ export default function SaldosArticulosPage() {
             startY: 20,
         });
 
-        doc.save(`saldos-articulos-${periodo.replace('/', '-')}.pdf`);
+        doc.save(`saldos-articulos-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
     };
 
     const handleExportExcel = () => {
-        const periodo = form.getValues('periodo');
+        const { periodo, todosLosPeriodos } = form.getValues();
         const dataToExport = reportData.map(item => ({
             'Código': item.articuloCodigo,
             'Artículo': item.articuloNombre,
@@ -149,8 +167,10 @@ export default function SaldosArticulosPage() {
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Saldos Artículos');
-        XLSX.writeFile(workbook, `saldos-articulos-${periodo.replace('/', '-')}.xlsx`);
+        XLSX.writeFile(workbook, `saldos-articulos-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.xlsx`);
     };
+    
+    const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -162,7 +182,7 @@ export default function SaldosArticulosPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
                     <FormField
                         control={form.control}
                         name="periodo"
@@ -170,12 +190,31 @@ export default function SaldosArticulosPage() {
                             <FormItem>
                             <FormLabel>Período</FormLabel>
                             <FormControl>
-                                <PeriodoInput value={field.value} onChange={field.onChange} />
+                                <PeriodoInput value={field.value} onChange={field.onChange} disabled={watchTodosLosPeriodos} />
                             </FormControl>
                             <FormMessage />
                             </FormItem>
                         )}
                     />
+                     <FormField
+                        control={form.control}
+                        name="todosLosPeriodos"
+                        render={({ field }) => (
+                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                            <FormControl>
+                                <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                                <FormLabel>
+                                Incluir todos los períodos
+                                </FormLabel>
+                            </div>
+                            </FormItem>
+                        )}
+                        />
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={loading}>Generar Informe</Button>
@@ -188,7 +227,7 @@ export default function SaldosArticulosPage() {
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
-                    Saldos por Artículo - Período {form.watch('periodo')}
+                    Saldos por Artículo - Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
                 </CardTitle>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}>
