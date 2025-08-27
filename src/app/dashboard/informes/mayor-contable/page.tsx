@@ -24,6 +24,7 @@ import { FileDown, FileText } from "lucide-react";
 import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Account } from "@/components/account-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type ReportData = {
     fecha: Date;
@@ -39,8 +40,17 @@ const formSchema = z.object({
   tipo: z.enum(["compras", "ventas"], {
     required_error: "Debes seleccionar un tipo de informe.",
   }),
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  periodo: z.string(),
+  todosLosPeriodos: z.boolean().default(false),
   cuentaContableId: z.string().min(1, "Debes seleccionar una cuenta contable."),
+}).refine(data => {
+    if (!data.todosLosPeriodos) {
+        return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
+    }
+    return true;
+}, {
+    message: "El formato del período debe ser MM/AAAA",
+    path: ["periodo"],
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -59,6 +69,7 @@ export default function MayorContablePage() {
             tipo: "compras",
             periodo: format(new Date(), "MM/yyyy"),
             cuentaContableId: "",
+            todosLosPeriodos: false,
         },
     });
 
@@ -114,7 +125,9 @@ export default function MayorContablePage() {
             detailSnapshot.forEach(doc => {
                 const detalle = doc.data();
                 const mainDoc = mainDocsMap.get(detalle[mainIdField]);
-                if (mainDoc && mainDoc.periodo === data.periodo) {
+                
+                // If "todosLosPeriodos" is false, filter by period. Otherwise, include all.
+                if (mainDoc && (data.todosLosPeriodos || mainDoc.periodo === data.periodo)) {
                     const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
                     const exento = detalle.exento || 0;
                     
@@ -138,6 +151,9 @@ export default function MayorContablePage() {
             });
             
             setReportData(finalList);
+            if (finalList.length === 0) {
+                 toast({ title: "Sin resultados", description: "No se encontraron movimientos para los criterios seleccionados." });
+            }
             
         } catch (error) {
             console.error("Error fetching report data: ", error);
@@ -152,11 +168,11 @@ export default function MayorContablePage() {
     }
     
     const handleExportPDF = () => {
-        const doc = new jsPDF();
-        const { tipo, periodo, cuentaContableId } = form.getValues();
+        const { tipo, periodo, cuentaContableId, todosLosPeriodos } = form.getValues();
         const cuentaNombre = cuentas.find(c => c.value === cuentaContableId)?.label || cuentaContableId;
+        const doc = new jsPDF();
         doc.text(`Mayor Contable - ${cuentaNombre}`, 14, 16);
-        doc.text(`Tipo: ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${periodo}`, 14, 22);
+        doc.text(`Tipo: ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 22);
         
         (doc as any).autoTable({
             head: [['Fecha', 'Comprobante', 'Tercero', 'Gravado', 'Exento', 'Total', 'Saldo']],
@@ -173,11 +189,11 @@ export default function MayorContablePage() {
             styles: { fontSize: 8 },
         });
 
-        doc.save(`mayor-contable-${tipo}-${periodo.replace('/', '-')}.pdf`);
+        doc.save(`mayor-contable-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
     };
 
     const handleExportExcel = () => {
-        const { tipo, periodo } = form.getValues();
+        const { tipo, periodo, todosLosPeriodos } = form.getValues();
         const dataToExport = reportData.map(item => ({
             'Fecha': format(item.fecha, 'dd/MM/yyyy'),
             'Comprobante': item.comprobanteNumero,
@@ -190,8 +206,10 @@ export default function MayorContablePage() {
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Mayor Contable');
-        XLSX.writeFile(workbook, `mayor-contable-${tipo}-${periodo.replace('/', '-')}.xlsx`);
+        XLSX.writeFile(workbook, `mayor-contable-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.xlsx`);
     };
+
+    const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -203,7 +221,7 @@ export default function MayorContablePage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
                     <FormField
                         control={form.control}
                         name="tipo"
@@ -237,10 +255,29 @@ export default function MayorContablePage() {
                         name="periodo"
                         render={({ field }) => (
                             <FormItem><FormLabel>Período</FormLabel><FormControl>
-                                <PeriodoInput value={field.value} onChange={field.onChange} />
+                                <PeriodoInput value={field.value} onChange={field.onChange} disabled={watchTodosLosPeriodos} />
                             </FormControl><FormMessage /></FormItem>
                         )}
                     />
+                     <FormField
+                        control={form.control}
+                        name="todosLosPeriodos"
+                        render={({ field }) => (
+                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                            <FormControl>
+                                <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                                <FormLabel>
+                                Incluir todos los períodos
+                                </FormLabel>
+                            </div>
+                            </FormItem>
+                        )}
+                        />
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={loading}>Generar Informe</Button>
@@ -253,7 +290,7 @@ export default function MayorContablePage() {
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
-                    Mayor Contable - Período {form.watch('periodo')}
+                    Mayor Contable - Período {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
                 </CardTitle>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>

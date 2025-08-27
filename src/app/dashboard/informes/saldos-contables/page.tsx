@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type ReportData = {
     cuentaCodigo: string;
@@ -34,8 +35,18 @@ const formSchema = z.object({
   tipo: z.enum(["compras", "ventas"], {
     required_error: "Debes seleccionar un tipo de informe.",
   }),
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  periodo: z.string(),
+  todosLosPeriodos: z.boolean().default(false),
+}).refine(data => {
+    if (!data.todosLosPeriodos) {
+        return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
+    }
+    return true;
+}, {
+    message: "El formato del período debe ser MM/AAAA",
+    path: ["periodo"],
 });
+
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -50,6 +61,7 @@ export default function SaldosContablesPage() {
         defaultValues: {
             tipo: "compras",
             periodo: format(new Date(), "MM/yyyy"),
+            todosLosPeriodos: false,
         },
     });
 
@@ -62,13 +74,16 @@ export default function SaldosContablesPage() {
             const detailCollectionName = data.tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
             const mainIdField = data.tipo === 'compras' ? 'compraId' : 'ventaId';
 
-            const mainQuery = query(collection(db, mainCollectionName), where("periodo", "==", data.periodo));
+            const mainQuery = data.todosLosPeriodos
+                ? collection(db, mainCollectionName)
+                : query(collection(db, mainCollectionName), where("periodo", "==", data.periodo));
+            
             const mainSnapshot = await getDocs(mainQuery);
             
             if (mainSnapshot.empty) {
                 toast({
                     title: "Sin resultados",
-                    description: `No se encontraron comprobantes para el período ${data.periodo}.`,
+                    description: `No se encontraron comprobantes para ${data.todosLosPeriodos ? 'ningún período' : `el período ${data.periodo}`}.`,
                 });
                 setLoading(false);
                 return;
@@ -141,10 +156,9 @@ export default function SaldosContablesPage() {
     }, [reportData]);
 
     const handleExportPDF = () => {
+        const { tipo, periodo, todosLosPeriodos } = form.getValues();
         const doc = new jsPDF();
-        const tipo = form.getValues('tipo');
-        const periodo = form.getValues('periodo');
-        doc.text(`Saldos Contables ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${periodo}`, 14, 16);
+        doc.text(`Saldos Contables ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 16);
         
         const head = [['Código', 'Cuenta Contable', 'Total Gravado', 'Total Exento', 'Total']];
         const body = reportData.map(item => [
@@ -164,12 +178,11 @@ export default function SaldosContablesPage() {
             footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' },
         });
 
-        doc.save(`saldos-contables-${tipo}-${periodo.replace('/', '-')}.pdf`);
+        doc.save(`saldos-contables-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
     };
 
     const handleExportExcel = () => {
-        const tipo = form.getValues('tipo');
-        const periodo = form.getValues('periodo');
+        const { tipo, periodo, todosLosPeriodos } = form.getValues();
 
         const dataToExport = reportData.map(item => ({
             'Código': item.cuentaCodigo,
@@ -190,8 +203,10 @@ export default function SaldosContablesPage() {
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Saldos Contables');
-        XLSX.writeFile(workbook, `saldos-contables-${tipo}-${periodo.replace('/', '-')}.xlsx`);
+        XLSX.writeFile(workbook, `saldos-contables-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.xlsx`);
     };
+    
+    const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -241,12 +256,31 @@ export default function SaldosContablesPage() {
                             <FormItem>
                             <FormLabel>Período</FormLabel>
                             <FormControl>
-                                <PeriodoInput value={field.value} onChange={field.onChange} />
+                                <PeriodoInput value={field.value} onChange={field.onChange} disabled={watchTodosLosPeriodos} />
                             </FormControl>
                             <FormMessage />
                             </FormItem>
                         )}
                     />
+                     <FormField
+                        control={form.control}
+                        name="todosLosPeriodos"
+                        render={({ field }) => (
+                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                            <FormControl>
+                                <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                                <FormLabel>
+                                Incluir todos los períodos
+                                </FormLabel>
+                            </div>
+                            </FormItem>
+                        )}
+                        />
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={loading}>Generar Informe</Button>
@@ -259,7 +293,7 @@ export default function SaldosContablesPage() {
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
-                    Saldos Contables {form.watch('tipo') === 'compras' ? 'Compras' : 'Ventas'} - Período {form.watch('periodo')}
+                    Saldos Contables {form.watch('tipo') === 'compras' ? 'Compras' : 'Ventas'} - Período {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
                 </CardTitle>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}>
