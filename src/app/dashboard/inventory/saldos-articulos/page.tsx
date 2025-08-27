@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useMemo } from "react";
@@ -30,11 +31,15 @@ type ReportData = {
     entradas: number;
     salidas: number;
     saldo: number;
+    valorEntradas: number;
+    valorSalidas: number;
+    valorSaldo: number;
 }
 
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
   todosLosPeriodos: z.boolean().default(false),
+  valorizado: z.boolean().default(false),
 }).refine(data => {
     if (!data.todosLosPeriodos) {
         return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
@@ -59,6 +64,7 @@ export default function SaldosArticulosPage() {
         defaultValues: {
             periodo: format(new Date(), "MM/yyyy"),
             todosLosPeriodos: false,
+            valorizado: false,
         },
     });
 
@@ -83,9 +89,10 @@ export default function SaldosArticulosPage() {
                     const detalle = doc.data();
                     if (detalle.articuloId) {
                         if (!saldos[detalle.articuloId]) {
-                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0 };
+                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0, valorEntradas: 0, valorSalidas: 0, valorSaldo: 0 };
                         }
                         saldos[detalle.articuloId].entradas += detalle.cantidad || 0;
+                        saldos[detalle.articuloId].valorEntradas += (detalle.cantidad || 0) * (detalle.unitario || 0);
                     }
                 });
             }
@@ -104,9 +111,10 @@ export default function SaldosArticulosPage() {
                     const detalle = doc.data();
                      if (detalle.articuloId) {
                         if (!saldos[detalle.articuloId]) {
-                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0 };
+                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0, valorEntradas: 0, valorSalidas: 0, valorSaldo: 0 };
                         }
                         saldos[detalle.articuloId].salidas += detalle.cantidad || 0;
+                         saldos[detalle.articuloId].valorSalidas += (detalle.cantidad || 0) * (detalle.unitario || 0);
                     }
                 });
             }
@@ -114,7 +122,8 @@ export default function SaldosArticulosPage() {
             const dataList = Object.entries(saldos).map(([id, data]) => ({
                 articuloId: id,
                 ...data,
-                saldo: data.entradas - data.salidas
+                saldo: data.entradas - data.salidas,
+                valorSaldo: data.valorEntradas - data.valorSalidas,
             })).sort((a,b) => a.articuloCodigo.localeCompare(b.articuloCodigo));
             
             setReportData(dataList);
@@ -134,36 +143,76 @@ export default function SaldosArticulosPage() {
     const formatNumber = (value: number) => {
         return value.toLocaleString('es-AR');
     }
+    const formatCurrency = (value: number) => {
+        return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+    }
 
     const handleExportPDF = () => {
-        const doc = new jsPDF();
-        const { periodo, todosLosPeriodos } = form.getValues();
+        const doc = new jsPDF({ orientation: watchValorizado ? 'landscape' : 'portrait' });
+        const { periodo, todosLosPeriodos, valorizado } = form.getValues();
         doc.text(`Saldos por Artículo - Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 16);
         
-        (doc as any).autoTable({
-            head: [['Código', 'Artículo', 'Entradas', 'Salidas', 'Saldo Final']],
-            body: reportData.map(item => [
+        let head: string[][] = [];
+        let body: any[][] = [];
+
+        if(valorizado) {
+            head = [['Código', 'Artículo', 'Entradas', 'Salidas', 'Saldo', 'V. Entradas', 'V. Salidas', 'V. Saldo']];
+            body = reportData.map(item => [
                 item.articuloCodigo,
                 item.articuloNombre,
                 formatNumber(item.entradas),
                 formatNumber(item.salidas),
                 formatNumber(item.saldo),
-            ]),
+                formatCurrency(item.valorEntradas),
+                formatCurrency(item.valorSalidas),
+                formatCurrency(item.valorSaldo),
+            ]);
+        } else {
+             head = [['Código', 'Artículo', 'Entradas', 'Salidas', 'Saldo Final']];
+             body = reportData.map(item => [
+                item.articuloCodigo,
+                item.articuloNombre,
+                formatNumber(item.entradas),
+                formatNumber(item.salidas),
+                formatNumber(item.saldo),
+            ]);
+        }
+
+        (doc as any).autoTable({
+            head: head,
+            body: body,
             startY: 20,
+             styles: { fontSize: 8 },
         });
 
         doc.save(`saldos-articulos-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
     };
 
     const handleExportExcel = () => {
-        const { periodo, todosLosPeriodos } = form.getValues();
-        const dataToExport = reportData.map(item => ({
-            'Código': item.articuloCodigo,
-            'Artículo': item.articuloNombre,
-            'Entradas': item.entradas,
-            'Salidas': item.salidas,
-            'Saldo Final': item.saldo,
-        }));
+        const { periodo, todosLosPeriodos, valorizado } = form.getValues();
+        
+        let dataToExport;
+        if(valorizado) {
+             dataToExport = reportData.map(item => ({
+                'Código': item.articuloCodigo,
+                'Artículo': item.articuloNombre,
+                'Entradas': item.entradas,
+                'Salidas': item.salidas,
+                'Saldo Final': item.saldo,
+                'Valor Entradas': item.valorEntradas,
+                'Valor Salidas': item.valorSalidas,
+                'Valor Saldo': item.valorSaldo,
+            }));
+        } else {
+            dataToExport = reportData.map(item => ({
+                'Código': item.articuloCodigo,
+                'Artículo': item.articuloNombre,
+                'Entradas': item.entradas,
+                'Salidas': item.salidas,
+                'Saldo Final': item.saldo,
+            }));
+        }
+
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Saldos Artículos');
@@ -171,6 +220,7 @@ export default function SaldosArticulosPage() {
     };
     
     const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
+    const watchValorizado = form.watch("valorizado");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -182,7 +232,7 @@ export default function SaldosArticulosPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
                     <FormField
                         control={form.control}
                         name="periodo"
@@ -210,6 +260,25 @@ export default function SaldosArticulosPage() {
                             <div className="space-y-1 leading-none">
                                 <FormLabel>
                                 Incluir todos los períodos
+                                </FormLabel>
+                            </div>
+                            </FormItem>
+                        )}
+                        />
+                    <FormField
+                        control={form.control}
+                        name="valorizado"
+                        render={({ field }) => (
+                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                            <FormControl>
+                                <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                                <FormLabel>
+                                Valorizado
                                 </FormLabel>
                             </div>
                             </FormItem>
@@ -251,6 +320,9 @@ export default function SaldosArticulosPage() {
                                 <TableHead className="text-right">Entradas</TableHead>
                                 <TableHead className="text-right">Salidas</TableHead>
                                 <TableHead className="text-right">Saldo Final</TableHead>
+                                {watchValorizado && <TableHead className="text-right">Valor Entradas</TableHead>}
+                                {watchValorizado && <TableHead className="text-right">Valor Salidas</TableHead>}
+                                {watchValorizado && <TableHead className="text-right">Valor Saldo</TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -261,6 +333,9 @@ export default function SaldosArticulosPage() {
                                     <TableCell className="text-right font-mono">{formatNumber(item.entradas)}</TableCell>
                                     <TableCell className="text-right font-mono">{formatNumber(item.salidas)}</TableCell>
                                     <TableCell className="text-right font-mono font-bold">{formatNumber(item.saldo)}</TableCell>
+                                    {watchValorizado && <TableCell className="text-right font-mono">{formatCurrency(item.valorEntradas)}</TableCell>}
+                                    {watchValorizado && <TableCell className="text-right font-mono">{formatCurrency(item.valorSalidas)}</TableCell>}
+                                    {watchValorizado && <TableCell className="text-right font-mono font-bold">{formatCurrency(item.valorSaldo)}</TableCell>}
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -273,3 +348,5 @@ export default function SaldosArticulosPage() {
     </div>
   );
 }
+
+    
