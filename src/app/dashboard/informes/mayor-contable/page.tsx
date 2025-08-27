@@ -23,6 +23,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Account } from "@/components/account-form-dialog";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 type ReportData = {
     fecha: Date;
@@ -103,13 +104,10 @@ export default function MayorContablePage() {
             }
 
             const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
-            const mainDocsMap = new Map<string, DocumentData>();
             
-            if (mainIds.length > 0) {
-                const mainQuery = query(collection(db, mainCollectionName), where("__name__", "in", mainIds));
-                const mainSnapshot = await getDocs(mainQuery);
-                mainSnapshot.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
-            }
+            const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName);
+            const mainDocsMap = new Map<string, DocumentData>();
+            mainDocs.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
 
             const dataListUnordered: Omit<ReportData, 'saldo'>[] = [];
 

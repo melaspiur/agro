@@ -22,6 +22,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Articulo } from "@/components/articulo-form-dialog";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 type ReportData = {
     fecha: Date;

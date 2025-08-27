@@ -4,7 +4,7 @@ import React, { useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs, query, where, DocumentData } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 type ReportData = {
     articuloId: string;
@@ -61,9 +62,8 @@ export default function SaldosArticulosPage() {
             const comprasSnap = await getDocs(comprasQuery);
             if (!comprasSnap.empty) {
                 const compraIds = comprasSnap.docs.map(doc => doc.id);
-                const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("compraId", "in", compraIds));
-                const detallesCompraSnap = await getDocs(detallesCompraQuery);
-                
+                const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId');
+
                 detallesCompraSnap.forEach(doc => {
                     const detalle = doc.data();
                     if (detalle.articuloId) {
@@ -80,8 +80,7 @@ export default function SaldosArticulosPage() {
             const ventasSnap = await getDocs(ventasQuery);
             if (!ventasSnap.empty) {
                 const ventaIds = ventasSnap.docs.map(doc => doc.id);
-                const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("ventaId", "in", ventaIds));
-                const detallesVentaSnap = await getDocs(detallesVentaQuery);
+                const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId');
 
                 detallesVentaSnap.forEach(doc => {
                     const detalle = doc.data();
