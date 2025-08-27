@@ -75,7 +75,7 @@ export default function MayorPorArticuloPage() {
             const articulosList = querySnapshot.docs
                 .map(doc => ({id: doc.id, ...doc.data()} as Articulo))
                 .sort((a,b) => a.codigo.localeCompare(b.codigo))
-                .map(a => ({ value: a.id, label: `${a.codigo} - ${a.nombre}` }));
+                .map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }));
             setArticulos(articulosList);
         } catch (error) {
              toast({ title: "Error", description: "No se pudieron cargar los artículos.", variant: "destructive" });
@@ -93,77 +93,62 @@ export default function MayorPorArticuloPage() {
         setShowReport(true);
         setReportData([]);
         try {
-            const selectedArticulo = articulos.find(a => a.value === data.articuloId);
-            if (!selectedArticulo) {
-                toast({ title: "Error", description: "Artículo no encontrado.", variant: "destructive" });
-                setLoading(false);
-                return;
-            }
+            // Fetch Purchase Details
+            const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("articuloId", "==", data.articuloId));
+            const detallesCompraSnap = await getDocs(detallesCompraQuery);
+            const detallesCompraList = detallesCompraSnap.docs.map(doc => doc.data());
 
-            // Fetch compras
-            const comprasQuery = data.todosLosPeriodos 
-                ? collection(db, "ComprobanteCompra") 
-                : query(collection(db, "ComprobanteCompra"), where("periodo", "==", data.periodo));
-            const comprasSnap = await getDocs(comprasQuery);
-            const compraIds = comprasSnap.docs.map(doc => doc.id);
+            const compraIds = [...new Set(detallesCompraList.map(d => d.compraId))];
+            const comprasSnap = compraIds.length > 0 ? await fetchDocsInBatches(compraIds, "ComprobanteCompra") : [];
+            const comprasMap = new Map(comprasSnap.map(doc => [doc.id, doc.data()]));
 
-            const detallesCompraList: any[] = [];
-            if(compraIds.length > 0) {
-                const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("compraId", "in", compraIds), where("articuloId", "==", data.articuloId));
-                const detallesCompraSnap = await getDocs(detallesCompraQuery);
-                detallesCompraSnap.forEach(doc => {
-                    const detalle = doc.data();
-                    const compra = comprasSnap.docs.find(c => c.id === detalle.compraId)?.data();
-                    if(compra) {
-                        detallesCompraList.push({ ...detalle, ...compra });
-                    }
-                });
-            }
-
-            // Fetch ventas
-            const ventasQuery = data.todosLosPeriodos 
-                ? collection(db, "ComprobanteVenta") 
-                : query(collection(db, "ComprobanteVenta"), where("periodo", "==", data.periodo));
-            const ventasSnap = await getDocs(ventasQuery);
-            const ventaIds = ventasSnap.docs.map(doc => doc.id);
-            
-            const detallesVentaList: any[] = [];
-            if(ventaIds.length > 0) {
-                const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("ventaId", "in", ventaIds), where("articuloId", "==", data.articuloId));
-                const detallesVentaSnap = await getDocs(detallesVentaQuery);
-                detallesVentaSnap.forEach(doc => {
-                    const detalle = doc.data();
-                    const venta = ventasSnap.docs.find(v => v.id === detalle.ventaId)?.data();
-                     if(venta) {
-                        detallesVentaList.push({ ...detalle, ...venta });
-                    }
-                });
-            }
-            
-            const combined = [
-                ...detallesCompraList.map(item => ({
-                    fecha: (item.fecha as Timestamp).toDate(),
-                    comprobanteNumero: item.numero,
-                    comprobanteTipo: item.tipoComprobanteNombre,
-                    terceroNombre: item.proveedorNombre,
-                    entrada: item.cantidad,
+            const movimientosCompra = detallesCompraList.map(detalle => {
+                const compra = comprasMap.get(detalle.compraId);
+                if (!compra || (!data.todosLosPeriodos && compra.periodo !== data.periodo)) return null;
+                return {
+                    fecha: (compra.fecha as Timestamp).toDate(),
+                    comprobanteNumero: compra.numero,
+                    comprobanteTipo: compra.tipoComprobanteNombre,
+                    terceroNombre: compra.proveedorNombre,
+                    entrada: detalle.cantidad,
                     salida: 0,
-                })),
-                 ...detallesVentaList.map(item => ({
-                    fecha: (item.fecha as Timestamp).toDate(),
-                    comprobanteNumero: item.numero,
-                    comprobanteTipo: item.tipoComprobanteNombre,
-                    terceroNombre: item.clienteNombre,
+                };
+            }).filter(Boolean) as any[];
+
+            // Fetch Sale Details
+            const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("articuloId", "==", data.articuloId));
+            const detallesVentaSnap = await getDocs(detallesVentaQuery);
+            const detallesVentaList = detallesVentaSnap.docs.map(doc => doc.data());
+            
+            const ventaIds = [...new Set(detallesVentaList.map(d => d.ventaId))];
+            const ventasSnap = ventaIds.length > 0 ? await fetchDocsInBatches(ventaIds, "ComprobanteVenta") : [];
+            const ventasMap = new Map(ventasSnap.map(doc => [doc.id, doc.data()]));
+            
+            const movimientosVenta = detallesVentaList.map(detalle => {
+                const venta = ventasMap.get(detalle.ventaId);
+                if (!venta || (!data.todosLosPeriodos && venta.periodo !== data.periodo)) return null;
+                return {
+                    fecha: (venta.fecha as Timestamp).toDate(),
+                    comprobanteNumero: venta.numero,
+                    comprobanteTipo: venta.tipoComprobanteNombre,
+                    terceroNombre: venta.clienteNombre,
                     entrada: 0,
-                    salida: item.cantidad,
-                }))
-            ].sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
+                    salida: detalle.cantidad,
+                };
+            }).filter(Boolean) as any[];
+
+            const combined = [...movimientosCompra, ...movimientosVenta]
+                .sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
 
             let saldoAcumulado = 0;
             const finalList = combined.map(item => {
                 saldoAcumulado += item.entrada - item.salida;
                 return { ...item, saldo: saldoAcumulado };
             });
+
+            if (finalList.length === 0) {
+              toast({ title: "Sin resultados", description: "No se encontraron movimientos para este artículo en el período seleccionado." });
+            }
 
             setReportData(finalList);
 
