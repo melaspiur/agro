@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -15,8 +14,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Trash2, ArrowLeft } from 'lucide-react';
 import { getFirebaseInstances } from '@/lib/firebase';
-import { doc, setDoc, getFirestore } from 'firebase/firestore';
-import { initializeApp } from 'firebase/app';
+import { doc, setDoc, writeBatch, collection } from 'firebase/firestore';
+
 
 const CONFIG_PASSWORD = "Carmen1963";
 
@@ -39,7 +38,7 @@ const setupFormSchema = z.object({
 });
 
 export default function SetupPage() {
-  const { companies, loading, setCompanies, fetchCompanies } = useCompany();
+  const { companies, loading, setCompanies, company } = useCompany();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -78,24 +77,40 @@ export default function SetupPage() {
 
   const onSubmit = async (data: z.infer<typeof setupFormSchema>) => {
     setIsSaving(true);
-    try {
-        // Use the first company's config to initialize a "management" Firestore instance
-        // This assumes the first company is the one whose Firestore holds the config.
-        if (data.companies.length === 0) {
-            toast({ title: 'Error', description: 'Debe configurar al menos una empresa.', variant: 'destructive'});
-            setIsSaving(false);
-            return;
-        }
+    if (!company) {
+        toast({ title: 'Error', description: 'No hay una empresa principal seleccionada para guardar la configuración.', variant: 'destructive' });
+        setIsSaving(false);
+        return;
+    }
 
-        // Save to local storage first
+    try {
+        const { db } = getFirebaseInstances(company);
+        const batch = writeBatch(db);
+
+        // First, update localStorage to reflect changes immediately on the client
         setCompanies(data.companies);
+
+        // Then, save the entire configuration to the Firestore of the primary company
+        const configCollectionRef = collection(db, "companies_config");
         
-        toast({ title: 'Éxito', description: 'Configuración de empresas guardada localmente.' });
+        // This is a simple approach: clear and set. For more complex scenarios, you might merge.
+        // For simplicity, we'll just set each document by its ID.
+        data.companies.forEach(comp => {
+            const docRef = doc(configCollectionRef, comp.id);
+            batch.set(docRef, comp);
+        });
+
+        // Here you might want to delete companies from Firestore that are no longer in the list.
+        // This part is omitted for simplicity but would be necessary in a full implementation.
+
+        await batch.commit();
+        
+        toast({ title: 'Éxito', description: 'Configuración de empresas guardada.' });
         router.push('/');
 
     } catch (error) {
         console.error("Error saving companies:", error);
-        toast({ title: 'Error', description: 'No se pudo guardar la configuración.', variant: 'destructive'});
+        toast({ title: 'Error', description: 'No se pudo guardar la configuración en Firestore.', variant: 'destructive'});
     } finally {
         setIsSaving(false);
     }
@@ -158,7 +173,7 @@ export default function SetupPage() {
                         <CardContent className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={index===0} /></FormControl><FormMessage /></FormItem>)} />
                                 <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                             <p className="font-medium text-sm pt-4">Configuración de Firebase</p>

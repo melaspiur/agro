@@ -11,18 +11,13 @@ import { useToast } from '@/hooks/use-toast';
 import { Logo } from '@/components/logo';
 import { Cog } from 'lucide-react';
 import Image from 'next/image';
+import Loader from '@/components/loader';
 
 export default function SelectCompanyPage() {
   const { selectCompany, getCompanyByCuit, loading, companies } = useCompany();
   const router = useRouter();
   const [cuit, setCuit] = useState('');
   const { toast } = useToast();
-
-  useEffect(() => {
-    if (!loading && companies.length === 0) {
-      router.replace('/setup');
-    }
-  }, [loading, companies, router]);
 
   const handleCompanySelect = () => {
     if (!cuit) {
@@ -38,8 +33,8 @@ export default function SelectCompanyPage() {
     }
   };
 
-  if (loading || companies.length === 0) {
-    return null; // Or a global loader
+  if (loading) {
+    return <Loader />;
   }
 
   return (
@@ -71,7 +66,7 @@ export default function SelectCompanyPage() {
                <Label htmlFor="cuit">CUIT de la Empresa</Label>
                <Input 
                 id="cuit"
-                placeholder="Ej: 30708090105"
+                placeholder="Ej: 20165475535"
                 value={cuit}
                 onChange={(e) => setCuit(e.target.value.replace(/[^0-9]/g, ''))}
                 maxLength={11}

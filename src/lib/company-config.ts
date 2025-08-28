@@ -1,5 +1,5 @@
 // This file defines the Typescript type for a Company configuration.
-// The actual company data is now managed via the Setup page and stored locally.
+// The actual company data is now managed via the Setup page and stored in Firestore.
 
 export type Company = {
     id: string;
