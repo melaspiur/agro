@@ -1,50 +1,82 @@
 "use client";
 
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCompany } from '@/context/company-context';
-import { companies } from '@/lib/company-config';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Building } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { useToast } from '@/hooks/use-toast';
 import { Logo } from '@/components/logo';
+import { Cog } from 'lucide-react';
+import Image from 'next/image';
 
 export default function SelectCompanyPage() {
-  const { selectCompany } = useCompany();
+  const { selectCompany, getCompanyByCuit, loading } = useCompany();
   const router = useRouter();
+  const [cuit, setCuit] = useState('');
+  const { toast } = useToast();
 
-  const handleCompanySelect = (companyId: string) => {
-    selectCompany(companyId);
-    router.push('/dashboard');
+  const handleCompanySelect = () => {
+    if (!cuit) {
+        toast({ title: 'Error', description: 'Por favor, ingrese un CUIT.', variant: 'destructive' });
+        return;
+    }
+    const company = getCompanyByCuit(cuit);
+    if (company) {
+      selectCompany(company.id);
+      router.push('/dashboard');
+    } else {
+      toast({ title: 'Empresa no encontrada', description: 'El CUIT ingresado no corresponde a una empresa configurada.', variant: 'destructive' });
+    }
   };
 
+  if (loading) {
+    return null; // O un loader global
+  }
+
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
-      <div className="w-full max-w-md">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
+        <Image
+            src="https://picsum.photos/1200/800"
+            alt="Entrada de un campo"
+            layout="fill"
+            objectFit="cover"
+            className="z-0 opacity-20"
+            data-ai-hint="country gate"
+        />
+        <div className="absolute top-4 right-4 z-10">
+            <Button variant="outline" size="icon" onClick={() => router.push('/setup')}>
+                <Cog className="h-5 w-5" />
+            </Button>
+        </div>
+      <div className="z-10 w-full max-w-md">
         <div className="mb-8 flex justify-center">
             <Logo />
         </div>
         <Card>
           <CardHeader>
             <CardTitle>Seleccionar Empresa</CardTitle>
+            <CardDescription>Ingrese el CUIT de la empresa para continuar.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {companies.map((company) => (
-                <button
-                  key={company.id}
-                  onClick={() => handleCompanySelect(company.id)}
-                  className="flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-all hover:bg-accent"
-                >
-                  <div className="rounded-lg bg-primary p-3">
-                    <Building className="h-6 w-6 text-primary-foreground" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold">{company.name}</p>
-                    <p className="text-sm text-muted-foreground">ID: {company.id}</p>
-                  </div>
-                </button>
-              ))}
+               <Label htmlFor="cuit">CUIT de la Empresa</Label>
+               <Input 
+                id="cuit"
+                placeholder="Ej: 30708090105"
+                value={cuit}
+                onChange={(e) => setCuit(e.target.value.replace(/[^0-9]/g, ''))}
+                maxLength={11}
+               />
             </div>
           </CardContent>
+           <CardFooter>
+            <Button onClick={handleCompanySelect} className="w-full">
+                Ingresar
+            </Button>
+          </CardFooter>
         </Card>
       </div>
     </div>
