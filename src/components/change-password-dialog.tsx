@@ -10,9 +10,12 @@ import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean, onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
+  const { company } = useCompany();
   const { toast } = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -36,13 +39,19 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean, on
       setError("No se pudo encontrar el correo del usuario.");
       return;
     }
+     if (!company) {
+      setError("No se ha seleccionado una empresa.");
+      return;
+    }
 
     setLoading(true);
 
     try {
+      const { auth } = getFirebaseInstances(company.id);
       const credential = EmailAuthProvider.credential(user.email, currentPassword);
-      await reauthenticateWithCredential(user, credential);
-      await updatePassword(user, newPassword);
+      // Re-authenticate with the specific auth instance for the company
+      const userCredential = await reauthenticateWithCredential(user, credential);
+      await updatePassword(userCredential.user, newPassword);
 
       toast({
         title: "Éxito",

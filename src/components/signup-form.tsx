@@ -4,7 +4,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/lib/firebase";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
@@ -28,6 +27,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
@@ -40,6 +41,7 @@ const INITIAL_PASSWORD_SECRET = "Martin1234";
 export function SignupForm() {
   const router = useRouter();
   const { toast } = useToast();
+  const { company } = useCompany();
   const [loading, setLoading] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -52,6 +54,15 @@ export function SignupForm() {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+     if (!company) {
+      toast({
+        title: "Error de Configuración",
+        description: "No se ha seleccionado ninguna empresa. Por favor, vuelve a la página de selección.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     setLoading(true);
 
     if (values.initialPassword !== INITIAL_PASSWORD_SECRET) {
@@ -65,6 +76,7 @@ export function SignupForm() {
     }
     
     try {
+      const { auth } = getFirebaseInstances(company.id);
       await createUserWithEmailAndPassword(auth, values.email, values.password);
       toast({
         title: "Cuenta Creada",
@@ -91,7 +103,7 @@ export function SignupForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Crear una Cuenta</CardTitle>
+        <CardTitle>Crear una Cuenta para {company?.name}</CardTitle>
         <CardDescription>Ingresa tu correo electrónico y contraseña para comenzar.</CardDescription>
       </CardHeader>
       <Form {...form}>
