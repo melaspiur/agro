@@ -15,11 +15,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Trash2, ArrowLeft } from 'lucide-react';
 import type { Company } from '@/lib/company-config';
+import { getFirebaseInstances } from '@/lib/firebase';
+import { doc, setDoc } from 'firebase/firestore';
 
 const CONFIG_PASSWORD = "Carmen1963"; // In a real app, this should be a secure secret.
 
 const companySchema = z.object({
-  id: z.string().min(1, 'El ID es requerido.'),
+  id: z.string().min(1, 'El ID es requerido.').toLowerCase(),
   name: z.string().min(1, 'El nombre es requerido.'),
   cuit: z.string().regex(/^\d{11}$/, 'El CUIT debe tener 11 dígitos.'),
   config: z.object({
@@ -37,15 +39,15 @@ const setupFormSchema = z.object({
 });
 
 export default function SetupPage() {
-  const { companies, setCompanies, loading } = useCompany();
+  const { companies, loading, fetchCompanies } = useCompany();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
   const router = useRouter();
 
   const form = useForm<z.infer<typeof setupFormSchema>>({
     resolver: zodResolver(setupFormSchema),
-    // Use `useEffect` to set values once companies are loaded
   });
 
   useEffect(() => {
@@ -53,14 +55,7 @@ export default function SetupPage() {
       form.reset({
         companies: companies.map(c => ({
           ...c,
-          config: {
-            projectId: c.config.projectId || '',
-            appId: c.config.appId || '',
-            storageBucket: c.config.storageBucket || '',
-            apiKey: c.config.apiKey || '',
-            authDomain: c.config.authDomain || '',
-            messagingSenderId: c.config.messagingSenderId || '',
-          }
+          config: c.config || { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' }
         })),
       });
     }
@@ -80,10 +75,26 @@ export default function SetupPage() {
     }
   };
 
-  const onSubmit = (data: z.infer<typeof setupFormSchema>) => {
-    setCompanies(data.companies);
-    toast({ title: 'Éxito', description: 'Configuración de empresas guardada.' });
-    router.push('/');
+  const onSubmit = async (data: z.infer<typeof setupFormSchema>) => {
+    setIsSaving(true);
+    try {
+        const { db } = getFirebaseInstances("agromel"); // Bootstrap with a known company
+        
+        for (const company of data.companies) {
+            const companyRef = doc(db, "companies_config", company.id);
+            await setDoc(companyRef, company, { merge: true });
+        }
+        
+        await fetchCompanies(); // Re-fetch companies from firestore
+        toast({ title: 'Éxito', description: 'Configuración de empresas guardada en Firestore.' });
+        router.push('/');
+
+    } catch (error) {
+        console.error("Error saving companies to Firestore:", error);
+        toast({ title: 'Error', description: 'No se pudo guardar la configuración.', variant: 'destructive'});
+    } finally {
+        setIsSaving(false);
+    }
   };
 
   if (!isAuthenticated) {
@@ -126,8 +137,6 @@ export default function SetupPage() {
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
                 {fields.map((field, index) => {
-                    // Check if the company already exists in the initial state
-                    const isExistingCompany = companies.some(c => c.id === field.id);
                     return (
                     <Card key={field.id} className="relative">
                         <CardHeader>
@@ -145,17 +154,17 @@ export default function SetupPage() {
                         <CardContent className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={isExistingCompany} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={companies.some(c => c.id === field.id)} /></FormControl><FormMessage /></FormItem>)} />
                                 <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                             <p className="font-medium text-sm pt-4">Configuración de Firebase</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border p-4 rounded-md">
-                                <FormField control={form.control} name={`companies.${index}.config.projectId`} render={({ field }) => (<FormItem><FormLabel>Project ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.appId`} render={({ field }) => (<FormItem><FormLabel>App ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.storageBucket`} render={({ field }) => (<FormItem><FormLabel>Storage Bucket</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.apiKey`} render={({ field }) => (<FormItem><FormLabel>API Key</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.authDomain`} render={({ field }) => (<FormItem><FormLabel>Auth Domain</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.messagingSenderId`} render={({ field }) => (<FormItem><FormLabel>Messaging Sender ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.config.projectId`} render={({ field }) => (<FormItem><FormLabel>Project ID</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.config.appId`} render={({ field }) => (<FormItem><FormLabel>App ID</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.config.storageBucket`} render={({ field }) => (<FormItem><FormLabel>Storage Bucket</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.config.apiKey`} render={({ field }) => (<FormItem><FormLabel>API Key</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.config.authDomain`} render={({ field }) => (<FormItem><FormLabel>Auth Domain</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.config.messagingSenderId`} render={({ field }) => (<FormItem><FormLabel>Messaging Sender ID</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                         </CardContent>
                     </Card>
@@ -167,7 +176,7 @@ export default function SetupPage() {
 
                 <div className="flex justify-end gap-2">
                     <Button type="button" variant="ghost" onClick={() => router.push('/')}>Cancelar</Button>
-                    <Button type="submit">Guardar Configuración</Button>
+                    <Button type="submit" loading={isSaving}>Guardar Configuración</Button>
                 </div>
             </form>
         </Form>

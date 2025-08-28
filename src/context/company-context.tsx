@@ -1,7 +1,9 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { companies as defaultCompanies, Company } from "@/lib/company-config";
+import { collection, getDocs } from "firebase/firestore";
+import { getFirebaseInstances, db } from "@/lib/firebase";
+import type { Company } from "@/lib/company-config";
 
 interface CompanyContextType {
   company: Company | null;
@@ -11,11 +13,11 @@ interface CompanyContextType {
   getCompanyByCuit: (cuit: string) => Company | null;
   clearCompany: () => void;
   setCompanies: (companies: Company[]) => void;
+  fetchCompanies: () => Promise<void>;
 }
 
 const CompanyContext = createContext<CompanyContextType | null>(null);
 
-const COMPANY_LIST_STORAGE_KEY = "companyList";
 const SELECTED_COMPANY_ID_KEY = "selectedCompanyId";
 
 export const CompanyProvider = ({ children }: { children: React.ReactNode }) => {
@@ -23,24 +25,36 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   const [company, setCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchCompanies = useCallback(async () => {
+    setLoading(true);
     try {
-      const storedCompanies = localStorage.getItem(COMPANY_LIST_STORAGE_KEY);
-      const activeCompanies = storedCompanies ? JSON.parse(storedCompanies) : defaultCompanies;
-      setCompaniesState(activeCompanies);
-
+      // We need a bootstrap connection to fetch the company list.
+      // We'll use the first company's config from the old static file as a fallback,
+      // but ideally, this bootstrap config should be handled securely.
+      const { db: firestore } = getFirebaseInstances("agromel"); // Bootstrap with a known company
+      const companiesCollection = collection(firestore, "companies_config");
+      const companiesSnapshot = await getDocs(companiesCollection);
+      const companiesList = companiesSnapshot.docs.map(doc => doc.data() as Company);
+      setCompaniesState(companiesList);
+      
       const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
       if (storedCompanyId) {
-        const foundCompany = activeCompanies.find((c: Company) => c.id === storedCompanyId) || null;
+        const foundCompany = companiesList.find(c => c.id === storedCompanyId) || null;
         setCompany(foundCompany);
       }
+
     } catch (error) {
-      console.error("Could not access storage:", error);
-      setCompaniesState(defaultCompanies);
+      console.error("Error fetching company configurations from Firestore:", error);
+      // Fallback to an empty array if Firestore is not accessible
+      setCompaniesState([]);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    fetchCompanies();
+  }, [fetchCompanies]);
 
   const selectCompany = useCallback((companyId: string) => {
     const newCompany = companies.find(c => c.id === companyId) || null;
@@ -61,13 +75,15 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
   }, []);
 
-  const setCompanies = useCallback((newCompanies: Company[]) => {
+  const setCompanies = useCallback(async (newCompanies: Company[]) => {
+      // This function is now handled by the setup page which writes to firestore
+      // We just update the local state and trigger a re-fetch to be sure.
       setCompaniesState(newCompanies);
-      localStorage.setItem(COMPANY_LIST_STORAGE_KEY, JSON.stringify(newCompanies));
-  }, []);
+      await fetchCompanies();
+  }, [fetchCompanies]);
 
   return (
-    <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany, setCompanies }}>
+    <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany, setCompanies, fetchCompanies }}>
       {children}
     </CompanyContext.Provider>
   );
