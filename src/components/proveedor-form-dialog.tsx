@@ -108,9 +108,11 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
 
   const formSchema = proveedorSchemaBase.refine(
     (data) => {
+      // If we are editing a supplier, their own CUIT is valid.
       if (proveedor && proveedor.cuit === data.cuit) {
         return true;
       }
+      // For a new supplier or when changing the CUIT, it must not exist.
       return !existingCuits.includes(data.cuit);
     },
     {

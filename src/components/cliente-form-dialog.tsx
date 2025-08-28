@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -96,9 +97,11 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
 
   const formSchema = clienteSchemaBase.refine(
     (data) => {
+      // If we are editing, the CUIT can be the same as the current client's CUIT
       if (cliente && cliente.cuit === data.cuit) {
         return true;
       }
+      // Otherwise, it must not be in the list of existing CUITs
       return !existingCuits.includes(data.cuit);
     },
     {
