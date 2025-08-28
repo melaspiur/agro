@@ -274,7 +274,7 @@ export default function ModificarComprobantePage() {
             const percepcionObj = a.percepcionId ? percepcionesData.find(p => p.id === a.percepcionId) : undefined;
             return {
                 id: a.id,
-                percepcion: percepcionObj,
+                percepcion: percepcionObj ? {id: percepcionObj.id!, nombre: percepcionObj.nombre, codigo: percepcionObj.codigo} : undefined,
                 importe: a.importe,
             }
         }),
