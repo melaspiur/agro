@@ -36,7 +36,7 @@ const formSchema = z.object({
   initialPassword: z.string().min(1, { message: "La contraseña inicial es requerida." }),
 });
 
-const INITIAL_PASSWORD_SECRET = "Martin1234";
+const INITIAL_PASSWORD_SECRET = "Carmen1963";
 
 export function SignupForm() {
   const router = useRouter();
@@ -76,7 +76,7 @@ export function SignupForm() {
     }
     
     try {
-      const { auth } = getFirebaseInstances(company.id);
+      const { auth } = getFirebaseInstances(company);
       await createUserWithEmailAndPassword(auth, values.email, values.password);
       toast({
         title: "Cuenta Creada",

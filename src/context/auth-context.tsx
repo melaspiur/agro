@@ -29,7 +29,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     setLoading(true);
-    const { auth } = getFirebaseInstances(company.id);
+    const { auth } = getFirebaseInstances(company);
     
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);

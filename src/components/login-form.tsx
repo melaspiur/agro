@@ -61,7 +61,7 @@ export function LoginForm() {
 
     setLoading(true);
     try {
-      const { auth } = getFirebaseInstances(company.id);
+      const { auth } = getFirebaseInstances(company);
       await signInWithEmailAndPassword(auth, values.email, values.password);
       router.refresh(); 
       router.push("/dashboard");

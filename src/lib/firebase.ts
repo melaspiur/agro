@@ -1,9 +1,9 @@
 "use client";
 
-import { initializeApp, getApps, getApp, FirebaseApp, deleteApp } from "firebase/app";
+import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
-import { companies } from "./company-config";
+import type { Company } from "./company-config";
 
 interface FirebaseInstances {
     app: FirebaseApp;
@@ -14,17 +14,24 @@ interface FirebaseInstances {
 // This will hold the initialized instances for the CURRENTLY selected company.
 let db: Firestore;
 
-export function getFirebaseInstances(companyId: string): FirebaseInstances {
-    const companyConfig = companies.find(c => c.id === companyId)?.config;
-    if (!companyConfig) {
-        throw new Error(`Configuration for company ID "${companyId}" not found.`);
+// This Map will store initialized Firebase apps by companyId to avoid re-initialization.
+const appInstances = new Map<string, FirebaseInstances>();
+
+export function getFirebaseInstances(company: Company): FirebaseInstances {
+    if (appInstances.has(company.id)) {
+        const instances = appInstances.get(company.id)!;
+        db = instances.db; // Ensure the exported db is the correct one
+        return instances;
     }
 
-    // Use the companyId as the app name to manage multiple instances
-    const appName = companyId;
+    const companyConfig = company.config;
+    if (!companyConfig) {
+        throw new Error(`Configuration for company ID "${company.id}" not found.`);
+    }
+
+    const appName = company.id;
     let app: FirebaseApp;
 
-    // Get the app instance if it already exists, otherwise initialize it.
     if (getApps().some(app => app.name === appName)) {
         app = getApp(appName);
     } else {
@@ -32,9 +39,14 @@ export function getFirebaseInstances(companyId: string): FirebaseInstances {
     }
     
     const auth = getAuth(app);
-    db = getFirestore(app);
+    const firestoreDb = getFirestore(app);
 
-    return { app, auth, db };
+    const instances: FirebaseInstances = { app, auth, db: firestoreDb };
+    appInstances.set(company.id, instances);
+    
+    db = firestoreDb; // Update the exported db instance
+
+    return instances;
 }
 
 // This export remains for any components that need it, but the dynamic nature is handled by getFirebaseInstances

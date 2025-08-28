@@ -24,11 +24,10 @@ import { useRouter } from "next/navigation";
 import { ProfileDialog } from "./profile-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { Building } from 'lucide-react';
-import { companies } from "@/lib/company-config";
 
 export function UserNav() {
   const { user } = useAuth();
-  const { company, selectCompany, clearCompany } = useCompany();
+  const { company, companies, selectCompany, clearCompany } = useCompany();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -36,7 +35,7 @@ export function UserNav() {
   const handleLogout = async () => {
     if (!company) return;
     try {
-      const { auth } = getFirebaseInstances(company.id);
+      const { auth } = getFirebaseInstances(company);
       await signOut(auth);
       clearCompany(); // Clear the selected company
       router.push("/"); // Redirect to the main portal

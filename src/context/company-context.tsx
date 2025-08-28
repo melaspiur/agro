@@ -1,9 +1,11 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { collection, getDocs } from "firebase/firestore";
-import { getFirebaseInstances, db } from "@/lib/firebase";
+import { collection, getDocs, doc } from "firebase/firestore";
+import { initializeApp, getApps, getApp } from "firebase/app";
+import { getFirestore } from "firebase/firestore";
 import type { Company } from "@/lib/company-config";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 interface CompanyContextType {
   company: Company | null;
@@ -19,6 +21,7 @@ interface CompanyContextType {
 const CompanyContext = createContext<CompanyContextType | null>(null);
 
 const SELECTED_COMPANY_ID_KEY = "selectedCompanyId";
+const BOOTSTRAP_COMPANY_ID = "agromel"; // Use a consistent bootstrap identifier
 
 export const CompanyProvider = ({ children }: { children: React.ReactNode }) => {
   const [companies, setCompaniesState] = useState<Company[]>([]);
@@ -28,10 +31,27 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   const fetchCompanies = useCallback(async () => {
     setLoading(true);
     try {
-      // We need a bootstrap connection to fetch the company list.
-      // We'll use the first company's config from the old static file as a fallback,
-      // but ideally, this bootstrap config should be handled securely.
-      const { db: firestore } = getFirebaseInstances("agromel"); // Bootstrap with a known company
+      // Find bootstrap config from a static source first. This should ideally be minimal and secure.
+      // NOTE: This part is a temporary solution. In a production app, the bootstrap config
+      // should be handled via environment variables or a secure discovery service.
+      // We will assume "agromel" is a known, hardcoded bootstrap config for now.
+      const bootstrapConfig = {
+          id: "agromel",
+          name: "AgroMel",
+          cuit: "20123456789", // Example CUIT
+          config: {
+              // This should be the actual config for your MAIN management project
+              // In a real scenario, these would come from environment variables
+              apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY_AGROMEL!,
+              authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN_AGROMEL!,
+              projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID_AGROMEL!,
+              storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET_AGROMEL!,
+              messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID_AGROMEL!,
+              appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID_AGROMEL!,
+          }
+      };
+      
+      const { db: firestore } = getFirebaseInstances(bootstrapConfig);
       const companiesCollection = collection(firestore, "companies_config");
       const companiesSnapshot = await getDocs(companiesCollection);
       const companiesList = companiesSnapshot.docs.map(doc => doc.data() as Company);
@@ -45,7 +65,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
     } catch (error) {
       console.error("Error fetching company configurations from Firestore:", error);
-      // Fallback to an empty array if Firestore is not accessible
       setCompaniesState([]);
     } finally {
       setLoading(false);
@@ -76,8 +95,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   }, []);
 
   const setCompanies = useCallback(async (newCompanies: Company[]) => {
-      // This function is now handled by the setup page which writes to firestore
-      // We just update the local state and trigger a re-fetch to be sure.
       setCompaniesState(newCompanies);
       await fetchCompanies();
   }, [fetchCompanies]);

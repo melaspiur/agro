@@ -47,7 +47,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean, on
     setLoading(true);
 
     try {
-      const { auth } = getFirebaseInstances(company.id);
+      const { auth } = getFirebaseInstances(company);
       const credential = EmailAuthProvider.credential(user.email, currentPassword);
       // Re-authenticate with the specific auth instance for the company
       const userCredential = await reauthenticateWithCredential(user, credential);
