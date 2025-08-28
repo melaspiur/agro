@@ -146,7 +146,7 @@ export default function SetupPage() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                                 <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={isExistingCompany} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} disabled={isExistingCompany} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                             <p className="font-medium text-sm pt-4">Configuración de Firebase</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border p-4 rounded-md">
