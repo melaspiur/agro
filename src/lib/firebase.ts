@@ -1,3 +1,5 @@
+"use client";
+
 import { initializeApp, getApps, getApp, FirebaseApp, deleteApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
@@ -9,48 +11,31 @@ interface FirebaseInstances {
     db: Firestore;
 }
 
-let instances: FirebaseInstances | null = null;
-let currentCompanyId: string | null = null;
+// This will hold the initialized instances for the CURRENTLY selected company.
+let db: Firestore;
 
 export function getFirebaseInstances(companyId: string): FirebaseInstances {
-    if (instances && currentCompanyId === companyId) {
-        return instances;
-    }
-
     const companyConfig = companies.find(c => c.id === companyId)?.config;
     if (!companyConfig) {
         throw new Error(`Configuration for company ID "${companyId}" not found.`);
     }
 
-    // If there's an old app instance from a different company, delete it.
-    if (getApps().length > 0) {
-        // In a real multi-tenant app you might manage multiple app instances
-        // but for this simpler approach, we tear down the old one.
-        const oldApp = getApp();
-        if (oldApp.name !== companyId) {
-             deleteApp(oldApp).catch(err => console.error("Failed to delete old Firebase app instance", err));
-        }
+    // Use the companyId as the app name to manage multiple instances
+    const appName = companyId;
+    let app: FirebaseApp;
+
+    // Get the app instance if it already exists, otherwise initialize it.
+    if (getApps().some(app => app.name === appName)) {
+        app = getApp(appName);
+    } else {
+        app = initializeApp(companyConfig, appName);
     }
     
-    const app = getApps().find(app => app.name === companyId) || initializeApp(companyConfig, companyId);
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    db = getFirestore(app);
 
-    instances = { app, auth, db };
-    currentCompanyId = companyId;
-    
-    return instances;
+    return { app, auth, db };
 }
 
-// Default export is no longer a good pattern here, but we can keep it for any legacy non-dynamic imports
-// and have it throw an error to enforce the new pattern.
-const getInstancesOrThrow = () => {
-    if (!instances) {
-        throw new Error("Firebase has not been initialized. Please select a company first.");
-    }
-    return instances;
-};
-
-export const app = () => getInstancesOrThrow().app;
-export const auth = () => getInstancesOrThrow().auth;
-export const db = () => getInstancesOrThrow().db;
+// This export remains for any components that need it, but the dynamic nature is handled by getFirebaseInstances
+export { db };

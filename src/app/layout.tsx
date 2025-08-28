@@ -5,7 +5,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { CompanyProvider } from '@/context/company-context';
 
 export const metadata: Metadata = {
-  title: 'AgroMel',
+  title: 'AdminLite',
   description: 'Panel de administración para tu negocio',
 };
 
