@@ -21,7 +21,6 @@ export default function LoginPage() {
 
   const handleReturnToSelection = () => {
       clearCompany();
-      router.push('/');
   }
 
   if (companyLoading || !company) {
@@ -32,7 +31,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex justify-center">
-          <Logo />
+          <Logo companyName={company?.name} />
         </div>
         <LoginForm />
         <div className="mt-6 text-center">

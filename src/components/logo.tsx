@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, companyName }: { className?: string, companyName?: string }) {
   return (
     <div className={cn("flex items-center gap-2", className)}>
        <svg
@@ -18,7 +18,7 @@ export function Logo({ className }: { className?: string }) {
         <path d="M7 12h10" />
         <path d="M7 16h10" />
       </svg>
-      <h1 className="text-xl font-bold text-center">Sistema de Administraciones Agropecuarias</h1>
+      <h1 className="text-xl font-bold text-center">{companyName || "Sistema de Administraciones Agropecuarias"}</h1>
     </div>
   );
 }

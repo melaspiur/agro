@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
+import { useCompany } from "@/context/company-context";
 import { DashboardNav } from "@/components/dashboard-nav";
 import { UserNav } from "@/components/user-nav";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const { user, loading } = useAuth();
+  const { company } = useCompany();
   const router = useRouter();
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export default function DashboardLayout({
       <div className="flex min-h-screen w-full flex-col">
         <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 z-50">
             <div className="hidden md:flex items-center gap-6">
-                <Logo />
+                <Logo companyName={company?.name} />
                 <DashboardNav />
             </div>
             
@@ -50,7 +52,7 @@ export default function DashboardLayout({
             </SheetTrigger>
             <SheetContent side="left" className="flex flex-col p-0">
                 <div className="p-4 border-b">
-                    <Logo />
+                    <Logo companyName={company?.name} />
                 </div>
                 <DashboardNav isMobile />
             </SheetContent>
