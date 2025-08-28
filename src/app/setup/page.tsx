@@ -1,6 +1,7 @@
+
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCompany } from '@/context/company-context';
 import { Button } from '@/components/ui/button';
@@ -44,7 +45,19 @@ export default function SetupPage() {
 
   const form = useForm<z.infer<typeof setupFormSchema>>({
     resolver: zodResolver(setupFormSchema),
-    values: { companies },
+    values: { 
+      companies: companies.map(c => ({
+        ...c,
+        config: {
+          projectId: c.config.projectId || '',
+          appId: c.config.appId || '',
+          storageBucket: c.config.storageBucket || '',
+          apiKey: c.config.apiKey || '',
+          authDomain: c.config.authDomain || '',
+          messagingSenderId: c.config.messagingSenderId || '',
+        }
+      })),
+    },
   });
 
   const { fields, append, remove } = useFieldArray({
