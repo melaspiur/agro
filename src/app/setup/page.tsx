@@ -45,20 +45,27 @@ export default function SetupPage() {
 
   const form = useForm<z.infer<typeof setupFormSchema>>({
     resolver: zodResolver(setupFormSchema),
-    values: { 
-      companies: companies.map(c => ({
-        ...c,
-        config: {
-          projectId: c.config.projectId || '',
-          appId: c.config.appId || '',
-          storageBucket: c.config.storageBucket || '',
-          apiKey: c.config.apiKey || '',
-          authDomain: c.config.authDomain || '',
-          messagingSenderId: c.config.messagingSenderId || '',
-        }
-      })),
-    },
+    // Use `useEffect` to set values once companies are loaded
   });
+
+  useEffect(() => {
+    if (!loading) {
+      form.reset({
+        companies: companies.map(c => ({
+          ...c,
+          config: {
+            projectId: c.config.projectId || '',
+            appId: c.config.appId || '',
+            storageBucket: c.config.storageBucket || '',
+            apiKey: c.config.apiKey || '',
+            authDomain: c.config.authDomain || '',
+            messagingSenderId: c.config.messagingSenderId || '',
+          }
+        })),
+      });
+    }
+  }, [loading, companies, form]);
+
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -118,7 +125,10 @@ export default function SetupPage() {
         </div>
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-                {fields.map((field, index) => (
+                {fields.map((field, index) => {
+                    // Check if the company already exists in the initial state
+                    const isExistingCompany = companies.some(c => c.id === field.id);
+                    return (
                     <Card key={field.id} className="relative">
                         <CardHeader>
                             <CardTitle>Empresa {index + 1}</CardTitle>
@@ -135,8 +145,8 @@ export default function SetupPage() {
                         <CardContent className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={isExistingCompany} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} disabled={isExistingCompany} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                             <p className="font-medium text-sm pt-4">Configuración de Firebase</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border p-4 rounded-md">
@@ -149,7 +159,7 @@ export default function SetupPage() {
                             </div>
                         </CardContent>
                     </Card>
-                ))}
+                )})}
 
                  <Button type="button" variant="outline" onClick={() => append({ id: `empresa-${Date.now()}`, name: '', cuit: '', config: { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' } })}>
                     Agregar Nueva Empresa
