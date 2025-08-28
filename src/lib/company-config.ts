@@ -5,6 +5,7 @@ export const companies = [
   {
     id: "agromel",
     name: "AgroMel",
+    cuit: "30708090105",
     config: {
       projectId: "adminlite-9j4ln",
       appId: "1:778114961391:web:1acc2363424c757019f01a",
@@ -17,6 +18,7 @@ export const companies = [
   {
     id: "empresa-b",
     name: "Empresa B (Ejemplo)",
+    cuit: "30123456789",
     config: {
       // Replace with the actual Firebase config for Empresa B
       projectId: "empresa-b-project-id",

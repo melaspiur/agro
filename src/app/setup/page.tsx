@@ -20,6 +20,7 @@ const CONFIG_PASSWORD = "Carmen1963"; // In a real app, this should be a secure 
 const companySchema = z.object({
   id: z.string().min(1, 'El ID es requerido.'),
   name: z.string().min(1, 'El nombre es requerido.'),
+  cuit: z.string().regex(/^\d{11}$/, 'El CUIT debe tener 11 dígitos.'),
   config: z.object({
     projectId: z.string().min(1, 'Project ID es requerido.'),
     appId: z.string().min(1, 'App ID es requerido.'),
@@ -119,9 +120,10 @@ export default function SetupPage() {
                             </Button>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                                 <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                             <p className="font-medium text-sm pt-4">Configuración de Firebase</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border p-4 rounded-md">
@@ -136,7 +138,7 @@ export default function SetupPage() {
                     </Card>
                 ))}
 
-                 <Button type="button" variant="outline" onClick={() => append({ id: `empresa-${Date.now()}`, name: '', config: { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' } })}>
+                 <Button type="button" variant="outline" onClick={() => append({ id: `empresa-${Date.now()}`, name: '', cuit: '', config: { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' } })}>
                     Agregar Nueva Empresa
                 </Button>
 

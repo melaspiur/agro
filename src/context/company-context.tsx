@@ -53,15 +53,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   }, [companies]);
 
   const getCompanyByCuit = useCallback((cuit: string): Company | null => {
-      return companies.find(c => c.config.authDomain.startsWith(cuit.substring(0,5))) ?? null;
-      // This is a dummy implementation. A real one would look up the company by CUIT.
-      // For this demo, let's find the first company in the list if the CUIT is 'correct'.
-      const hardcodedCuits: {[key: string]: string} = {
-          '30708090105': 'agromel',
-      }
-      const companyId = hardcodedCuits[cuit];
-      return companies.find(c => c.id === companyId) || null;
-
+      return companies.find(c => c.cuit === cuit) ?? null;
   }, [companies]);
 
   const clearCompany = useCallback(() => {
