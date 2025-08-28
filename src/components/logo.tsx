@@ -18,7 +18,7 @@ export function Logo({ className }: { className?: string }) {
         <path d="M7 12h10" />
         <path d="M7 16h10" />
       </svg>
-      <h1 className="text-xl font-bold">AgroMel</h1>
+      <h1 className="text-xl font-bold text-center">Sistema de Administraciones Agropecuarias</h1>
     </div>
   );
 }
