@@ -15,7 +15,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Trash2, ArrowLeft } from 'lucide-react';
 import type { Company } from '@/lib/company-config';
 
-const CONFIG_PASSWORD = "admin"; // In a real app, this should be a secure secret.
+const CONFIG_PASSWORD = "Carmen1963"; // In a real app, this should be a secure secret.
 
 const companySchema = z.object({
   id: z.string().min(1, 'El ID es requerido.'),
