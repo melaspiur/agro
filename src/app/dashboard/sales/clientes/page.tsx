@@ -181,10 +181,12 @@ export default function ClientesPage() {
     const doc = new jsPDF();
     doc.text("Listado de Clientes", 14, 16);
     (doc as any).autoTable({
-      head: [['CUIT', 'Nombre', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
+      head: [['CUIT', 'Nombre', 'Ret. IIBB (%)', 'Ret. Ganancias', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
       body: sortedClientes.map(c => [
         c.cuit,
         c.nombre,
+        c.retencionIIBB || '0',
+        c.retencionGanancias || '',
         c.domicilio,
         c.localidad,
         c.provincia,
@@ -201,6 +203,8 @@ export default function ClientesPage() {
       sortedClientes.map(c => ({
         'CUIT': c.cuit,
         'Nombre': c.nombre,
+        'Ret. IIBB (%)': c.retencionIIBB || 0,
+        'Ret. Ganancias': c.retencionGanancias || '',
         'Domicilio': c.domicilio,
         'Localidad': c.localidad,
         'Provincia': c.provincia,
@@ -244,8 +248,8 @@ export default function ClientesPage() {
             <TableRow>
               <TableHead>CUIT</TableHead>
               <TableHead>Nombre</TableHead>
-              <TableHead>Localidad</TableHead>
-              <TableHead>Email</TableHead>
+              <TableHead>Ret. IIBB (%)</TableHead>
+              <TableHead>Ret. Ganancias</TableHead>
               <TableHead>
                 <span className="sr-only">Acciones</span>
               </TableHead>
@@ -265,8 +269,8 @@ export default function ClientesPage() {
                 <TableRow key={cliente.id}>
                   <TableCell className="font-medium">{cliente.cuit}</TableCell>
                   <TableCell>{cliente.nombre}</TableCell>
-                  <TableCell>{cliente.localidad}</TableCell>
-                  <TableCell>{cliente.mail}</TableCell>
+                  <TableCell>{cliente.retencionIIBB}</TableCell>
+                  <TableCell>{cliente.retencionGanancias}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

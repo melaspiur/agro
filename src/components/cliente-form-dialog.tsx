@@ -71,6 +71,8 @@ const clienteSchemaBase = z.object({
   provincia: z.string().min(1, { message: "Debe seleccionar una provincia." }),
   mail: z.string().email({ message: "El formato del mail no es válido." }).or(z.literal('')).optional(),
   telefono: z.string().optional(),
+  retencionIIBB: z.coerce.number().optional(),
+  retencionGanancias: z.string().optional(),
 });
 
 export type Cliente = z.infer<typeof clienteSchemaBase> & { id?: string };
@@ -92,6 +94,16 @@ const provincias = [
     "Mendoza",
     "Entre Rios"
 ];
+
+const condicionesRetencionGanancias = [
+    "Alquileres",
+    "Bienes",
+    "Servicios",
+    "Profesionales",
+    "Honorarios Director",
+    "Transporte",
+];
+
 
 export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existingCuits }: ClienteFormDialogProps) {
 
@@ -120,6 +132,8 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
       provincia: "",
       mail: "",
       telefono: "",
+      retencionIIBB: 0,
+      retencionGanancias: "Bienes",
     },
   });
 
@@ -133,12 +147,19 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
         provincia: "",
         mail: "",
         telefono: "",
+        retencionIIBB: 0,
+        retencionGanancias: "Bienes",
       });
     }
   }, [open, cliente, form]);
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    onSave(values);
+    const dataToSave = {
+        ...values,
+        retencionIIBB: values.retencionIIBB ?? 0,
+        retencionGanancias: values.retencionGanancias ?? "",
+    };
+    onSave(dataToSave);
   }
 
   return (
@@ -220,6 +241,41 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
                         <SelectContent>
                           {provincias.map(p => (
                             <SelectItem key={p} value={p}>{p}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
+                  name="retencionIIBB"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Alícuota Ret. IIBB (%)</FormLabel>
+                      <FormControl>
+                        <Input type="number" placeholder="Ej: 0" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
+                  name="retencionGanancias"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Condición Ret. Ganancias</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione una condición de retención" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {condicionesRetencionGanancias.map(c => (
+                            <SelectItem key={c} value={c}>{c}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
