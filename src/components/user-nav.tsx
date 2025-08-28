@@ -28,7 +28,7 @@ import { companies } from "@/lib/company-config";
 
 export function UserNav() {
   const { user } = useAuth();
-  const { company, selectCompany, loading: companyLoading } = useCompany();
+  const { company, selectCompany, clearCompany } = useCompany();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -38,7 +38,8 @@ export function UserNav() {
     try {
       const { auth } = getFirebaseInstances(company.id);
       await signOut(auth);
-      router.push("/login");
+      clearCompany(); // Clear the selected company
+      router.push("/"); // Redirect to the main portal
     } catch (error) {
       console.error("Logout error:", error);
     }

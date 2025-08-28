@@ -69,6 +69,7 @@ export default function SelectCompanyPage() {
                 value={cuit}
                 onChange={(e) => setCuit(e.target.value.replace(/[^0-9]/g, ''))}
                 maxLength={11}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleCompanySelect()}}
                />
             </div>
           </CardContent>

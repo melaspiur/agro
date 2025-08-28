@@ -29,13 +29,13 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
       const activeCompanies = storedCompanies ? JSON.parse(storedCompanies) : defaultCompanies;
       setCompaniesState(activeCompanies);
 
-      const storedCompanyId = localStorage.getItem(SELECTED_COMPANY_ID_KEY);
+      const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
       if (storedCompanyId) {
         const foundCompany = activeCompanies.find((c: Company) => c.id === storedCompanyId) || null;
         setCompany(foundCompany);
       }
     } catch (error) {
-      console.error("Could not access localStorage:", error);
+      console.error("Could not access storage:", error);
       setCompaniesState(defaultCompanies);
     } finally {
       setLoading(false);
@@ -46,17 +46,16 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     const newCompany = companies.find(c => c.id === companyId) || null;
     setCompany(newCompany);
     if (newCompany) {
-      localStorage.setItem(SELECTED_COMPANY_ID_KEY, companyId);
+      sessionStorage.setItem(SELECTED_COMPANY_ID_KEY, companyId);
     } else {
-      localStorage.removeItem(SELECTED_COMPANY_ID_KEY);
+      sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
     }
   }, [companies]);
 
   const getCompanyByCuit = useCallback((cuit: string): Company | null => {
       return companies.find(c => c.config.authDomain.startsWith(cuit.substring(0,5))) ?? null;
       // This is a dummy implementation. A real one would look up the company by CUIT.
-      // For now, let's just find the first one that matches part of the auth domain as a placeholder.
-      // A more robust way will be needed. For this demo, let's find the first company in the list if the CUIT is 'correct'.
+      // For this demo, let's find the first company in the list if the CUIT is 'correct'.
       const hardcodedCuits: {[key: string]: string} = {
           '30708090105': 'agromel',
       }
@@ -67,7 +66,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
   const clearCompany = useCallback(() => {
     setCompany(null);
-    localStorage.removeItem(SELECTED_COMPANY_ID_KEY);
+    sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
   }, []);
 
   const setCompanies = useCallback((newCompanies: Company[]) => {
