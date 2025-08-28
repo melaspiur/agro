@@ -13,10 +13,16 @@ import { Cog } from 'lucide-react';
 import Image from 'next/image';
 
 export default function SelectCompanyPage() {
-  const { selectCompany, getCompanyByCuit, loading } = useCompany();
+  const { selectCompany, getCompanyByCuit, loading, companies } = useCompany();
   const router = useRouter();
   const [cuit, setCuit] = useState('');
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (!loading && companies.length === 0) {
+      router.replace('/setup');
+    }
+  }, [loading, companies, router]);
 
   const handleCompanySelect = () => {
     if (!cuit) {
@@ -32,8 +38,8 @@ export default function SelectCompanyPage() {
     }
   };
 
-  if (loading) {
-    return null; // O un loader global
+  if (loading || companies.length === 0) {
+    return null; // Or a global loader
   }
 
   return (

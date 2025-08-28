@@ -21,7 +21,7 @@ interface CompanyContextType {
 const CompanyContext = createContext<CompanyContextType | null>(null);
 
 const SELECTED_COMPANY_ID_KEY = "selectedCompanyId";
-const BOOTSTRAP_COMPANY_ID = "agromel"; // Use a consistent bootstrap identifier
+const COMPANIES_CONFIG_KEY = "companiesConfig"; // Using local storage for simplicity now
 
 export const CompanyProvider = ({ children }: { children: React.ReactNode }) => {
   const [companies, setCompaniesState] = useState<Company[]>([]);
@@ -31,48 +31,30 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   const fetchCompanies = useCallback(async () => {
     setLoading(true);
     try {
-      // Find bootstrap config from a static source first. This should ideally be minimal and secure.
-      // NOTE: This part is a temporary solution. In a production app, the bootstrap config
-      // should be handled via environment variables or a secure discovery service.
-      // We will assume "agromel" is a known, hardcoded bootstrap config for now.
-      const bootstrapConfig = {
-          id: "agromel",
-          name: "AgroMel",
-          cuit: "20123456789", // Example CUIT
-          config: {
-              // This should be the actual config for your MAIN management project
-              // In a real scenario, these would come from environment variables
-              apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY_AGROMEL!,
-              authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN_AGROMEL!,
-              projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID_AGROMEL!,
-              storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET_AGROMEL!,
-              messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID_AGROMEL!,
-              appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID_AGROMEL!,
-          }
-      };
-      
-      const { db: firestore } = getFirebaseInstances(bootstrapConfig);
-      const companiesCollection = collection(firestore, "companies_config");
-      const companiesSnapshot = await getDocs(companiesCollection);
-      const companiesList = companiesSnapshot.docs.map(doc => doc.data() as Company);
+      const storedCompanies = localStorage.getItem(COMPANIES_CONFIG_KEY);
+      const companiesList = storedCompanies ? JSON.parse(storedCompanies) : [];
       setCompaniesState(companiesList);
       
       const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
       if (storedCompanyId) {
-        const foundCompany = companiesList.find(c => c.id === storedCompanyId) || null;
+        const foundCompany = companiesList.find((c: Company) => c.id === storedCompanyId) || null;
         setCompany(foundCompany);
       }
 
     } catch (error) {
-      console.error("Error fetching company configurations from Firestore:", error);
+      console.error("Error fetching company configurations from localStorage:", error);
       setCompaniesState([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
+
   useEffect(() => {
-    fetchCompanies();
+    // This check is to prevent rendering on the server
+    if (typeof window !== "undefined") {
+      fetchCompanies();
+    }
   }, [fetchCompanies]);
 
   const selectCompany = useCallback((companyId: string) => {
@@ -95,9 +77,9 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   }, []);
 
   const setCompanies = useCallback(async (newCompanies: Company[]) => {
+      localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(newCompanies));
       setCompaniesState(newCompanies);
-      await fetchCompanies();
-  }, [fetchCompanies]);
+  }, []);
 
   return (
     <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany, setCompanies, fetchCompanies }}>
