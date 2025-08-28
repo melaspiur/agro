@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -176,10 +177,12 @@ export default function ProveedoresPage() {
     const doc = new jsPDF();
     doc.text("Listado de Proveedores", 14, 16);
     (doc as any).autoTable({
-      head: [['CUIT', 'Nombre', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
+      head: [['CUIT', 'Nombre', 'Ret. IIBB (%)', 'Ret. Ganancias', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
       body: sortedProveedores.map(p => [
         p.cuit,
         p.nombre,
+        p.retencionIIBB || '0',
+        p.retencionGanancias || '',
         p.domicilio,
         p.localidad,
         p.provincia,
@@ -196,6 +199,8 @@ export default function ProveedoresPage() {
       sortedProveedores.map(p => ({
         'CUIT': p.cuit,
         'Nombre': p.nombre,
+        'Ret. IIBB (%)': p.retencionIIBB || 0,
+        'Ret. Ganancias': p.retencionGanancias || '',
         'Domicilio': p.domicilio,
         'Localidad': p.localidad,
         'Provincia': p.provincia,
@@ -240,7 +245,8 @@ export default function ProveedoresPage() {
               <TableHead>CUIT</TableHead>
               <TableHead>Nombre</TableHead>
               <TableHead>Localidad</TableHead>
-              <TableHead>Email</TableHead>
+              <TableHead>Ret. IIBB (%)</TableHead>
+              <TableHead>Ret. Ganancias</TableHead>
               <TableHead>
                 <span className="sr-only">Acciones</span>
               </TableHead>
@@ -249,7 +255,7 @@ export default function ProveedoresPage() {
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={6}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -261,7 +267,8 @@ export default function ProveedoresPage() {
                   <TableCell className="font-medium">{proveedor.cuit}</TableCell>
                   <TableCell>{proveedor.nombre}</TableCell>
                   <TableCell>{proveedor.localidad}</TableCell>
-                  <TableCell>{proveedor.mail}</TableCell>
+                  <TableCell>{proveedor.retencionIIBB}</TableCell>
+                  <TableCell>{proveedor.retencionGanancias}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -284,7 +291,7 @@ export default function ProveedoresPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={5} className="text-center h-48">
+                    <TableCell colSpan={6} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron proveedores</h3>

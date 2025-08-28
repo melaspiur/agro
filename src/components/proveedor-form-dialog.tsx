@@ -72,6 +72,8 @@ const proveedorSchemaBase = z.object({
   mail: z.string().email({ message: "El formato del mail no es válido." }).or(z.literal('')).optional(),
   telefono: z.string().optional(),
   condicionGanancias: z.string().optional(),
+  retencionIIBB: z.coerce.number().optional(),
+  retencionGanancias: z.string().optional(),
 });
 
 export type Proveedor = z.infer<typeof proveedorSchemaBase> & { id?: string };
@@ -104,15 +106,25 @@ const condicionesGanancias = [
     "Director de Sociedades Anónimas",
 ];
 
+const condicionesRetencionGanancias = [
+    "Alquileres",
+    "Bienes",
+    "Servicios",
+    "Profesionales",
+    "Honorarios Director",
+    "Transporte",
+];
+
+
 export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, existingCuits }: ProveedorFormDialogProps) {
 
   const formSchema = proveedorSchemaBase.refine(
     (data) => {
-      // If we are editing a supplier, their own CUIT is valid.
+      // If we are editing, the CUIT can be the same as the current proveedor's CUIT
       if (proveedor && proveedor.cuit === data.cuit) {
         return true;
       }
-      // For a new supplier or when changing the CUIT, it must not exist.
+      // For a new proveedor or when changing the CUIT, it must not exist.
       return !existingCuits.includes(data.cuit);
     },
     {
@@ -132,6 +144,8 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
       mail: "",
       telefono: "",
       condicionGanancias: "",
+      retencionIIBB: undefined,
+      retencionGanancias: "",
     },
   });
 
@@ -146,6 +160,8 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         mail: "",
         telefono: "",
         condicionGanancias: "",
+        retencionIIBB: undefined,
+        retencionGanancias: "",
       });
     }
   }, [open, proveedor, form]);
@@ -154,6 +170,8 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
     const dataToSave = {
         ...values,
         condicionGanancias: values.condicionGanancias ?? "",
+        retencionIIBB: values.retencionIIBB ?? 0,
+        retencionGanancias: values.retencionGanancias ?? "",
     };
     onSave(dataToSave);
   }
@@ -258,6 +276,41 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
                         </FormControl>
                         <SelectContent>
                           {condicionesGanancias.map(c => (
+                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="retencionIIBB"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Alícuota Ret. IIBB (%)</FormLabel>
+                      <FormControl>
+                        <Input type="number" placeholder="Ej: 3.5" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="retencionGanancias"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Condición Ret. Ganancias</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione una condición de retención" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {condicionesRetencionGanancias.map(c => (
                             <SelectItem key={c} value={c}>{c}</SelectItem>
                           ))}
                         </SelectContent>
