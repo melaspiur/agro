@@ -100,29 +100,20 @@ export default function TablasArbaPage() {
       const arbaMap = new Map<string, number>();
       
       lineas.forEach(linea => {
-        if (linea.length > 20) {
-          const cuit = linea.substring(2, 13);
-          // Los tipos de alícuotas pueden ser 'P', 'R', 'S'
-          const tipoRetencion = linea.substring(15, 16); 
-          const tipoPercepcion = linea.substring(14, 15);
+        // Asegurarse de que la línea no esté vacía
+        if (linea.trim()) {
+          const campos = linea.split(';');
           
-          let alicuotaStr: string;
-
-          // Damos prioridad a la retención sobre la percepción
-          if (tipoRetencion === 'R' || tipoRetencion === 'S') {
-             alicuotaStr = linea.substring(16, 21);
-          } else if (tipoPercepcion === 'P') {
-             alicuotaStr = linea.substring(22, 27);
-          } else {
-             return; // No es una línea que nos interese para retenciones
-          }
-          
-          const alicuota = parseFloat(alicuotaStr.replace(',', '.'));
-          if (!isNaN(alicuota)) {
-              // Solo actualizamos si la alícuota encontrada es mayor, para no pisar una alícuota de retención con una de percepción menor.
-              if (!arbaMap.has(cuit) || alicuota > (arbaMap.get(cuit) ?? 0)) {
-                  arbaMap.set(cuit, alicuota);
+          if (campos.length > 4) { // Asegurar que existan los campos necesarios
+            const cuit = campos[0];
+            const alicuotaRetencionStr = campos[4]; // Alícuota de retención es el 5to campo (índice 4)
+            
+            if (cuit && cuit.length === 11 && /^\d+$/.test(cuit)) {
+              const alicuota = parseFloat(alicuotaRetencionStr.replace(',', '.'));
+              if (!isNaN(alicuota)) {
+                arbaMap.set(cuit, alicuota);
               }
+            }
           }
         }
       });
@@ -137,7 +128,8 @@ export default function TablasArbaPage() {
       let updatedCount = 0;
 
       proveedoresList.forEach(proveedor => {
-        const nuevaAlicuota = arbaMap.get(proveedor.cuit) ?? alicuotaNoEmpadronado;
+        // Se busca la alícuota en el mapa. Si no se encuentra, se usa la de no empadronado.
+        const nuevaAlicuota = arbaMap.has(proveedor.cuit) ? arbaMap.get(proveedor.cuit)! : alicuotaNoEmpadronado;
         
         // Evitar actualizar si la alícuota es la misma.
         // Se realiza una comparación laxa para evitar problemas con flotantes.
