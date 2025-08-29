@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -96,6 +95,16 @@ const menuItems = [
           {
             href: "/dashboard/purchases/tablas-arca/escala-profesional",
             label: "Escala Profesional",
+          },
+        ],
+      },
+       {
+        label: "Tablas de Arba",
+        href: "/dashboard/purchases/tablas-arba",
+        subItems: [
+          {
+            href: "/dashboard/purchases/tablas-arba",
+            label: "Configuración IIBB",
           },
         ],
       },
