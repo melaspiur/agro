@@ -100,22 +100,34 @@ export default function TablasArbaPage() {
       const arbaMap = new Map<string, number>();
       
       lineas.forEach(linea => {
-        if (linea.length > 20) { // Simple check for valid line
+        if (linea.length > 20) {
           const cuit = linea.substring(2, 13);
-          const tipoRetencion = linea.substring(15, 16);
-          const alicuotaStr = linea.substring(16, 21);
+          // Los tipos de alícuotas pueden ser 'P', 'R', 'S'
+          const tipoRetencion = linea.substring(15, 16); 
+          const tipoPercepcion = linea.substring(14, 15);
           
-          // Only process 'R' type retentions which is the general case
-          if(tipoRetencion === 'R') {
-              const alicuota = parseFloat(alicuotaStr.replace(',', '.'));
-              if (!isNaN(alicuota)) {
+          let alicuotaStr: string;
+
+          // Damos prioridad a la retención sobre la percepción
+          if (tipoRetencion === 'R' || tipoRetencion === 'S') {
+             alicuotaStr = linea.substring(16, 21);
+          } else if (tipoPercepcion === 'P') {
+             alicuotaStr = linea.substring(22, 27);
+          } else {
+             return; // No es una línea que nos interese para retenciones
+          }
+          
+          const alicuota = parseFloat(alicuotaStr.replace(',', '.'));
+          if (!isNaN(alicuota)) {
+              // Solo actualizamos si la alícuota encontrada es mayor, para no pisar una alícuota de retención con una de percepción menor.
+              if (!arbaMap.has(cuit) || alicuota > (arbaMap.get(cuit) ?? 0)) {
                   arbaMap.set(cuit, alicuota);
               }
           }
         }
       });
       
-      toast({ title: "Archivo Leído", description: `Se encontraron ${arbaMap.size} registros en el padrón. Actualizando proveedores...` });
+      toast({ title: "Archivo Leído", description: `Se encontraron ${arbaMap.size} CUITs en el padrón. Actualizando proveedores...` });
 
       const proveedoresCollection = collection(db, "proveedores");
       const proveedoresSnapshot = await getDocs(proveedoresCollection);
@@ -125,10 +137,11 @@ export default function TablasArbaPage() {
       let updatedCount = 0;
 
       proveedoresList.forEach(proveedor => {
-        // If the CUIT is in the map, use that rate, otherwise use the default rate for non-listed subjects
         const nuevaAlicuota = arbaMap.get(proveedor.cuit) ?? alicuotaNoEmpadronado;
         
-        if (proveedor.retencionIIBB !== nuevaAlicuota) {
+        // Evitar actualizar si la alícuota es la misma.
+        // Se realiza una comparación laxa para evitar problemas con flotantes.
+        if (Math.abs((proveedor.retencionIIBB || 0) - nuevaAlicuota) > 0.001) {
           const proveedorRef = doc(db, "proveedores", proveedor.id!);
           batch.update(proveedorRef, { retencionIIBB: nuevaAlicuota });
           updatedCount++;
