@@ -198,6 +198,10 @@ const menuItems = [
             href: "/dashboard/ajuste/tablas-arca/retenciones-ganancias",
             label: "Retenciones de Ganancias",
           },
+          {
+            href: "/dashboard/ajuste/tablas-arca/escala-profesional",
+            label: "Escala Profesional",
+          },
         ],
       },
        { href: "/dashboard/ajuste/reiniciar-movimientos", label: "Reiniciar Movimientos" },
