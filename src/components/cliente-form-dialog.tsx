@@ -4,7 +4,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { useEffect } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { collection, getDocs } from "firebase/firestore";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +33,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
+import { useToast } from "@/hooks/use-toast";
+import { useCompany } from "@/context/company-context";
 
 
 // Función de validación de CUIT
@@ -72,7 +77,7 @@ const clienteSchemaBase = z.object({
   mail: z.string().email({ message: "El formato del mail no es válido." }).or(z.literal('')).optional(),
   telefono: z.string().optional(),
   retencionIIBB: z.coerce.number().optional(),
-  retencionGanancias: z.string().optional(),
+  retencionGanancias: z.coerce.number({required_error: "Debe seleccionar un régimen de retención."}),
 });
 
 export type Cliente = z.infer<typeof clienteSchemaBase> & { id?: string };
@@ -95,32 +100,47 @@ const provincias = [
     "Entre Rios"
 ];
 
-const condicionesRetencionGanancias = [
-    "Alquileres",
-    "Bienes",
-    "Servicios",
-    "Profesionales",
-    "Honorarios Director",
-    "Transporte",
-];
-
-
 export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existingCuits }: ClienteFormDialogProps) {
+    const { toast } = useToast();
+    const { company } = useCompany();
+    const [retencionesGanancias, setRetencionesGanancias] = useState<RetencionGanancias[]>([]);
+    const [loadingRetenciones, setLoadingRetenciones] = useState(true);
 
-  const formSchema = clienteSchemaBase.refine(
-    (data) => {
-      // If we are editing, the CUIT can be the same as the current client's CUIT
-      if (cliente && cliente.cuit === data.cuit) {
-        return true;
-      }
-      // Otherwise, it must not be in the list of existing CUITs
-      return !existingCuits.includes(data.cuit);
-    },
-    {
-      message: "Este CUIT ya está registrado.",
-      path: ["cuit"],
-    }
-  );
+    const fetchRetencionesGanancias = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
+        setLoadingRetenciones(true);
+        try {
+            const querySnapshot = await getDocs(collection(db, "retencionesGanancias"));
+            setRetencionesGanancias(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a,b) => a.codigo - b.codigo));
+        } catch(error) {
+            toast({ title: "Error", description: "No se pudieron cargar los regímenes de retención de ganancias.", variant: "destructive" });
+        } finally {
+            setLoadingRetenciones(false);
+        }
+    }, [company, toast]);
+
+    useEffect(() => {
+        if (open) {
+            fetchRetencionesGanancias();
+        }
+    }, [open, fetchRetencionesGanancias]);
+
+    const formSchema = clienteSchemaBase.refine(
+        (data) => {
+        // If we are editing, the CUIT can be the same as the current client's CUIT
+        if (cliente && cliente.cuit === data.cuit) {
+            return true;
+        }
+        // Otherwise, it must not be in the list of existing CUITs
+        return !existingCuits.includes(data.cuit);
+        },
+        {
+        message: "Este CUIT ya está registrado.",
+        path: ["cuit"],
+        }
+    );
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -133,7 +153,7 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
       mail: "",
       telefono: "",
       retencionIIBB: 0,
-      retencionGanancias: "Bienes",
+      retencionGanancias: 78,
     },
   });
 
@@ -148,7 +168,7 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
         mail: "",
         telefono: "",
         retencionIIBB: 0,
-        retencionGanancias: "Bienes",
+        retencionGanancias: 78,
       });
     }
   }, [open, cliente, form]);
@@ -157,7 +177,7 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
     const dataToSave = {
         ...values,
         retencionIIBB: values.retencionIIBB ?? 0,
-        retencionGanancias: values.retencionGanancias ?? "",
+        retencionGanancias: values.retencionGanancias,
     };
     onSave(dataToSave);
   }
@@ -265,17 +285,17 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
                   control={form.control}
                   name="retencionGanancias"
                   render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Condición Ret. Ganancias</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                     <FormItem>
+                      <FormLabel>Régimen Ret. Ganancias</FormLabel>
+                      <Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value) || undefined} disabled={loadingRetenciones}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Seleccione una condición de retención" />
+                            <SelectValue placeholder={loadingRetenciones ? "Cargando..." : "Seleccione un régimen"} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {condicionesRetencionGanancias.map(c => (
-                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                          {retencionesGanancias.map(c => (
+                            <SelectItem key={c.id} value={String(c.codigo)}>{c.descripcion}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>

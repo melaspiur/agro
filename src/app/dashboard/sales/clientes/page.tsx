@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -36,9 +37,11 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialClientes } from "@/lib/seed-data-clientes";
+import { RetencionGanancias } from "@/components/retencion-ganancias-form-dialog";
 
 export default function ClientesPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [retenciones, setRetenciones] = useState<RetencionGanancias[]>([]);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -47,23 +50,28 @@ export default function ClientesPage() {
   const [clienteToDelete, setClienteToDelete] = useState<Cliente | null>(null);
   const { toast } = useToast();
 
-  const fetchClientes = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const clientesCollection = collection(db, "clientes");
-      const clientesSnapshot = await getDocs(clientesCollection);
-      const clientesList = clientesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cliente));
-      setClientes(clientesList);
+        const [cliSnap, retSnap] = await Promise.all([
+            getDocs(collection(db, "clientes")),
+            getDocs(collection(db, "retencionesGanancias"))
+        ]);
+        const clientesList = cliSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cliente));
+        setClientes(clientesList);
+        const retencionesList = retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias));
+        setRetenciones(retencionesList);
+
     } catch (error: any) {
-      console.error("Error fetching clientes: ", error);
-      toast({
-        title: "Error de Carga",
-        description: `No se pudieron cargar los clientes. Error: ${error.message}`,
-        variant: "destructive",
-        duration: 9000
-      });
+        console.error("Error fetching data: ", error);
+        toast({
+            title: "Error de Carga",
+            description: `No se pudieron cargar los datos. Error: ${error.message}`,
+            variant: "destructive",
+            duration: 9000
+        });
     } finally {
-      setLoading(false);
+        setLoading(false);
     }
   }, [toast]);
   
@@ -86,7 +94,7 @@ export default function ClientesPage() {
           title: "Éxito",
           description: "Los clientes iniciales han sido cargados.",
         });
-        await fetchClientes(); // Re-fetch after seeding
+        await fetchData(); // Re-fetch after seeding
       } else if (initialClientes.length === 0) {
          toast({
           title: "Información",
@@ -104,11 +112,11 @@ export default function ClientesPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchClientes, toast]);
+  }, [seeding, fetchData, toast]);
 
   useEffect(() => {
-    fetchClientes();
-  }, [fetchClientes]);
+    fetchData();
+  }, [fetchData]);
 
   const handleAddCliente = () => {
     setSelectedCliente(null);
@@ -133,7 +141,7 @@ export default function ClientesPage() {
                 title: "Éxito",
                 description: `El cliente "${clienteToDelete.nombre}" ha sido eliminado.`,
             });
-            await fetchClientes();
+            await fetchData();
         } catch (error) {
             console.error("Error deleting cliente: ", error);
             toast({
@@ -164,7 +172,7 @@ export default function ClientesPage() {
             description: `El cliente "${clienteData.nombre}" ha sido creado.`,
         });
       }
-      await fetchClientes();
+      await fetchData();
     } catch (error) {
       console.error("Error saving cliente: ", error);
        toast({
@@ -176,6 +184,11 @@ export default function ClientesPage() {
         setIsDialogOpen(false);
     }
   };
+  
+  const getRetencionDesc = (codigo?: number) => {
+    if (typeof codigo === 'undefined') return '';
+    return retenciones.find(r => r.codigo === codigo)?.descripcion || String(codigo);
+  };
 
   const handleExportPDF = () => {
     const doc = new jsPDF();
@@ -186,7 +199,7 @@ export default function ClientesPage() {
         c.cuit,
         c.nombre,
         c.retencionIIBB || '0',
-        c.retencionGanancias || '',
+        getRetencionDesc(c.retencionGanancias),
         c.domicilio,
         c.localidad,
         c.provincia,
@@ -204,7 +217,7 @@ export default function ClientesPage() {
         'CUIT': c.cuit,
         'Nombre': c.nombre,
         'Ret. IIBB (%)': c.retencionIIBB || 0,
-        'Ret. Ganancias': c.retencionGanancias || '',
+        'Ret. Ganancias': getRetencionDesc(c.retencionGanancias),
         'Domicilio': c.domicilio,
         'Localidad': c.localidad,
         'Provincia': c.provincia,
@@ -270,7 +283,7 @@ export default function ClientesPage() {
                   <TableCell className="font-medium">{cliente.cuit}</TableCell>
                   <TableCell>{cliente.nombre}</TableCell>
                   <TableCell>{cliente.retencionIIBB}</TableCell>
-                  <TableCell>{cliente.retencionGanancias}</TableCell>
+                  <TableCell>{getRetencionDesc(cliente.retencionGanancias)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
