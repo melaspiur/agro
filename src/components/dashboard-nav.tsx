@@ -86,6 +86,19 @@ const menuItems = [
       },
       { href: "/dashboard/purchases/percepciones", label: "Percepciones" },
       { href: "/dashboard/purchases/retenciones", label: "Retenciones de Pago" },
+      {
+        label: "Tablas de Arca",
+        subItems: [
+          {
+            href: "/dashboard/purchases/tablas-arca/retenciones-ganancias",
+            label: "Retenciones de Ganancias",
+          },
+          {
+            href: "/dashboard/purchases/tablas-arca/escala-profesional",
+            label: "Escala Profesional",
+          },
+        ],
+      },
     ],
   },
   {
@@ -191,20 +204,7 @@ const menuItems = [
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
       { href: "/dashboard/ajuste/recibo", label: "Recibo" },
-       {
-        label: "Tablas de Arca",
-        subItems: [
-          {
-            href: "/dashboard/ajuste/tablas-arca/retenciones-ganancias",
-            label: "Retenciones de Ganancias",
-          },
-          {
-            href: "/dashboard/ajuste/tablas-arca/escala-profesional",
-            label: "Escala Profesional",
-          },
-        ],
-      },
-       { href: "/dashboard/ajuste/reiniciar-movimientos", label: "Reiniciar Movimientos" },
+      { href: "/dashboard/ajuste/reiniciar-movimientos", label: "Reiniciar Movimientos" },
     ],
   },
 ];
