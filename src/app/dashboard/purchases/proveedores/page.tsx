@@ -37,9 +37,11 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialProveedores } from "@/lib/seed-data-proveedores";
+import { RetencionGanancias } from "@/components/retencion-ganancias-form-dialog";
 
 export default function ProveedoresPage() {
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [retenciones, setRetenciones] = useState<RetencionGanancias[]>([]);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -48,18 +50,23 @@ export default function ProveedoresPage() {
   const [proveedorToDelete, setProveedorToDelete] = useState<Proveedor | null>(null);
   const { toast } = useToast();
 
-  const fetchProveedores = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const proveedoresCollection = collection(db, "proveedores");
-      const proveedoresSnapshot = await getDocs(proveedoresCollection);
-      const proveedoresList = proveedoresSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor));
+      const [provSnap, retSnap] = await Promise.all([
+        getDocs(collection(db, "proveedores")),
+        getDocs(collection(db, "retencionesGanancias"))
+      ]);
+      const proveedoresList = provSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor));
       setProveedores(proveedoresList);
+      const retencionesList = retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias));
+      setRetenciones(retencionesList);
+
     } catch (error: any) {
-      console.error("Error fetching proveedores: ", error);
+      console.error("Error fetching data: ", error);
       toast({
         title: "Error de Carga",
-        description: `No se pudieron cargar los proveedores. Error: ${error.message}`,
+        description: `No se pudieron cargar los datos. Error: ${error.message}`,
         variant: "destructive",
         duration: 9000
       });
@@ -87,7 +94,7 @@ export default function ProveedoresPage() {
           title: "Éxito",
           description: "Los proveedores iniciales han sido cargados.",
         });
-        await fetchProveedores(); // Re-fetch after seeding
+        await fetchData(); // Re-fetch after seeding
       }
     } catch (error: any) {
       console.error("Error seeding database: ", error);
@@ -100,11 +107,11 @@ export default function ProveedoresPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchProveedores, toast]);
+  }, [seeding, fetchData, toast]);
 
   useEffect(() => {
-    fetchProveedores();
-  }, [fetchProveedores]);
+    fetchData();
+  }, [fetchData]);
 
   const handleAddProveedor = () => {
     setSelectedProveedor(null);
@@ -129,7 +136,7 @@ export default function ProveedoresPage() {
                 title: "Éxito",
                 description: `El proveedor "${proveedorToDelete.nombre}" ha sido eliminado.`,
             });
-            await fetchProveedores();
+            await fetchData();
         } catch (error) {
             console.error("Error deleting proveedor: ", error);
             toast({
@@ -160,7 +167,7 @@ export default function ProveedoresPage() {
             description: `El proveedor "${proveedorData.nombre}" ha sido creado.`,
         });
       }
-      await fetchProveedores();
+      await fetchData();
     } catch (error) {
       console.error("Error saving proveedor: ", error);
        toast({
@@ -173,6 +180,11 @@ export default function ProveedoresPage() {
     }
   };
 
+  const getRetencionDesc = (codigo?: number) => {
+    if (typeof codigo === 'undefined') return '';
+    return retenciones.find(r => r.codigo === codigo)?.descripcion || String(codigo);
+  };
+
   const handleExportPDF = () => {
     const doc = new jsPDF();
     doc.text("Listado de Proveedores", 14, 16);
@@ -182,7 +194,7 @@ export default function ProveedoresPage() {
         p.cuit,
         p.nombre,
         p.retencionIIBB || '0',
-        p.retencionGanancias || '',
+        getRetencionDesc(p.retencionGanancias),
         p.domicilio,
         p.localidad,
         p.provincia,
@@ -200,7 +212,7 @@ export default function ProveedoresPage() {
         'CUIT': p.cuit,
         'Nombre': p.nombre,
         'Ret. IIBB (%)': p.retencionIIBB || 0,
-        'Ret. Ganancias': p.retencionGanancias || '',
+        'Ret. Ganancias': getRetencionDesc(p.retencionGanancias),
         'Domicilio': p.domicilio,
         'Localidad': p.localidad,
         'Provincia': p.provincia,
@@ -268,7 +280,7 @@ export default function ProveedoresPage() {
                   <TableCell>{proveedor.nombre}</TableCell>
                   <TableCell>{proveedor.localidad}</TableCell>
                   <TableCell>{proveedor.retencionIIBB}</TableCell>
-                  <TableCell>{proveedor.retencionGanancias}</TableCell>
+                  <TableCell>{getRetencionDesc(proveedor.retencionGanancias)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

@@ -4,7 +4,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { useEffect } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { collection, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +33,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
+import { useToast } from "@/hooks/use-toast";
 
 
 // Función de validación de CUIT
@@ -73,7 +77,7 @@ const proveedorSchemaBase = z.object({
   telefono: z.string().optional(),
   condicionGanancias: z.string().optional(),
   retencionIIBB: z.coerce.number().optional(),
-  retencionGanancias: z.string().optional(),
+  retencionGanancias: z.coerce.number({required_error: "Debe seleccionar un régimen de retención."}),
 });
 
 export type Proveedor = z.infer<typeof proveedorSchemaBase> & { id?: string };
@@ -106,17 +110,30 @@ const condicionesGanancias = [
     "Director de Sociedades Anónimas",
 ];
 
-const condicionesRetencionGanancias = [
-    "Alquileres",
-    "Bienes",
-    "Servicios",
-    "Profesionales",
-    "Honorarios Director",
-    "Transporte",
-];
-
 
 export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, existingCuits }: ProveedorFormDialogProps) {
+  const { toast } = useToast();
+  const [retencionesGanancias, setRetencionesGanancias] = useState<RetencionGanancias[]>([]);
+  const [loadingRetenciones, setLoadingRetenciones] = useState(true);
+
+  const fetchRetencionesGanancias = useCallback(async () => {
+    setLoadingRetenciones(true);
+    try {
+      const querySnapshot = await getDocs(collection(db, "retencionesGanancias"));
+      setRetencionesGanancias(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a,b) => a.codigo - b.codigo));
+    } catch(error) {
+       toast({ title: "Error", description: "No se pudieron cargar los regímenes de retención de ganancias.", variant: "destructive" });
+    } finally {
+        setLoadingRetenciones(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (open) {
+      fetchRetencionesGanancias();
+    }
+  }, [open, fetchRetencionesGanancias]);
+
 
   const formSchema = proveedorSchemaBase.refine(
     (data) => {
@@ -145,7 +162,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
       telefono: "",
       condicionGanancias: "",
       retencionIIBB: undefined,
-      retencionGanancias: "",
+      retencionGanancias: undefined,
     },
   });
 
@@ -161,7 +178,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         telefono: "",
         condicionGanancias: "",
         retencionIIBB: undefined,
-        retencionGanancias: "",
+        retencionGanancias: undefined,
       });
     }
   }, [open, proveedor, form]);
@@ -171,7 +188,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         ...values,
         condicionGanancias: values.condicionGanancias ?? "",
         retencionIIBB: values.retencionIIBB ?? 0,
-        retencionGanancias: values.retencionGanancias ?? "",
+        retencionGanancias: values.retencionGanancias,
     };
     onSave(dataToSave);
   }
@@ -297,21 +314,21 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
                     </FormItem>
                   )}
                 />
-                <FormField
+                 <FormField
                   control={form.control}
                   name="retencionGanancias"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Condición Ret. Ganancias</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormLabel>Régimen Ret. Ganancias</FormLabel>
+                      <Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value) || undefined} disabled={loadingRetenciones}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Seleccione una condición de retención" />
+                            <SelectValue placeholder={loadingRetenciones ? "Cargando..." : "Seleccione un régimen"} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {condicionesRetencionGanancias.map(c => (
-                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                          {retencionesGanancias.map(c => (
+                            <SelectItem key={c.id} value={String(c.codigo)}>{c.descripcion}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
