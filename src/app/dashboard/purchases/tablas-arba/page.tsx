@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { FileUp, Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Proveedor } from "@/components/proveedor-form-dialog";
+import { CurrencyInput } from "@/components/currency-input";
 
 
 const CONFIG_DOC_ID = "retencionesConfig";
@@ -22,6 +23,7 @@ export default function TablasArbaPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [agenteRetencion, setAgenteRetencion] = useState(false);
+  const [alicuotaNoEmpadronado, setAlicuotaNoEmpadronado] = useState(7);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const { toast } = useToast();
 
@@ -34,6 +36,7 @@ export default function TablasArbaPage() {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setAgenteRetencion(data.obligadoARetenerIIBB || false);
+        setAlicuotaNoEmpadronado(data.alicuotaNoEmpadronado ?? 7);
       }
     } catch (error) {
       console.error("Error fetching config: ", error);
@@ -56,7 +59,8 @@ export default function TablasArbaPage() {
     try {
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       await setDoc(configDocRef, {
-        obligadoARetenerIIBB: agenteRetencion
+        obligadoARetenerIIBB: agenteRetencion,
+        alicuotaNoEmpadronado: alicuotaNoEmpadronado,
       }, { merge: true });
 
       toast({
@@ -121,7 +125,8 @@ export default function TablasArbaPage() {
       let updatedCount = 0;
 
       proveedoresList.forEach(proveedor => {
-        const nuevaAlicuota = arbaMap.get(proveedor.cuit) ?? 0;
+        // If the CUIT is in the map, use that rate, otherwise use the default rate for non-listed subjects
+        const nuevaAlicuota = arbaMap.get(proveedor.cuit) ?? alicuotaNoEmpadronado;
         
         if (proveedor.retencionIIBB !== nuevaAlicuota) {
           const proveedorRef = doc(db, "proveedores", proveedor.id!);
@@ -165,10 +170,10 @@ export default function TablasArbaPage() {
             <CardHeader>
             <CardTitle>Agente de Retención de IIBB</CardTitle>
             <CardDescription>
-                Activa esta opción si tu empresa está designada como agente de retención de Ingresos Brutos por ARBA.
+                Activa las opciones de retención de Ingresos Brutos en los pagos.
             </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
                 <div className="flex items-center space-x-4 rounded-md border p-4">
                     <div className="flex-1 space-y-1">
                         <p className="text-sm font-medium leading-none">
@@ -180,6 +185,16 @@ export default function TablasArbaPage() {
                         onCheckedChange={setAgenteRetencion}
                         aria-readonly
                     />
+                </div>
+                 <div className="space-y-2">
+                    <Label htmlFor="alicuota-no-empadronado">Alícuota para Sujetos no Empadronados (%)</Label>
+                    <CurrencyInput
+                        value={alicuotaNoEmpadronado}
+                        onChange={setAlicuotaNoEmpadronado}
+                    />
+                     <p className="text-sm text-muted-foreground">
+                        Esta alícuota se aplicará a los proveedores no encontrados en el padrón de ARBA.
+                    </p>
                 </div>
             </CardContent>
             <CardFooter>
