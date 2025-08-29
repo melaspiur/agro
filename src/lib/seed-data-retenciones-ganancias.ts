@@ -14,5 +14,7 @@ export const initialRetencionesGanancias: RetencionGananciasData[] = [
     { codigo: 4, descripcion: 'Alquileres', inscripto: 6, noInscripto: 28, montoNoSujeto: 120000 },
     { codigo: 5, descripcion: 'Transporte', inscripto: 2, noInscripto: 28, montoNoSujeto: 120000 },
     { codigo: 6, descripcion: 'Servicios', inscripto: 2, noInscripto: 28, montoNoSujeto: 120000 },
-    { codigo: 7, descripcion: 'Bienes', inscripto: 2, noInscripto: 28, montoNoSujeto: 120000 },
+    { codigo: 78, descripcion: 'Enajenacion de Bienes Muebles y Bienes de Cambio', inscripto: 2, noInscripto: 28, montoNoSujeto: 120000 },
 ];
+
+    
