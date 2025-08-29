@@ -1,3 +1,4 @@
+
 type ProveedorData = {
   cuit: string;
   nombre: string;
@@ -221,3 +222,5 @@ export const initialProveedores: ProveedorData[] = [
   { cuit: '20173606568', nombre: 'GARCIA GUILLERMO', domicilio: 'R Saenz Peña y Dorrego', localidad: 'Carhue', provincia: 'Buenos Aires', mail: '', telefono: '', condicionGanancias: 'Inscripto', retencionGanancias: 7 },
   { cuit: '30717433242', nombre: 'SAN NICOLAS AGROINDUSTRIAL SA', domicilio: '', localidad: '', provincia: 'Buenos Aires', mail: '', telefono: '', condicionGanancias: 'Inscripto', retencionGanancias: 7 },
 ];
+
+    
