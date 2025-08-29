@@ -1,8 +1,7 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,10 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { FileUp, Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Proveedor } from "@/components/proveedor-form-dialog";
 
 
 const CONFIG_DOC_ID = "retencionesConfig";
@@ -21,6 +20,7 @@ const CONFIG_DOC_ID = "retencionesConfig";
 export default function TablasArbaPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [agenteRetencion, setAgenteRetencion] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const { toast } = useToast();
@@ -81,13 +81,72 @@ export default function TablasArbaPage() {
     }
   };
 
-  const handleFileUpload = () => {
+  const handleFileUpload = async () => {
     if (!selectedFile) {
         toast({title: "Error", description: "Por favor, seleccione un archivo primero.", variant: "destructive"});
         return;
     }
-     // Future logic to process the file will go here.
-    toast({title: "Funcionalidad en Desarrollo", description: `El archivo ${selectedFile.name} fue seleccionado, pero el procesamiento aún no está implementado.`});
+    setIsProcessingFile(true);
+    toast({ title: "Procesando Padrón", description: "Leyendo archivo, por favor espere..." });
+
+    try {
+      const fileContent = await selectedFile.text();
+      const lineas = fileContent.split('\n');
+      
+      const arbaMap = new Map<string, number>();
+      
+      lineas.forEach(linea => {
+        if (linea.length > 20) { // Simple check for valid line
+          const cuit = linea.substring(2, 13);
+          const tipoRetencion = linea.substring(15, 16);
+          const alicuotaStr = linea.substring(16, 21);
+          
+          // Only process 'R' type retentions which is the general case
+          if(tipoRetencion === 'R') {
+              const alicuota = parseFloat(alicuotaStr.replace(',', '.'));
+              if (!isNaN(alicuota)) {
+                  arbaMap.set(cuit, alicuota);
+              }
+          }
+        }
+      });
+      
+      toast({ title: "Archivo Leído", description: `Se encontraron ${arbaMap.size} registros en el padrón. Actualizando proveedores...` });
+
+      const proveedoresCollection = collection(db, "proveedores");
+      const proveedoresSnapshot = await getDocs(proveedoresCollection);
+      const proveedoresList = proveedoresSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor));
+      
+      const batch = writeBatch(db);
+      let updatedCount = 0;
+
+      proveedoresList.forEach(proveedor => {
+        const nuevaAlicuota = arbaMap.get(proveedor.cuit) ?? 0;
+        
+        if (proveedor.retencionIIBB !== nuevaAlicuota) {
+          const proveedorRef = doc(db, "proveedores", proveedor.id!);
+          batch.update(proveedorRef, { retencionIIBB: nuevaAlicuota });
+          updatedCount++;
+        }
+      });
+      
+      if(updatedCount > 0) {
+        await batch.commit();
+        toast({ title: "Actualización Completa", description: `${updatedCount} proveedores han sido actualizados con las nuevas alícuotas.` });
+      } else {
+         toast({ title: "Sin Cambios", description: "No se encontraron cambios en las alícuotas para los proveedores existentes." });
+      }
+
+    } catch(error) {
+       console.error("Error processing ARBA file:", error);
+       toast({ title: "Error de Procesamiento", description: "No se pudo procesar el archivo del padrón.", variant: "destructive" });
+    } finally {
+        setIsProcessingFile(false);
+        setSelectedFile(null);
+        // Clear the file input
+        const fileInput = document.getElementById('arba-file') as HTMLInputElement;
+        if(fileInput) fileInput.value = '';
+    }
   };
 
   if (loading) {
@@ -137,18 +196,20 @@ export default function TablasArbaPage() {
             </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-                 <Alert variant="destructive">
+                <Alert>
                     <Info className="h-4 w-4" />
-                    <AlertTitle>Funcionalidad en Desarrollo</AlertTitle>
+                    <AlertTitle>¿Cómo funciona?</AlertTitle>
                     <AlertDescription>
-                        La carga y procesamiento automático del padrón de ARBA aún no está implementada.
+                        1. Descarga el padrón de ARBA.<br/>
+                        2. Selecciona el archivo .txt.<br/>
+                        3. Haz clic en Cargar. El sistema actualizará automáticamente el campo &quot;Ret. IIBB (%)&quot; de cada proveedor.
                     </AlertDescription>
                 </Alert>
                 <div className="space-y-2">
                     <Label htmlFor="arba-file">Archivo del Padrón (.txt)</Label>
                     <div className="flex gap-2">
                         <Input id="arba-file" type="file" accept=".txt" onChange={handleFileChange} />
-                        <Button onClick={handleFileUpload} variant="outline" disabled={!selectedFile}>
+                        <Button onClick={handleFileUpload} variant="outline" loading={isProcessingFile} disabled={!selectedFile}>
                             <FileUp className="mr-2 h-4 w-4" />
                             Cargar
                         </Button>

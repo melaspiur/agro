@@ -291,7 +291,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
                     <FormItem>
                       <FormLabel>Alícuota Ret. IIBB (%)</FormLabel>
                       <FormControl>
-                        <Input type="number" placeholder="Ej: 3.5" {...field} />
+                        <Input type="number" placeholder="Ej: 3.5" {...field} readOnly />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
