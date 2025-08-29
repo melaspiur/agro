@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/select";
 import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useCompany } from "@/context/company-context";
 
 
 // Función de validación de CUIT
@@ -113,10 +114,14 @@ const condicionesGanancias = [
 
 export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, existingCuits }: ProveedorFormDialogProps) {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [retencionesGanancias, setRetencionesGanancias] = useState<RetencionGanancias[]>([]);
   const [loadingRetenciones, setLoadingRetenciones] = useState(true);
 
   const fetchRetencionesGanancias = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoadingRetenciones(true);
     try {
       const querySnapshot = await getDocs(collection(db, "retencionesGanancias"));
@@ -126,7 +131,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
     } finally {
         setLoadingRetenciones(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     if (open) {
