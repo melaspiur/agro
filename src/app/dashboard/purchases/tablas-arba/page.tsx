@@ -99,14 +99,14 @@ export default function TablasArbaPage() {
       
       const arbaMap = new Map<string, number>();
       
-      lineas.forEach(linea => {
-        // Asegurarse de que la línea no esté vacía
+       lineas.forEach(linea => {
         if (linea.trim()) {
           const campos = linea.split(';');
-          
-          if (campos.length > 4) { // Asegurar que existan los campos necesarios
-            const cuit = campos[0];
-            const alicuotaRetencionStr = campos[4]; // Alícuota de retención es el 5to campo (índice 4)
+          // CUIT is the 5th field (index 4)
+          // Alicuota Retencion is the 9th field (index 8)
+          if (campos.length > 8) {
+            const cuit = campos[4];
+            const alicuotaRetencionStr = campos[8];
             
             if (cuit && cuit.length === 11 && /^\d+$/.test(cuit)) {
               const alicuota = parseFloat(alicuotaRetencionStr.replace(',', '.'));
@@ -128,11 +128,8 @@ export default function TablasArbaPage() {
       let updatedCount = 0;
 
       proveedoresList.forEach(proveedor => {
-        // Se busca la alícuota en el mapa. Si no se encuentra, se usa la de no empadronado.
         const nuevaAlicuota = arbaMap.has(proveedor.cuit) ? arbaMap.get(proveedor.cuit)! : alicuotaNoEmpadronado;
         
-        // Evitar actualizar si la alícuota es la misma.
-        // Se realiza una comparación laxa para evitar problemas con flotantes.
         if (Math.abs((proveedor.retencionIIBB || 0) - nuevaAlicuota) > 0.001) {
           const proveedorRef = doc(db, "proveedores", proveedor.id!);
           batch.update(proveedorRef, { retencionIIBB: nuevaAlicuota });
@@ -153,7 +150,6 @@ export default function TablasArbaPage() {
     } finally {
         setIsProcessingFile(false);
         setSelectedFile(null);
-        // Clear the file input
         const fileInput = document.getElementById('arba-file') as HTMLInputElement;
         if(fileInput) fileInput.value = '';
     }
