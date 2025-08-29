@@ -59,11 +59,11 @@ export default function Dashboard() {
             getDocs(query(collection(db, "ComprobanteVenta"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))),
         ]);
 
-        const totalVentas = ventasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
+        const totalVentas = ventasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalGravado || 0) + (doc.data().totalExento || 0), 0);
         const cantidadVentas = ventasSnap.docs.length;
         const promedioVentas = cantidadVentas > 0 ? totalVentas / cantidadVentas : 0;
         
-        const totalCompras = comprasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalComprobante || 0), 0);
+        const totalCompras = comprasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalGravado || 0) + (doc.data().totalExento || 0), 0);
         const cantidadCompras = comprasSnap.docs.length;
         const promedioCompras = cantidadCompras > 0 ? totalCompras / cantidadCompras : 0;
 
@@ -74,11 +74,12 @@ export default function Dashboard() {
         ventasSnap.docs.forEach(doc => {
             const data = doc.data();
             const periodo = data.periodo; // MM/YYYY format
-            if(data.totalComprobante > 0) {
+            const totalNeto = (data.totalGravado || 0) + (data.totalExento || 0);
+            if(totalNeto > 0) {
                 if (!ventasPorPeriodoMap[periodo]) {
                     ventasPorPeriodoMap[periodo] = 0;
                 }
-                ventasPorPeriodoMap[periodo] += data.totalComprobante;
+                ventasPorPeriodoMap[periodo] += totalNeto;
             }
         });
         const ventasPeriodoData = Object.entries(ventasPorPeriodoMap).map(([periodo, total]) => ({ periodo, total })).sort((a,b) => a.periodo.localeCompare(b.periodo, undefined, {numeric: true}));
