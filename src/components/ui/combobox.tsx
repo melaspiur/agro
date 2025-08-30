@@ -50,7 +50,7 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
           disabled={disabled}
         >
           <span className="truncate">
-            {value ? selectedLabel : placeholder}
+            {selectedLabel || placeholder}
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
@@ -63,8 +63,8 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
             <CommandGroup>
                <CommandItem
                   key="--none--"
-                  value="--ninguno--"
-                  onSelect={() => {
+                  value=""
+                  onSelect={(currentValue) => {
                     onChange("")
                     setOpen(false)
                   }}
@@ -80,9 +80,9 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
               {options.map((option) => (
                 <CommandItem
                   key={option.value}
-                  value={option.label}
-                  onSelect={() => {
-                    onChange(option.value)
+                  value={option.value}
+                  onSelect={(currentValue) => {
+                    onChange(currentValue === value ? "" : currentValue)
                     setOpen(false)
                   }}
                 >
