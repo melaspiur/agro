@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -9,7 +9,7 @@ import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CurrencyInput } from "@/components/currency-input";
 import { useToast } from "@/hooks/use-toast";
@@ -19,7 +19,7 @@ import { Combobox, ComboboxOption } from "./ui/combobox";
 import { PlusCircle, Trash2 } from "lucide-react";
 
 const asignacionSchema = z.object({
-  ordenProduccion: z.object({ id: z.string(), label: z.string() }),
+  ordenProduccion: z.object({ id: z.string(), label: z.string() }).nullable().refine(val => val !== null, "Requerido"),
   monto: z.coerce.number().positive("El monto debe ser mayor a cero."),
 });
 
@@ -50,6 +50,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
   const { toast } = useToast();
   const [ordenes, setOrdenes] = useState<ComboboxOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const montoInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const formSchema = createFormSchema(montoTotalAImputar);
 
@@ -61,11 +62,11 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     mode: "onChange",
   });
 
-  const { fields, append, remove, update } = useFieldArray({
+  const { fields, append, remove } = useFieldArray({
     control: form.control,
     name: "asignaciones",
   });
-
+  
   const fetchOrdenes = useCallback(async () => {
     setLoading(true);
     try {
@@ -77,14 +78,15 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
         .map(op => ({ value: op.id!, label: `${op.numero} - ${op.descripcion}` }));
       setOrdenes(ordenesList);
       
-      const previas = asignacionesPrevias.map(p => {
+       const previas = asignacionesPrevias.map(p => {
           const orden = ordenesList.find(o => o.value === p.ordenProduccionId);
           return {
-              ordenProduccion: { id: p.ordenProduccionId, label: orden?.label || 'Orden no encontrada' },
+              ordenProduccion: orden ? { id: orden.value, label: orden.label } : null,
               monto: (p.porcentaje / 100) * montoTotalAImputar,
           }
       });
-      form.setValue('asignaciones', previas);
+      form.reset({ asignaciones: previas.length > 0 ? previas : [{ ordenProduccion: null, monto: montoTotalAImputar }] });
+
 
     } catch (error) {
       toast({ title: "Error", description: "No se pudieron cargar las órdenes de producción.", variant: "destructive" });
@@ -104,12 +106,25 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
 
   function onSubmit(data: z.infer<typeof formSchema>) {
     const resultado: AsignacionOP[] = data.asignaciones.map(a => ({
-        ordenProduccionId: a.ordenProduccion.id,
+        ordenProduccionId: a.ordenProduccion!.id,
         porcentaje: montoTotalAImputar > 0 ? (a.monto / montoTotalAImputar) * 100 : 0,
     }));
     onSave(resultado);
     onOpenChange(false);
   }
+
+  const handleOrdenChange = (index: number, value: string) => {
+    const selectedOrden = ordenes.find(o => o.value === value);
+    if (selectedOrden) {
+        form.setValue(`asignaciones.${index}.ordenProduccion`, { id: selectedOrden.value, label: selectedOrden.label }, { shouldValidate: true });
+        // Focus the amount input for the current row
+        setTimeout(() => {
+            montoInputRefs.current[index]?.focus();
+            montoInputRefs.current[index]?.select();
+        }, 0);
+    }
+  };
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -136,14 +151,14 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                         {fields.map((field, index) => (
                         <TableRow key={field.id}>
                             <TableCell>
-                                <FormField
+                                <Controller
                                     control={form.control}
                                     name={`asignaciones.${index}.ordenProduccion`}
-                                    render={({ field }) => (
+                                    render={({ field: controllerField }) => (
                                         <Combobox
                                             options={ordenes}
-                                            value={field.value.id}
-                                            onChange={(val) => field.onChange({ id: val, label: ordenes.find(o => o.value === val)?.label || '' })}
+                                            value={controllerField.value?.id}
+                                            onChange={(value) => handleOrdenChange(index, value)}
                                             placeholder="Seleccione una OP..."
                                             notfoundtext="No encontrada"
                                         />
@@ -151,16 +166,19 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                                 />
                             </TableCell>
                             <TableCell>
-                                <FormField
+                                <Controller
                                     control={form.control}
                                     name={`asignaciones.${index}.monto`}
-                                    render={({ field }) => (
-                                       <CurrencyInput {...field} />
+                                    render={({ field: controllerField }) => (
+                                       <CurrencyInput 
+                                            {...controllerField}
+                                            ref={(el) => (montoInputRefs.current[index] = el)}
+                                       />
                                     )}
                                 />
                             </TableCell>
                              <TableCell>
-                                <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}>
+                                <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} disabled={fields.length <= 1}>
                                     <Trash2 className="h-4 w-4 text-destructive" />
                                 </Button>
                             </TableCell>
@@ -175,7 +193,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                     variant="outline" 
                     size="sm" 
                     className="mt-4" 
-                    onClick={() => append({ ordenProduccion: {id: '', label: ''}, monto: 0 })}
+                    onClick={() => append({ ordenProduccion: null, monto: 0 })}
                 >
                     <PlusCircle className="mr-2 h-4 w-4" /> Agregar Asignación
                 </Button>
