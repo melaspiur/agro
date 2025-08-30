@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Settings,
   BookCopy,
+  LandPlot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -36,6 +37,21 @@ const menuItems = [
     label: "Dashboard",
     icon: LayoutDashboard,
     subItems: [],
+  },
+  {
+    label: "Producción",
+    icon: LandPlot,
+    href: "/dashboard/production",
+    subItems: [
+      {
+        href: "/dashboard/production/fields",
+        label: "Campos y Lotes",
+      },
+      {
+        href: "/dashboard/production/orders",
+        label: "Órdenes de Producción",
+      },
+    ],
   },
   {
     label: "Contabilidad",
