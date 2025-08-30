@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
@@ -45,22 +46,37 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
       let companiesList: Company[] = storedCompaniesRaw ? JSON.parse(storedCompaniesRaw) : [];
 
       if (companiesList.length === 0) {
-        // If no companies in localStorage, create the default "AgroMel"
-        const agroMelCompany: Company = {
-          id: 'agromel',
-          name: 'AgroMel',
-          cuit: '20165475535',
-          config: {
-              projectId: "adminlite-9j4ln",
-              appId: "1:778114961391:web:1acc2363424c757019f01a",
-              storageBucket: "adminlite-9j4ln.appspot.com",
-              apiKey: "AIzaSyDx-xHsenvXbNrZIFShKuTzeisHh3sq8DI",
-              authDomain: "adminlite-9j4ln.firebaseapp.com",
-              messagingSenderId: "778114961391"
+        // If no companies in localStorage, create the default companies
+        const defaultCompanies: Company[] = [
+          {
+            id: 'agromel',
+            name: 'AgroMel',
+            cuit: '20165475535',
+            config: {
+                projectId: "adminlite-9j4ln",
+                appId: "1:778114961391:web:1acc2363424c757019f01a",
+                storageBucket: "adminlite-9j4ln.appspot.com",
+                apiKey: "AIzaSyDx-xHsenvXbNrZIFShKuTzeisHh3sq8DI",
+                authDomain: "adminlite-9j4ln.firebaseapp.com",
+                messagingSenderId: "778114961391"
+            },
           },
-        };
-        companiesList = [agroMelCompany];
-        // Persist the default company to localStorage
+          {
+            id: 'agroejemplo',
+            name: 'Agro Ejemplo',
+            cuit: '20222222223',
+            config: {
+              apiKey: "AIzaSyDRQ2OaWkj4zR3frf-MB5Xe044R5UXVnMU",
+              authDomain: "baseagro-9b1c9.firebaseapp.com",
+              projectId: "baseagro-9b1c9",
+              storageBucket: "baseagro-9b1c9.firebasestorage.app",
+              messagingSenderId: "985801789065",
+              appId: "1:985801789065:web:7c0c12f3a7934942b8c058"
+            },
+          }
+        ];
+        companiesList = defaultCompanies;
+        // Persist the default companies to localStorage
         localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(companiesList));
       }
       
