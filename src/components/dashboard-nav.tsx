@@ -55,6 +55,15 @@ const menuItems = [
         href: "/dashboard/production/orders",
         label: "Órdenes de Producción",
       },
+      {
+        label: "Asignación de OP",
+        href: "/dashboard/production/asignacion",
+        subItems: [
+            { href: "/dashboard/production/asignacion/individual", label: "Individual" },
+            { href: "/dashboard/production/asignacion/grupal-articulos", label: "Grupal Artículos" },
+            { href: "/dashboard/production/asignacion/grupal-ordenes", label: "Grupal Ordenes" },
+        ]
+      }
     ],
   },
   {
