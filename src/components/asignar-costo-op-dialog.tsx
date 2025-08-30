@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -108,22 +108,31 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
   }, [open, fetchOrdenes]);
 
   const watchAsignaciones = form.watch("asignaciones");
-
+  
   const handleCheckboxChange = (index: number, checked: boolean) => {
     const newAsignaciones = [...watchAsignaciones];
-    newAsignaciones[index].seleccionada = checked;
+    const target = newAsignaciones[index];
+    target.seleccionada = checked;
 
+    // Si se desmarca una casilla, simplemente ponemos su monto a 0.
+    if (!checked) {
+        target.monto = 0;
+        target.porcentaje = 0;
+    }
+
+    // Recalcular la distribución
     const seleccionadas = newAsignaciones.filter(a => a.seleccionada);
-    const montoIgual = seleccionadas.length > 0 ? montoTotalAImputar / seleccionadas.length : 0;
+    const montoYaAsignado = seleccionadas.reduce((sum, item) => sum + (item.monto || 0), 0);
+    const montoRestante = montoTotalAImputar - montoYaAsignado;
     
-    newAsignaciones.forEach((a, i) => {
-        if (a.seleccionada) {
-            a.monto = montoIgual;
-            a.porcentaje = montoTotalAImputar > 0 ? (montoIgual / montoTotalAImputar) * 100 : 0;
-        } else {
-            a.monto = 0; // Ensure monto is zero if not selected
-            a.porcentaje = 0;
-        }
+    // Si marcamos una nueva casilla y hay monto por distribuir, lo asignamos a esa nueva.
+    if (checked && montoRestante > 0) {
+        target.monto += montoRestante;
+    }
+
+    // Actualizamos todos los porcentajes
+    newAsignaciones.forEach(a => {
+        a.porcentaje = montoTotalAImputar > 0 ? ((a.monto || 0) / montoTotalAImputar) * 100 : 0;
     });
 
     replace(newAsignaciones);
