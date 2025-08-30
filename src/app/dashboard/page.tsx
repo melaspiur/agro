@@ -189,7 +189,7 @@ export default function Dashboard() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(data.totalVentas)}</div>
+            <div className="text-xl font-bold">{formatCurrency(data.totalVentas)}</div>
             <p className="text-xs text-muted-foreground">
               {data.cantidadVentas} comprobantes
             </p>
@@ -206,7 +206,7 @@ export default function Dashboard() {
             <ShoppingCart className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(data.totalCompras)}</div>
+            <div className="text-xl font-bold">{formatCurrency(data.totalCompras)}</div>
              <p className="text-xs text-muted-foreground">
               {data.cantidadCompras} comprobantes
             </p>
@@ -221,7 +221,7 @@ export default function Dashboard() {
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(data.valorInventario)}</div>
+            <div className="text-xl font-bold">{formatCurrency(data.valorInventario)}</div>
             <p className="text-xs text-muted-foreground">
               Valor estimado de stock actual
             </p>
@@ -233,7 +233,7 @@ export default function Dashboard() {
             <CreditCard className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(data.ingresosNetos)}</div>
+            <div className="text-xl font-bold">{formatCurrency(data.ingresosNetos)}</div>
             <p className="text-xs text-muted-foreground">
               Ventas totales menos compras totales
             </p>
