@@ -1,11 +1,10 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, writeBatch } from "firebase/firestore";
+import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, addDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
@@ -13,38 +12,34 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/componen
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, Link2 } from "lucide-react";
+import { CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/currency-input";
-import { AsignarCostoOPDialog, AsignacionOP } from "@/components/asignar-costo-op-dialog";
 import Loader from "@/components/loader";
 
 import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+import type { OrdenProduccion } from "@/components/orden-produccion-form-dialog";
 
 
 // Zod Schemas
 const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).nullable();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).nullable();
-
-const asignacionOPSchema = z.object({
-    ordenProduccionId: z.string(),
-    porcentaje: z.coerce.number(),
-});
+const ordenProduccionSchemaRef = z.object({ id: z.string(), numero: z.number(), descripcion: z.string() }).nullable();
 
 const asignacionIndividualSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   almacen: almacenSchemaRef.refine(val => val !== null, "Debe seleccionar un almacén"),
   articulo: articuloSchemaRef.refine(val => val !== null, "Debe seleccionar un artículo"),
+  ordenProduccion: ordenProduccionSchemaRef.refine(val => val !== null, "Debe seleccionar una OP"),
   cantidad: z.coerce.number().positive("La cantidad debe ser mayor a cero."),
   precio: z.coerce.number().min(0, "El precio no puede ser negativo."),
   concepto: z.string().max(50, "El concepto no puede exceder los 50 caracteres.").optional(),
-  asignacionesOP: z.array(asignacionOPSchema).min(1, "Debe asignar el costo a al menos una Orden de Producción."),
 });
 
 export default function AsignacionIndividualPage() {
@@ -55,8 +50,8 @@ export default function AsignacionIndividualPage() {
 
     const [articulos, setArticulos] = useState<Articulo[]>([]);
     const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+    const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
     const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
-    const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
 
     const asignacionSchema = useMemo(() => {
         return asignacionIndividualSchemaBase.refine(
@@ -79,10 +74,10 @@ export default function AsignacionIndividualPage() {
         fecha: new Date(),
         almacen: null,
         articulo: null,
+        ordenProduccion: null,
         cantidad: 0,
         precio: 0,
         concepto: "",
-        asignacionesOP: [],
     };
     
     const form = useForm<AsignacionFormData>({
@@ -93,14 +88,16 @@ export default function AsignacionIndividualPage() {
     
     const fetchData = useCallback(async () => {
         try {
-            const [articulosSnap, almacenesSnap, ejSnap] = await Promise.all([
+            const [articulosSnap, almacenesSnap, opSnap, ejSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
                 getDocs(collection(db, "almacenes")),
+                getDocs(query(collection(db, "ordenesProduccion"), where("estado", "in", ["Planificada", "En Curso"]))),
                 getDocs(collection(db, "ejercicios")),
             ]);
 
             setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
+            setOrdenes(opSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrdenProduccion)).sort((a,b)=>a.numero - b.numero));
 
             const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
             const active = ejerciciosList.find(e => e.activado);
@@ -139,7 +136,7 @@ export default function AsignacionIndividualPage() {
             const detalleSnap = await getDocs(detalleQuery);
 
             if (detalleSnap.empty) {
-                toast({ title: "Sin compras previas", description: "No se encontró un precio de compra anterior para este artículo. Por favor, ingrese el precio manualmente.", variant: "default" });
+                toast({ title: "Sin compras previas", description: "No se encontró un precio de compra anterior. Ingrese el precio manualmente.", variant: "default" });
                 form.setValue("precio", 0);
                 form.setValue("concepto", "");
                 return;
@@ -176,29 +173,16 @@ export default function AsignacionIndividualPage() {
     async function onSubmit(data: AsignacionFormData) {
         setIsSaving(true);
         try {
-            const batch = writeBatch(db);
-            const totalCosto = data.cantidad * data.precio;
-            
-            data.asignacionesOP.forEach(asignacion => {
-                if (asignacion.porcentaje > 0) {
-                    const movRef = doc(collection(db, "MovimientoCostoOP"));
-                    const opRef = doc(db, "ordenesProduccion", asignacion.ordenProduccionId);
-                    const costoImputado = totalCosto * (asignacion.porcentaje / 100);
-
-                    batch.set(movRef, {
-                        ordenProduccionId: asignacion.ordenProduccionId,
-                        fecha: Timestamp.fromDate(data.fecha),
-                        concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
-                        comprobanteId: null, // No viene de una factura directa
-                        articuloId: data.articulo?.id || null,
-                        articuloNombre: data.articulo?.nombre || '',
-                        cantidad: data.cantidad * (asignacion.porcentaje / 100),
-                        costoTotal: costoImputado,
-                    });
-                }
+            await addDoc(collection(db, "MovimientoCostoOP"), {
+                ordenProduccionId: data.ordenProduccion!.id,
+                fecha: Timestamp.fromDate(data.fecha),
+                concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
+                comprobanteId: null, // No viene de una factura directa
+                articuloId: data.articulo?.id || null,
+                articuloNombre: data.articulo?.nombre || '',
+                cantidad: data.cantidad,
+                costoTotal: totalMovimiento,
             });
-
-            await batch.commit();
 
             toast({ title: "Éxito", description: "La asignación individual se ha guardado correctamente." });
             form.reset(defaultFormValues);
@@ -211,19 +195,13 @@ export default function AsignacionIndividualPage() {
         }
     }
     
-    const handleAssignSave = (asignaciones: AsignacionOP[]) => {
-      form.setValue("asignacionesOP", asignaciones, { shouldDirty: true, shouldValidate: true });
-      setIsAssignDialogOpen(false);
-    }
-    
     if (loading) return <Loader />;
 
     return (
-        <>
         <div className="flex flex-1 flex-col gap-4">
             <h1 className="text-3xl font-bold tracking-tight">Asignación Individual de Costos</h1>
             <p className="text-muted-foreground">
-                Registra el consumo de insumos desde el stock y asígnalo a una o más Órdenes de Producción.
+                Registra el consumo de insumos desde el stock y asígnalo a una Orden de Producción.
             </p>
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -244,11 +222,8 @@ export default function AsignacionIndividualPage() {
                             <span className="text-xl font-bold">TOTAL MOVIMIENTO:</span>
                             <span className="text-xl font-bold font-mono">{totalMovimiento.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                         </div>
-                        <div className="w-full">
-                           <Button type="button" variant="outline" onClick={() => setIsAssignDialogOpen(true)} disabled={totalMovimiento <= 0}>
-                                <Link2 className="mr-2 h-4 w-4" />Asignar a Órdenes de Producción
-                           </Button>
-                           <FormMessage className="mt-2">{form.formState.errors.asignacionesOP?.root?.message}</FormMessage>
+                         <div className="w-full">
+                            <FormField control={form.control} name="ordenProduccion" render={({ field }) => (<FormItem><FormLabel>Asignar a OP</FormLabel><Combobox options={ordenes.map(op => ({ value: op.id!, label: `${op.numero} - ${op.descripcion}` }))} value={field.value?.id} onChange={(id) => { const s = ordenes.find(op => op.id === id); field.onChange(s ? {id: s.id!, numero: s.numero, descripcion: s.descripcion} : null);}} placeholder="Seleccione una OP..." notfoundtext="No encontrada" disabled={loading} /><FormMessage /></FormItem>)} />
                         </div>
                     </CardFooter>
                 </Card>
@@ -259,14 +234,5 @@ export default function AsignacionIndividualPage() {
                 </form>
             </Form>
         </div>
-        <AsignarCostoOPDialog
-            open={isAssignDialogOpen}
-            onOpenChange={setIsAssignDialogOpen}
-            onSave={handleAssignSave}
-            montoTotalAImputar={totalMovimiento}
-            asignacionesPrevias={form.getValues('asignacionesOP') || []}
-        />
-        </>
     );
 }
-
