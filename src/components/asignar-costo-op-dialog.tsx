@@ -30,7 +30,7 @@ const asignacionSchema = z.object({
 const formSchema = z.object({
     asignaciones: z.array(asignacionSchema),
 }).refine(data => {
-    const totalAsignado = data.asignaciones.reduce((sum, item) => sum + item.monto, 0);
+    const totalAsignado = data.asignaciones.reduce((sum, item) => sum + (item.monto || 0), 0);
     // Permitir una pequeña diferencia por redondeos
     return Math.abs(totalAsignado - 100) < 0.01;
 }, {
@@ -119,7 +119,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     replace(newAsignaciones);
   };
   
-  const totalAsignado = watchAsignaciones.reduce((acc, item) => acc + (item.monto || 0), 0);
+  const totalAsignado = watchAsignaciones.reduce((acc, item) => acc + (parseFloat(String(item.monto)) || 0), 0);
 
   function onSubmit(data: z.infer<typeof formSchema>) {
     const resultado: AsignacionOP[] = data.asignaciones
