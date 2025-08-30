@@ -323,6 +323,7 @@ export default function ComprobanteCompraPage() {
           form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true });
           setDetalleIndexToAssign(null);
       }
+      setIsAssignDialogOpen(false);
   }
 
   const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -347,6 +348,12 @@ export default function ComprobanteCompraPage() {
     }
     setIsCalendarOpen(false);
   };
+  
+  const openAssignDialog = (index: number) => {
+    setDetalleIndexToAssign(index);
+    setIsAssignDialogOpen(true);
+  };
+
 
   return (
     <>
@@ -401,7 +408,7 @@ export default function ComprobanteCompraPage() {
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <Button type="button" variant="outline" onClick={() => setDetalleIndexToAssign(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
+                                            <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
                                     </TableCell>
@@ -454,10 +461,7 @@ export default function ComprobanteCompraPage() {
     {detalleIndexToAssign !== null && (
         <AsignarCostoOPDialog
             open={isAssignDialogOpen}
-            onOpenChange={(open) => {
-                if (!open) setDetalleIndexToAssign(null);
-                setIsAssignDialogOpen(open);
-            }}
+            onOpenChange={setIsAssignDialogOpen}
             onSave={handleAssignSave}
             montoTotalAImputar={
                 (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario)
