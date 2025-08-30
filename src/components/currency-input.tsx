@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -10,55 +9,54 @@ interface CurrencyInputProps {
   disabled?: boolean;
 }
 
-const formatValue = (val: number) => {
-  return new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(val);
-};
-
 export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, disabled }) => {
-  const [displayValue, setDisplayValue] = useState(formatValue(value || 0));
+  const [displayValue, setDisplayValue] = useState(String(value || ''));
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
+    // This effect ensures that if the value is changed externally (e.g., by form.reset),
+    // the display value updates accordingly, but only when not focused to avoid disrupting user input.
     if (!isFocused) {
-        const formatted = new Intl.NumberFormat('es-AR', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }).format(value || 0);
-        setDisplayValue(formatted);
+      setDisplayValue(
+        new Intl.NumberFormat('es-AR', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(value || 0)
+      );
     }
   }, [value, isFocused]);
 
   const handleFocus = () => {
     setIsFocused(true);
-    const rawValue = String(value || '').replace('.', ',');
-    setDisplayValue(rawValue === '0' ? '' : rawValue);
+    // When focusing, show the raw number for easier editing.
+    setDisplayValue(String(value || '').replace('.', ','));
   };
 
   const handleBlur = () => {
     setIsFocused(false);
-    const numericValue = parseFloat(String(value || '0').replace(',', '.')) || 0;
-     const formatted = new Intl.NumberFormat('es-AR', {
+    // On blur, format the value to currency string for display.
+    setDisplayValue(
+      new Intl.NumberFormat('es-AR', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-    }).format(numericValue);
-    setDisplayValue(formatted);
+      }).format(value || 0)
+    );
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
     
+    // Allow only numbers, a comma, or a period.
     if (/^-?[\d,.]*$/.test(rawValue)) {
-      setDisplayValue(rawValue);
+      setDisplayValue(rawValue); // Update display to show what user is typing.
+      
       const normalizedValue = rawValue.replace(',', '.');
       const numericValue = parseFloat(normalizedValue);
 
       if (!isNaN(numericValue)) {
-        onChange(numericValue);
+        onChange(numericValue); // Propagate valid number change to the parent form.
       } else if (rawValue === '' || rawValue === '-' || rawValue === ',' || rawValue === '.') {
-        onChange(0);
+        onChange(0); // Treat incomplete inputs as 0.
       }
     }
   };
