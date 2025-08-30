@@ -48,6 +48,7 @@ const ordenProduccionSchema = z.object({
     .number()
     .int({ message: "El número debe ser un entero." })
     .min(1, { message: "El número debe ser como mínimo 1." }),
+  descripcion: z.string().min(1, "La descripción es requerida.").max(50, "Máximo 50 caracteres."),
   loteId: z.string().min(1, { message: "Debe seleccionar un lote." }),
   tipoProduccionId: z.string().min(1, { message: "Debe seleccionar un tipo de producción." }),
   campana: z.string().regex(/^\d{4}\/\d{4}$/, "El formato debe ser AAAA/AAAA (ej: 2024/2025)"),
@@ -124,6 +125,7 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
           fechaCierre: orden.fechaCierre instanceof Timestamp ? orden.fechaCierre.toDate() : orden.fechaCierre,
       } : {
         numero: undefined,
+        descripcion: "",
         campana: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
         estado: "Planificada",
       });
@@ -147,8 +149,9 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
             <div className="grid grid-cols-2 gap-4">
               <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número de Orden</FormLabel><FormControl><Input type="number" placeholder="1" {...field} /></FormControl><FormMessage /></FormItem>)} />
-              <FormField control={form.control} name="campana" render={({ field }) => (<FormItem><FormLabel>Campaña</FormLabel><FormControl><Input placeholder="2024/2025" {...field} /></FormControl><FormMessage /></FormItem>)} />
+              <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción</FormLabel><FormControl><Input placeholder="Ej: Trigo Lote La Cuchilla" {...field} /></FormControl><FormMessage /></FormItem>)} />
             </div>
+            <FormField control={form.control} name="campana" render={({ field }) => (<FormItem><FormLabel>Campaña</FormLabel><FormControl><Input placeholder="2024/2025" {...field} /></FormControl><FormMessage /></FormItem>)} />
             <FormField control={form.control} name="loteId" render={({ field }) => (<FormItem><FormLabel>Lote</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}><FormControl><SelectTrigger><SelectValue placeholder={loading ? "Cargando..." : "Selecciona un lote"} /></SelectTrigger></FormControl><SelectContent>{lotes.map(l => (<SelectItem key={l.id} value={l.id!}>{l.codigo} - {l.descripcion}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
             <FormField control={form.control} name="tipoProduccionId" render={({ field }) => (<FormItem><FormLabel>Cultivo / Tipo de Producción</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}><FormControl><SelectTrigger><SelectValue placeholder={loading ? "Cargando..." : "Selecciona un tipo"} /></SelectTrigger></FormControl><SelectContent>{tipos.map(t => (<SelectItem key={t.id} value={t.id!}>{t.codigo} - {t.nombre}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
              <div className="grid grid-cols-2 gap-4">

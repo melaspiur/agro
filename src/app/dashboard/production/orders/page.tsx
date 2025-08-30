@@ -163,9 +163,10 @@ export default function ProductionOrdersPage() {
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.text("Listado de Órdenes de Producción", 14, 16);
     (doc as any).autoTable({
-      head: [['N°', 'Campaña', 'Lote', 'Cultivo', 'Superficie', 'F. Inicio', 'F. Cierre', 'Estado']],
+      head: [['N°', 'Descripción', 'Campaña', 'Lote', 'Cultivo', 'Superficie', 'F. Inicio', 'F. Cierre', 'Estado']],
       body: sortedOrdenes.map(o => [
         o.numero,
+        o.descripcion,
         o.campana,
         o.loteNombre,
         o.tipoProduccionNombre,
@@ -183,6 +184,7 @@ export default function ProductionOrdersPage() {
     const worksheet = XLSX.utils.json_to_sheet(
       sortedOrdenes.map(o => ({
         'Número': o.numero,
+        'Descripción': o.descripcion,
         'Campaña': o.campana,
         'Lote': o.loteNombre,
         'Cultivo': o.tipoProduccionNombre,
@@ -227,6 +229,7 @@ export default function ProductionOrdersPage() {
           <TableHeader>
             <TableRow>
               <TableHead>N°</TableHead>
+              <TableHead>Descripción</TableHead>
               <TableHead>Campaña</TableHead>
               <TableHead>Lote</TableHead>
               <TableHead>Cultivo</TableHead>
@@ -240,7 +243,7 @@ export default function ProductionOrdersPage() {
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={7}>
+                    <TableCell colSpan={8}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -250,6 +253,7 @@ export default function ProductionOrdersPage() {
               sortedOrdenes.map((orden) => (
                 <TableRow key={orden.id}>
                   <TableCell className="font-medium">{orden.numero}</TableCell>
+                  <TableCell>{orden.descripcion}</TableCell>
                   <TableCell>{orden.campana}</TableCell>
                   <TableCell>{orden.loteNombre}</TableCell>
                   <TableCell>{orden.tipoProduccionNombre}</TableCell>
@@ -277,7 +281,7 @@ export default function ProductionOrdersPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={7} className="text-center h-48">
+                    <TableCell colSpan={8} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron órdenes de producción</h3>
