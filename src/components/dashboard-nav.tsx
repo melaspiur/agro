@@ -44,8 +44,12 @@ const menuItems = [
     href: "/dashboard/production",
     subItems: [
       {
-        href: "/dashboard/production/fields",
-        label: "Campos y Lotes",
+        label: "Tablas de Producción",
+        subItems: [
+          { href: "/dashboard/production/campo", label: "Campo" },
+          { href: "/dashboard/production/lotes", label: "Lotes" },
+          { href: "/dashboard/production/tipo", label: "Tipo" },
+        ]
       },
       {
         href: "/dashboard/production/orders",

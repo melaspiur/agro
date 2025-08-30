@@ -1,0 +1,272 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  collection,
+  getDocs,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown } from "lucide-react";
+import { CampoFormDialog, Campo } from "@/components/campo-form-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
+
+export default function CampoPage() {
+  const [campos, setCampos] = useState<Campo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+  const [selectedCampo, setSelectedCampo] = useState<Campo | null>(null);
+  const [campoToDelete, setCampoToDelete] = useState<Campo | null>(null);
+  const { toast } = useToast();
+
+  const fetchCampos = useCallback(async () => {
+    setLoading(true);
+    try {
+      const camposCollection = collection(db, "campos");
+      const camposSnapshot = await getDocs(camposCollection);
+      const camposList = camposSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Campo));
+      setCampos(camposList);
+    } catch (error: any) {
+      console.error("Error fetching campos: ", error);
+      toast({
+        title: "Error de Carga",
+        description: `No se pudieron cargar los campos. Error: ${error.message}`,
+        variant: "destructive",
+        duration: 9000
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchCampos();
+  }, [fetchCampos]);
+
+  const handleAddCampo = () => {
+    setSelectedCampo(null);
+    setIsDialogOpen(true);
+  };
+
+  const handleEditCampo = (campo: Campo) => {
+    setSelectedCampo(campo);
+    setIsDialogOpen(true);
+  };
+  
+  const openDeleteConfirm = (campo: Campo) => {
+    setCampoToDelete(campo);
+    setIsAlertDialogOpen(true);
+  };
+
+  const handleDeleteCampo = async () => {
+    if (campoToDelete && campoToDelete.id) {
+        try {
+            await deleteDoc(doc(db, "campos", campoToDelete.id));
+            toast({
+                title: "Éxito",
+                description: `El campo "${campoToDelete.nombre}" ha sido eliminado.`,
+            });
+            await fetchCampos();
+        } catch (error) {
+            console.error("Error deleting campo: ", error);
+            toast({
+                title: "Error",
+                description: "No se pudo eliminar el campo.",
+                variant: "destructive",
+            });
+        } finally {
+            setCampoToDelete(null);
+        }
+    }
+    setIsAlertDialogOpen(false);
+  };
+
+  const handleSaveCampo = async (campoData: Omit<Campo, 'id'>) => {
+    try {
+      if (selectedCampo && selectedCampo.id) {
+        const campoDoc = doc(db, "campos", selectedCampo.id);
+        await updateDoc(campoDoc, { ...campoData });
+        toast({
+            title: "Éxito",
+            description: `El campo "${campoData.nombre}" ha sido actualizado.`,
+        });
+      } else {
+        await addDoc(collection(db, "campos"), campoData);
+         toast({
+            title: "Éxito",
+            description: `El campo "${campoData.nombre}" ha sido creado.`,
+        });
+      }
+      await fetchCampos();
+    } catch (error) {
+      console.error("Error saving campo: ", error);
+       toast({
+        title: "Error",
+        description: "No se pudo guardar el campo.",
+        variant: "destructive",
+      });
+    } finally {
+        setIsDialogOpen(false);
+    }
+  };
+  
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    doc.text("Listado de Campos", 14, 16);
+    (doc as any).autoTable({
+      head: [['Código', 'Nombre']],
+      body: sortedCampos.map(c => [
+        c.codigo,
+        c.nombre,
+      ]),
+      startY: 20,
+    });
+    doc.save('listado-campos.pdf');
+  };
+
+  const handleExportExcel = () => {
+    const worksheet = XLSX.utils.json_to_sheet(
+      sortedCampos.map(c => ({
+        'Código': c.codigo,
+        'Nombre': c.nombre,
+      }))
+    );
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Campos');
+    XLSX.writeFile(workbook, 'listado-campos.xlsx');
+  };
+  
+  const sortedCampos = [...campos].sort((a, b) => a.codigo - b.codigo);
+
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Campos</h1>
+          <p className="text-muted-foreground">Gestiona tus establecimientos o campos aquí.</p>
+        </div>
+        <div className="flex gap-2">
+            <Button onClick={handleExportPDF} variant="outline" disabled={campos.length === 0}>
+                <FileText className="mr-2 h-4 w-4" />
+                Exportar a PDF
+            </Button>
+            <Button onClick={handleExportExcel} variant="outline" disabled={campos.length === 0}>
+                <FileDown className="mr-2 h-4 w-4" />
+                Exportar a Excel
+            </Button>
+            <Button onClick={handleAddCampo}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Agregar Campo
+            </Button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Código</TableHead>
+              <TableHead>Nombre</TableHead>
+              <TableHead>
+                <span className="sr-only">Acciones</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+                <TableRow>
+                    <TableCell colSpan={3}>
+                        <div className="flex justify-center py-8">
+                             <Loader className="h-auto"/>
+                        </div>
+                    </TableCell>
+                </TableRow>
+            ) : sortedCampos.length > 0 ? (
+              sortedCampos.map((campo) => (
+                <TableRow key={campo.id}>
+                  <TableCell className="font-medium">{campo.codigo}</TableCell>
+                  <TableCell>{campo.nombre}</TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
+                          <span className="sr-only">Abrir menú</span>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleEditCampo(campo)}>
+                          Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openDeleteConfirm(campo)} className="text-destructive focus:text-destructive">
+                          Eliminar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+                 <TableRow>
+                    <TableCell colSpan={3} className="text-center h-48">
+                        <div className="flex flex-col items-center gap-4">
+                            <ServerCrash className="w-16 h-16 text-muted-foreground" />
+                            <h3 className="text-lg font-semibold">No se encontraron campos</h3>
+                            <p className="text-muted-foreground">Puedes empezar creando uno nuevo.</p>
+                        </div>
+                    </TableCell>
+                </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+       <CampoFormDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        onSave={handleSaveCampo}
+        campo={selectedCampo}
+        existingCodes={campos.map(p => p.codigo)}
+      />
+      <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. Esto eliminará permanentemente el campo "{campoToDelete?.nombre}".
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCampo} className="bg-destructive hover:bg-destructive/90">
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
