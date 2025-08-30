@@ -25,16 +25,17 @@ const asignacionSchema = z.object({
     superficie: z.number(),
     seleccionada: z.boolean(),
     monto: z.coerce.number().min(0, "El monto no puede ser negativo."),
+    porcentaje: z.coerce.number(),
 });
 
-const formSchema = z.object({
+const createFormSchema = (montoTotal: number) => z.object({
     asignaciones: z.array(asignacionSchema),
 }).refine(data => {
     const totalAsignado = data.asignaciones.reduce((sum, item) => sum + (item.monto || 0), 0);
     // Permitir una pequeña diferencia por redondeos
-    return Math.abs(totalAsignado - 100) < 0.01;
+    return Math.abs(totalAsignado - montoTotal) < 0.01 || totalAsignado < montoTotal;
 }, {
-    message: "La suma de los porcentajes debe ser exactamente 100%.",
+    message: `La suma de los montos no puede superar el total de ${montoTotal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`,
     path: ["asignaciones"],
 });
 
@@ -56,6 +57,8 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
   const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const formSchema = createFormSchema(montoTotalAImputar);
+
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -63,7 +66,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     },
   });
 
-  const { fields, replace } = useFieldArray({
+  const { fields, replace, update } = useFieldArray({
     control: form.control,
     name: "asignaciones",
   });
@@ -76,16 +79,17 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
       const ordenesList = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrdenProduccion)).sort((a,b)=>a.numero - b.numero);
       setOrdenes(ordenesList);
 
-      // Initialize form with fetched orders
       const asignacionesIniciales = ordenesList.map(op => {
           const previa = asignacionesPrevias.find(p => p.ordenProduccionId === op.id);
+          const monto = previa ? (previa.porcentaje / 100) * montoTotalAImputar : 0;
           return {
               id: op.id!,
               numero: op.numero,
               descripcion: op.descripcion,
               superficie: op.superficie,
               seleccionada: !!previa,
-              monto: previa ? previa.porcentaje : 0
+              monto: monto,
+              porcentaje: previa ? previa.porcentaje : 0
           }
       });
       replace(asignacionesIniciales);
@@ -95,7 +99,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     } finally {
       setLoading(false);
     }
-  }, [toast, replace, asignacionesPrevias]);
+  }, [toast, replace, asignacionesPrevias, montoTotalAImputar]);
 
   useEffect(() => {
     if (open) {
@@ -110,23 +114,31 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     newAsignaciones[index].seleccionada = checked;
 
     const seleccionadas = newAsignaciones.filter(a => a.seleccionada);
-    const porcentajeIgual = seleccionadas.length > 0 ? 100 / seleccionadas.length : 0;
+    const montoIgual = seleccionadas.length > 0 ? montoTotalAImputar / seleccionadas.length : 0;
     
     newAsignaciones.forEach(a => {
-        a.monto = a.seleccionada ? porcentajeIgual : 0;
+        a.monto = a.seleccionada ? montoIgual : 0;
+        a.porcentaje = a.seleccionada && montoTotalAImputar > 0 ? (a.monto / montoTotalAImputar) * 100 : 0;
     });
 
     replace(newAsignaciones);
+    form.trigger("asignaciones");
+  };
+
+  const handleMontoChange = (index: number, newMonto: number) => {
+      const newPorcentaje = montoTotalAImputar > 0 ? (newMonto / montoTotalAImputar) * 100 : 0;
+      update(index, { ...watchAsignaciones[index], monto: newMonto, porcentaje: newPorcentaje });
+      form.trigger("asignaciones");
   };
   
-  const totalAsignado = watchAsignaciones.reduce((acc, item) => acc + (parseFloat(String(item.monto)) || 0), 0);
+  const totalMontoAsignado = watchAsignaciones.reduce((acc, item) => acc + (parseFloat(String(item.monto)) || 0), 0);
 
   function onSubmit(data: z.infer<typeof formSchema>) {
     const resultado: AsignacionOP[] = data.asignaciones
         .filter(a => a.seleccionada && a.monto > 0)
         .map(a => ({
             ordenProduccionId: a.id,
-            porcentaje: a.monto,
+            porcentaje: montoTotalAImputar > 0 ? (a.monto / montoTotalAImputar) * 100 : 0,
         }));
     onSave(resultado);
     onOpenChange(false);
@@ -134,11 +146,11 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>Asignar Costo a Órdenes de Producción</DialogTitle>
           <DialogDescription>
-            Seleccione las órdenes e indique el porcentaje del costo total de ${montoTotalAImputar.toLocaleString('es-AR')} a imputar en cada una.
+            Seleccione las órdenes e indique el monto a imputar en cada una. El total no puede exceder ${montoTotalAImputar.toLocaleString('es-AR')}.
           </DialogDescription>
         </DialogHeader>
         {loading ? <Loader /> : (
@@ -151,9 +163,8 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                         <TableHead className="w-[50px]">Sel.</TableHead>
                         <TableHead>N° Orden</TableHead>
                         <TableHead>Descripción</TableHead>
-                        <TableHead>Superficie (ha)</TableHead>
-                        <TableHead className="w-[120px] text-right">Porcentaje (%)</TableHead>
                         <TableHead className="w-[150px] text-right">Monto a Imputar</TableHead>
+                        <TableHead className="w-[120px] text-right">Porcentaje (%)</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -167,23 +178,21 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                             </TableCell>
                             <TableCell>{field.numero}</TableCell>
                             <TableCell>{field.descripcion}</TableCell>
-                            <TableCell>{field.superficie}</TableCell>
                             <TableCell>
                             <FormField
                                 control={form.control}
                                 name={`asignaciones.${index}.monto`}
                                 render={({ field: formField }) => (
-                                <Input
-                                    type="number"
-                                    className="text-right"
+                                <CurrencyInput
+                                    value={formField.value}
+                                    onChange={(val) => handleMontoChange(index, val)}
                                     disabled={!watchAsignaciones[index]?.seleccionada}
-                                    {...formField}
                                 />
                                 )}
                             />
                             </TableCell>
                             <TableCell className="text-right font-mono">
-                                {((watchAsignaciones[index]?.monto || 0) * montoTotalAImputar / 100).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
+                                {(watchAsignaciones[index]?.porcentaje || 0).toFixed(2)}%
                             </TableCell>
                         </TableRow>
                         ))}
@@ -192,7 +201,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                 </div>
 
                 <div className="font-bold text-right mt-4 pr-4">
-                    Porcentaje Total Asignado: {totalAsignado.toFixed(2)}%
+                    Total Asignado: {totalMontoAsignado.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}
                     {form.formState.errors.asignaciones && (
                         <p className="text-sm font-medium text-destructive mt-1">{form.formState.errors.asignaciones.root?.message}</p>
                     )}
