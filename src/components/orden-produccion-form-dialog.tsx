@@ -39,7 +39,8 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
-
+import { Combobox } from "./ui/combobox";
+import type { Campo } from "./campo-form-dialog";
 import type { Lote } from "./lote-form-dialog";
 import type { TipoProduccion } from "./tipo-produccion-form-dialog";
 
@@ -83,11 +84,24 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [lotesSnap, tiposSnap] = await Promise.all([
+      const [lotesSnap, tiposSnap, camposSnap] = await Promise.all([
         getDocs(collection(db, "lotes")),
-        getDocs(collection(db, "tiposProduccion"))
+        getDocs(collection(db, "tiposProduccion")),
+        getDocs(collection(db, "campos"))
       ]);
-      setLotes(lotesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Lote)).sort((a,b)=>a.codigo - b.codigo));
+      
+      const camposMap = new Map(camposSnap.docs.map(doc => [doc.id, (doc.data() as Campo).nombre]));
+      
+      const lotesList = lotesSnap.docs.map(doc => {
+          const data = doc.data() as Lote;
+          return {
+              id: doc.id,
+              ...data,
+              campoNombre: camposMap.get(data.campoId) || "N/A"
+          }
+      }).sort((a,b)=>a.codigo - b.codigo);
+
+      setLotes(lotesList);
       setTipos(tiposSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as TipoProduccion)).sort((a,b)=>a.codigo - b.codigo));
     } catch (error) {
       toast({ title: "Error", description: "No se pudieron cargar los datos necesarios.", variant: "destructive" });
@@ -152,7 +166,24 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
               <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción</FormLabel><FormControl><Input placeholder="Ej: Trigo Lote La Cuchilla" {...field} /></FormControl><FormMessage /></FormItem>)} />
             </div>
             <FormField control={form.control} name="campana" render={({ field }) => (<FormItem><FormLabel>Campaña</FormLabel><FormControl><Input placeholder="2024/2025" {...field} /></FormControl><FormMessage /></FormItem>)} />
-            <FormField control={form.control} name="loteId" render={({ field }) => (<FormItem><FormLabel>Lote</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}><FormControl><SelectTrigger><SelectValue placeholder={loading ? "Cargando..." : "Selecciona un lote"} /></SelectTrigger></FormControl><SelectContent>{lotes.map(l => (<SelectItem key={l.id} value={l.id!}>{l.codigo} - {l.descripcion}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
+            <FormField
+              control={form.control}
+              name="loteId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Lote</FormLabel>
+                   <Combobox
+                      options={lotes.map(l => ({ value: l.id!, label: `${l.codigo} - ${l.descripcion} - ${l.campoNombre}` }))}
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder={loading ? "Cargando..." : "Selecciona un lote"}
+                      notfoundtext="No se encontraron lotes."
+                      disabled={loading}
+                    />
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField control={form.control} name="tipoProduccionId" render={({ field }) => (<FormItem><FormLabel>Cultivo / Tipo de Producción</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}><FormControl><SelectTrigger><SelectValue placeholder={loading ? "Cargando..." : "Selecciona un tipo"} /></SelectTrigger></FormControl><SelectContent>{tipos.map(t => (<SelectItem key={t.id} value={t.id!}>{t.codigo} - {t.nombre}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
              <div className="grid grid-cols-2 gap-4">
                  <FormField control={form.control} name="superficie" render={({ field }) => (<FormItem><FormLabel>Superficie (ha)</FormLabel><FormControl><Input type="number" placeholder="60" {...field} /></FormControl><FormMessage /></FormItem>)} />
