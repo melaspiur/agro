@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -64,6 +65,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     defaultValues: {
       asignaciones: [],
     },
+    mode: "onChange",
   });
 
   const { fields, replace, update } = useFieldArray({
@@ -112,40 +114,56 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
   const handleCheckboxChange = (index: number, checked: boolean) => {
     const newAsignaciones = [...watchAsignaciones];
     const target = newAsignaciones[index];
+    
+    // Update the checkbox state immediately
     target.seleccionada = checked;
 
-    // Si se desmarca una casilla, simplemente ponemos su monto a 0.
+    // If unchecking, reset the amount for that row
     if (!checked) {
         target.monto = 0;
-        target.porcentaje = 0;
     }
 
-    // Recalcular la distribución
-    const seleccionadas = newAsignaciones.filter(a => a.seleccionada);
-    const montoYaAsignado = seleccionadas.reduce((sum, item) => sum + (item.monto || 0), 0);
-    const montoRestante = montoTotalAImputar - montoYaAsignado;
+    // Identify rows that are selected but don't have a manually set amount yet
+    const autoDistributeCandidates = newAsignaciones.filter(a => a.seleccionada && a.monto === 0);
+    const totalSuperficieAuto = autoDistributeCandidates.reduce((sum, item) => sum + item.superficie, 0);
+
+    // Calculate amount already assigned to manually edited rows
+    const montoAsignadoManualmente = newAsignaciones
+        .filter(a => a.seleccionada && !autoDistributeCandidates.includes(a))
+        .reduce((sum, item) => sum + (item.monto || 0), 0);
+
+    const montoRestanteParaDistribuir = montoTotalAImputar - montoAsignadoManualmente;
     
-    // Si marcamos una nueva casilla y hay monto por distribuir, lo asignamos a esa nueva.
-    if (checked && montoRestante > 0) {
-        target.monto += montoRestante;
-    }
-
-    // Actualizamos todos los porcentajes
-    newAsignaciones.forEach(a => {
-        a.porcentaje = montoTotalAImputar > 0 ? ((a.monto || 0) / montoTotalAImputar) * 100 : 0;
+    // Distribute the remaining amount among the auto candidates
+    autoDistributeCandidates.forEach(a => {
+        const montoProporcional = totalSuperficieAuto > 0 ? (a.superficie / totalSuperficieAuto) * montoRestanteParaDistribuir : 0;
+        const indexToUpdate = newAsignaciones.findIndex(item => item.id === a.id);
+        if (indexToUpdate !== -1) {
+            newAsignaciones[indexToUpdate].monto = montoProporcional;
+        }
     });
 
-    replace(newAsignaciones);
+    // Update percentages for all rows and update the form state
+    newAsignaciones.forEach((a, i) => {
+        const newPercentage = montoTotalAImputar > 0 ? ((a.monto || 0) / montoTotalAImputar) * 100 : 0;
+        a.porcentaje = newPercentage;
+        update(i, a);
+    });
+
     form.trigger("asignaciones");
   };
-
+  
   const handleMontoChange = (index: number, newMonto: number) => {
-      const newPorcentaje = montoTotalAImputar > 0 ? (newMonto / montoTotalAImputar) * 100 : 0;
-      update(index, { ...watchAsignaciones[index], monto: newMonto, porcentaje: newPorcentaje });
-      form.trigger("asignaciones");
+      const currentItem = watchAsignaciones[index];
+      if (currentItem) {
+        const newPorcentaje = montoTotalAImputar > 0 ? (newMonto / montoTotalAImputar) * 100 : 0;
+        update(index, { ...currentItem, monto: newMonto, porcentaje: newPorcentaje });
+        form.trigger("asignaciones");
+      }
   };
   
   const totalMontoAsignado = watchAsignaciones.reduce((acc, item) => acc + (parseFloat(String(item.monto)) || 0), 0);
+  const totalPorcentajeAsignado = watchAsignaciones.reduce((acc, item) => acc + (parseFloat(String(item.porcentaje)) || 0), 0);
 
   function onSubmit(data: z.infer<typeof formSchema>) {
     const resultado: AsignacionOP[] = data.asignaciones
@@ -216,6 +234,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
 
                 <div className="font-bold text-right mt-4 pr-4">
                     Total Asignado: {totalMontoAsignado.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}
+                    (Total %: {totalPorcentajeAsignado.toFixed(2)}%)
                     {form.formState.errors.asignaciones && (
                         <p className="text-sm font-medium text-destructive mt-1">{form.formState.errors.asignaciones.root?.message}</p>
                     )}
@@ -232,3 +251,5 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     </Dialog>
   );
 }
+
+    

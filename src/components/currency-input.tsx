@@ -1,3 +1,4 @@
+
 "use client";
 
 import React from 'react';
@@ -14,6 +15,11 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
     
+    if (rawValue === '' || rawValue === '-') {
+        onChange(0);
+        return;
+    }
+    
     // Allows numbers, one comma or one period.
     if (/^-?[\d.,]*$/.test(rawValue)) {
       // Replace comma with a period for floating point parsing
@@ -22,9 +28,6 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
 
       if (!isNaN(numericValue)) {
         onChange(numericValue);
-      } else if (rawValue === '' || rawValue === '-') {
-        // Allow clearing the input or starting a negative number
-        onChange(0);
       }
     }
   };
@@ -32,16 +35,22 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      e.stopPropagation(); // Stop the event from bubbling up to the form
-      e.currentTarget.blur();
+      e.stopPropagation();
     }
   };
+  
+  const displayValue = () => {
+    if (value === null || value === undefined || isNaN(value)) {
+        return '';
+    }
+    return String(value);
+  }
 
   return (
     <Input
       type="text"
       inputMode="decimal"
-      value={value || ''}
+      value={displayValue()}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
       disabled={disabled}
@@ -50,3 +59,5 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
     />
   );
 };
+
+    
