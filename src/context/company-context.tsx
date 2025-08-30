@@ -69,7 +69,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
               apiKey: "AIzaSyDRQ2OaWkj4zR3frf-MB5Xe044R5UXVnMU",
               authDomain: "baseagro-9b1c9.firebaseapp.com",
               projectId: "baseagro-9b1c9",
-              storageBucket: "baseagro-9b1c9.firebasestorage.app",
+              storageBucket: "baseagro-9b1c9.appspot.com",
               messagingSenderId: "985801789065",
               appId: "1:985801789065:web:7c0c12f3a7934942b8c058"
             },
