@@ -11,10 +11,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuPortal
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/auth-context";
 import { useCompany } from "@/context/company-context";
@@ -23,11 +19,10 @@ import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { ProfileDialog } from "./profile-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
-import { Building } from 'lucide-react';
 
 export function UserNav() {
   const { user } = useAuth();
-  const { company, companies, selectCompany, clearCompany } = useCompany();
+  const { company, clearCompany } = useCompany();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -44,14 +39,6 @@ export function UserNav() {
     }
   };
   
-  const handleCompanyChange = (companyId: string) => {
-    if (companyId !== company?.id) {
-        selectCompany(companyId);
-        // We could force a reload to ensure all state is fresh for the new company
-        window.location.href = "/dashboard";
-    }
-  };
-
   const getInitials = (email: string) => {
     return email ? email.charAt(0).toUpperCase() : "U";
   };
@@ -79,24 +66,6 @@ export function UserNav() {
               </p>
             </div>
           </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-             <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                    <Building className="mr-2 h-4 w-4" />
-                    <span>Cambiar Empresa</span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuPortal>
-                    <DropdownMenuSubContent>
-                        {companies.map(comp => (
-                             <DropdownMenuItem key={comp.id} onSelect={() => handleCompanyChange(comp.id)} disabled={company?.id === comp.id}>
-                                {comp.name}
-                            </DropdownMenuItem>
-                        ))}
-                    </DropdownMenuSubContent>
-                </DropdownMenuPortal>
-            </DropdownMenuSub>
-          </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
