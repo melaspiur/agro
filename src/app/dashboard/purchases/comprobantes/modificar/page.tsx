@@ -14,13 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft, Link2 } from "lucide-react";
 import { format, parse, startOfMonth, lastDayOfMonth } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "@/components/ui/combobox";
 import Loader from "@/components/loader";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AsignarCostoOPDialog, AsignacionOP } from "@/components/asignar-costo-op-dialog";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { ComprobanteAfip } from "@/components/comprobante-afip-form-dialog";
@@ -54,7 +55,7 @@ type ComprobanteCompra = {
     Aplicacion: number;
     createdAt: Timestamp;
 };
-type DetalleCompra = { id?: string; compraId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuentaId: string, cuentaNombre: string, cuentaCodigo: string, articuloId: string, articuloNombre: string, articuloCodigo: string, almacenId: string, almacenNombre: string, almacenCodigo: number };
+type DetalleCompra = { id?: string; compraId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuentaId: string, cuentaNombre: string, cuentaCodigo: string, articuloId: string, articuloNombre: string, articuloCodigo: string, almacenId: string, almacenNombre: string, almacenCodigo: number, asignacionesOP?: AsignacionOP[] };
 type AnexoCompra = { id?: string; compraId: string; importe: number; percepcionId: string; percepcionNombre: string; percepcionCodigo: number; };
 
 
@@ -66,9 +67,16 @@ const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo:
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
+const asignacionOPSchema = z.object({
+    ordenProduccionId: z.string(),
+    porcentaje: z.coerce.number(),
+    fechaInicio: z.date(),
+    fechaCierre: z.date(),
+});
+
 const detalleSchema = z.object({
   id: z.string().optional(),
-  cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar una cuenta"),
+  cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, { message: "Debe seleccionar una cuenta." }),
   articulo: articuloSchemaRef,
   almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
@@ -76,6 +84,15 @@ const detalleSchema = z.object({
   unitario: z.coerce.number().min(0),
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
+  asignacionesOP: z.array(asignacionOPSchema).optional().default([]),
+}).refine(data => {
+  if (data.asignacionesOP && data.asignacionesOP.length > 0) {
+    return true;
+  }
+  return !!data.articulo && !!data.almacen;
+}, {
+  message: "Artículo y Almacén son requeridos si no se asigna a una OP.",
+  path: ["articulo"],
 });
 
 const percepcionFormSchema = z.object({
@@ -123,6 +140,8 @@ export default function ModificarComprobantePage() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [manualDateInput, setManualDateInput] = useState('');
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
+  const [detalleIndexToAssign, setDetalleIndexToAssign] = useState<number | null>(null);
 
   // Schema with exercise validation
   const comprobanteSchema = useMemo(() => {
@@ -267,7 +286,8 @@ export default function ModificarComprobantePage() {
                 cantidad: d.cantidad,
                 unitario: d.unitario,
                 tasaIva: d.tasaIva,
-                exento: d.exento
+                exento: d.exento,
+                asignacionesOP: d.asignacionesOP || [],
             };
         }),
         percepciones: anexosData.map(a => {
@@ -331,7 +351,12 @@ export default function ModificarComprobantePage() {
         oldDetallesSnap.forEach(d => batch.delete(d.ref));
         oldAnexosSnap.forEach(a => batch.delete(a.ref));
 
-        // Add new details and annexes
+        // Delete old cost movements related to this invoice
+        const oldMovsSnap = await getDocs(query(collection(db, "MovimientoCostoOP"), where("comprobanteId", "==", editingComprobante.id)));
+        oldMovsSnap.forEach(mov => batch.delete(mov.ref));
+
+
+        // Add new details, annexes, and cost movements
         data.detalles.forEach(detalle => {
             const detalleRef = doc(collection(db, "DetalleCompra"));
             batch.set(detalleRef, {
@@ -340,6 +365,23 @@ export default function ModificarComprobantePage() {
                 articuloId: detalle.articulo?.id || null, articuloNombre: detalle.articulo?.nombre || '', articuloCodigo: detalle.articulo?.codigo || '',
                 almacenId: detalle.almacen?.id || null, almacenNombre: detalle.almacen?.nombre || '', almacenCodigo: detalle.almacen?.codigo || 0,
                 descripcion: detalle.descripcion || '', cantidad: detalle.cantidad, unitario: detalle.unitario, tasaIva: detalle.tasaIva, exento: detalle.exento
+            });
+
+            const costoTotalItem = (detalle.cantidad * detalle.unitario) + (detalle.cantidad * detalle.unitario * detalle.tasaIva / 100) + detalle.exento;
+            (detalle.asignacionesOP || []).forEach(asignacion => {
+                 if (asignacion.porcentaje > 0) {
+                    const movRef = doc(collection(db, "MovimientoCostoOP"));
+                    batch.set(movRef, {
+                        ordenProduccionId: asignacion.ordenProduccionId,
+                        fecha: Timestamp.fromDate(data.fecha),
+                        concepto: `Factura ${data.tipoComprobante?.nombre} N° ${data.numero}`,
+                        comprobanteId: editingComprobante.id,
+                        articuloId: detalle.articulo?.id || null,
+                        articuloNombre: detalle.articulo?.nombre || '',
+                        cantidad: detalle.cantidad * (asignacion.porcentaje / 100),
+                        costoTotal: costoTotalItem * (asignacion.porcentaje / 100)
+                    });
+                }
             });
         });
 
@@ -374,12 +416,14 @@ export default function ModificarComprobantePage() {
         // Delete main document
         batch.delete(doc(db, "ComprobanteCompra", editingComprobante.id));
         // Delete details and annexes
-        const [oldDetallesSnap, oldAnexosSnap] = await Promise.all([
+        const [oldDetallesSnap, oldAnexosSnap, oldMovsSnap] = await Promise.all([
             getDocs(query(collection(db, "DetalleCompra"), where("compraId", "==", editingComprobante.id))),
-            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id)))
+            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id))),
+            getDocs(query(collection(db, "MovimientoCostoOP"), where("comprobanteId", "==", editingComprobante.id)))
         ]);
         oldDetallesSnap.forEach(d => batch.delete(d.ref));
         oldAnexosSnap.forEach(a => batch.delete(a.ref));
+        oldMovsSnap.forEach(mov => batch.delete(mov.ref));
 
         await batch.commit();
         toast({ title: "Eliminado", description: "El comprobante ha sido eliminado." });
@@ -429,6 +473,19 @@ export default function ModificarComprobantePage() {
     }
     setIsCalendarOpen(false);
   };
+  
+  const openAssignDialog = (index: number) => {
+    setDetalleIndexToAssign(index);
+    setIsAssignDialogOpen(true);
+  };
+  
+   const handleAssignSave = (asignaciones: AsignacionOP[]) => {
+      if (detalleIndexToAssign !== null) {
+          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
+          setDetalleIndexToAssign(null);
+      }
+      setIsAssignDialogOpen(false);
+  }
 
 
   if (loading && view === 'list') {
@@ -507,6 +564,7 @@ export default function ModificarComprobantePage() {
   }
 
   return (
+    <>
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-center gap-4">
           <Button variant="outline" size="icon" onClick={handleCancel}>
@@ -552,7 +610,7 @@ export default function ModificarComprobantePage() {
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
                                             <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No se encontró la cuenta." disabled={loading} /><FormMessage /></FormItem>)} />
-                                            <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selectedArticulo = articulos.find(a => a.id === id); field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined); if (selectedArticulo) { const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable); if (cuentaAsociada) { form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true }); }}}} placeholder="Buscar artículo..." notfoundtext="No se encontró el artículo." disabled={loading} /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selectedArticulo = articulos.find(a => a.id === id); field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined); if (selectedArticulo) { const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable); if (cuentaAsociada) { form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true }); }}}} placeholder="Buscar artículo..." notfoundtext="No se encontró el artículo." disabled={loading} /><FormMessage /></FormItem>)} />
                                             <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No se encontró el almacén." disabled={loading} /></FormItem>)} />
                                             <FormItem><FormLabel>Descripción</FormLabel><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <FormControl><input {...field} value={field.value ?? ''} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>} /></FormItem>
                                        </div>
@@ -560,11 +618,12 @@ export default function ModificarComprobantePage() {
                                 </TableRow>
                                 <TableRow>
                                     <TableCell className="pl-8 py-4">
-                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+                                        <div className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
                                             <FormItem><FormLabel>Cantidad</FormLabel><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
+                                            <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
                                     </TableCell>
@@ -590,7 +649,7 @@ export default function ModificarComprobantePage() {
                                 {percepcionFields.map((field, index) => (
                                     <TableRow key={field.id}>
                                         <TableCell>
-                                            <FormField control={form.control} name={`percepciones.${index}.percepcion`} render={({ field, fieldState }) => (<FormItem><Select onValueChange={(id) => { const selected = percepcionesData.find(p => p.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined) }} value={field.value?.id} disabled={loading}><FormControl><SelectTrigger className={cn({"border-destructive": fieldState.invalid})}><SelectValue placeholder="Percepción..." /></SelectTrigger></FormControl><SelectContent>{percepcionesData.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>)} />
+                                            <FormField control={form.control} name={`percepciones.${index}.percepcion`} render={({ field, fieldState }) => (<FormItem><Select onValueChange={(id) => { const selected = percepcionesData.find(p => p.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo} : undefined) }} value={field.value?.id} disabled={loading}><FormControl><SelectTrigger className={cn({"border-destructive": fieldState.invalid})}><SelectValue placeholder="Percepción..." /></SelectTrigger></FormControl><SelectContent>{percepcionesData.map(p => <SelectItem key={p.id} value={p.id!}>{p.codigo} - {p.nombre}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>)} />
                                         </TableCell>
                                         <TableCell><Controller name={`percepciones.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
                                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removePercepcion(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
@@ -636,7 +695,21 @@ export default function ModificarComprobantePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {detalleIndexToAssign !== null && (
+        <AsignarCostoOPDialog
+            open={isAssignDialogOpen}
+            onOpenChange={setIsAssignDialogOpen}
+            onSave={handleAssignSave}
+            montoTotalAImputar={
+                (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario)
+                + (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario * watchDetalles[detalleIndexToAssign].tasaIva / 100)
+                + watchDetalles[detalleIndexToAssign].exento
+            }
+            asignacionesPrevias={watchDetalles[detalleIndexToAssign].asignacionesOP || []}
+        />
+    )}
     </div>
+    </>
   );
 }
 
