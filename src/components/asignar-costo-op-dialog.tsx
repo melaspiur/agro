@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -115,38 +114,46 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     const currentAsignaciones = form.getValues('asignaciones');
     const target = currentAsignaciones[index];
     
+    // Almacenar los montos editados manualmente antes de cualquier recálculo
+    const montosManuales = new Map<string, number>();
+    currentAsignaciones.forEach(a => {
+        if(a.seleccionada && a.monto > 0) {
+            montosManuales.set(a.id, a.monto);
+        }
+    });
+
     target.seleccionada = checked;
 
     if (!checked) {
-        target.monto = 0;
+        target.monto = 0; // Si deselecciono, el monto se va a cero
     }
-    
+
     const seleccionadas = currentAsignaciones.filter(a => a.seleccionada);
-    const montoYaAsignado = seleccionadas.reduce((sum, item) => sum + (item.monto || 0), 0);
-    const montoRestante = montoTotalAImputar - montoYaAsignado;
     
-    // Automatic distribution logic only if new items are selected and there's a remaining amount
-    if (checked && montoRestante > 0) {
-        const superficieTotalNuevas = seleccionadas.filter(a=>a.monto===0).reduce((sum, item) => sum + item.superficie, 0);
+    // Sumar solo los montos que no fueron editados manualmente o que se acaban de seleccionar
+    const montoYaAsignadoManualmente = Array.from(montosManuales.values()).reduce((sum, monto) => sum + monto, 0);
 
-        currentAsignaciones.forEach((a, i) => {
-             if (a.seleccionada && a.monto === 0) {
-                const montoProporcional = superficieTotalNuevas > 0 ? (a.superficie / superficieTotalNuevas) * montoRestante : 0;
-                a.monto = montoProporcional;
-            }
-            const newPercentage = montoTotalAImputar > 0 ? ((a.monto || 0) / montoTotalAImputar) * 100 : 0;
-            a.porcentaje = newPercentage;
-            update(i, a);
-        });
+    const montoTotalRestante = montoTotalAImputar - montoYaAsignadoManualmente;
 
-    } else { // Handle unchecking or cases where no new distribution is needed
-        currentAsignaciones.forEach((a, i) => {
-            const newPercentage = montoTotalAImputar > 0 ? ((a.monto || 0) / montoTotalAImputar) * 100 : 0;
-            a.porcentaje = newPercentage;
-            update(i, a);
-        });
-    }
+    const superficieAfectadaPorAutoDistribucion = seleccionadas
+        .filter(a => !montosManuales.has(a.id) || a.id === target.id) // Solo las no editadas o la actual
+        .reduce((sum, item) => sum + item.superficie, 0);
 
+    // Aplicar distribución automática solo a las filas que NO fueron editadas manualmente
+    currentAsignaciones.forEach((a, i) => {
+        if (a.seleccionada && !montosManuales.has(a.id)) {
+            const montoProporcional = superficieAfectadaPorAutoDistribucion > 0 
+                ? (a.superficie / superficieAfectadaPorAutoDistribucion) * montoTotalRestante
+                : 0;
+            a.monto = montoProporcional;
+        } else if (!a.seleccionada) {
+            a.monto = 0;
+        }
+        
+        const newPercentage = montoTotalAImputar > 0 ? ((a.monto || 0) / montoTotalAImputar) * 100 : 0;
+        a.porcentaje = newPercentage;
+        update(i, a);
+    });
 
     form.trigger("asignaciones");
   };

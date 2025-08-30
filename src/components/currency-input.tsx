@@ -11,28 +11,22 @@ interface CurrencyInputProps {
 
 export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, disabled }) => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const valueAsString = e.target.value;
-    // Si el campo está vacío o solo contiene un punto, se trata como 0 para evitar errores,
-    // permitiendo al usuario empezar a escribir decimales.
-    if (valueAsString === '' || valueAsString === '.') {
-      onChange(0);
-      return;
-    }
-    const numericValue = parseFloat(valueAsString);
-    if (!isNaN(numericValue)) {
-      onChange(numericValue);
-    }
+    // Directly convert the input string to a number.
+    // If the input is empty or invalid, parseFloat will return NaN.
+    // We can then default to 0.
+    const numericValue = parseFloat(e.target.value);
+    onChange(isNaN(numericValue) ? 0 : numericValue);
   };
 
   return (
     <Input
       type="number"
-      value={value === null || isNaN(value) ? '' : value}
+      value={value === 0 && !String(value).includes('.') ? '' : value}
       onChange={handleChange}
       disabled={disabled}
       className="text-right"
       placeholder="0.00"
-      step="any" // Permite cualquier número decimal
+      step="any"
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
