@@ -45,10 +45,12 @@ const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codig
 const asignacionOPSchema = z.object({
     ordenProduccionId: z.string(),
     porcentaje: z.coerce.number(),
+    fechaInicio: z.date(),
+    fechaCierre: z.date(),
 });
 
 const detalleSchema = z.object({
-  cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar una cuenta"),
+  cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, { message: "Debe seleccionar una cuenta." }),
   articulo: articuloSchemaRef,
   almacen: almacenSchemaRef,
   descripcion: z.string().max(50).optional(),
@@ -57,7 +59,18 @@ const detalleSchema = z.object({
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
   asignacionesOP: z.array(asignacionOPSchema).optional().default([]),
+}).refine(data => {
+  // Si hay asignaciones a OP, los campos articulo y almacen pueden estar vacíos.
+  if (data.asignacionesOP && data.asignacionesOP.length > 0) {
+    return true;
+  }
+  // Si no hay asignaciones a OP, articulo y almacen son requeridos.
+  return !!data.articulo && !!data.almacen;
+}, {
+  message: "Artículo y Almacén son requeridos si no se asigna a una OP.",
+  path: ["articulo"], // O puedes ponerlo en `almacen` o en la raíz del objeto
 });
+
 
 const percepcionFormSchema = z.object({
   percepcion: percepcionSchemaRef,
@@ -320,7 +333,7 @@ export default function ComprobanteCompraPage() {
   
   const handleAssignSave = (asignaciones: AsignacionOP[]) => {
       if (detalleIndexToAssign !== null) {
-          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true });
+          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
           setDetalleIndexToAssign(null);
       }
       setIsAssignDialogOpen(false);
@@ -395,8 +408,8 @@ export default function ComprobanteCompraPage() {
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
                                             <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No encontrada." disabled={loading} /><FormMessage /></FormItem>)} />
-                                            <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selectedArticulo = articulos.find(a => a.id === id); field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined); if (selectedArticulo) { const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable); if (cuentaAsociada) { form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true }); }}}} placeholder="Buscar artículo..." notfoundtext="No encontrado." disabled={loading} /></FormItem>)} />
-                                            <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No encontrado." disabled={loading} /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selectedArticulo = articulos.find(a => a.id === id); field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined); if (selectedArticulo) { const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable); if (cuentaAsociada) { form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true }); }}}} placeholder="Buscar artículo..." notfoundtext="No encontrado." disabled={loading} /><FormMessage /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No encontrado." disabled={loading} /><FormMessage /></FormItem>)} />
                                             <FormItem><FormLabel>Descripción</FormLabel><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <FormControl><input {...field} value={field.value ?? ''} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>} /></FormItem>
                                        </div>
                                     </TableCell>
