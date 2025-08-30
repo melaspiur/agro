@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -63,7 +64,7 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
                <CommandItem
                   key="--none--"
                   value="--ninguno--"
-                  onSelect={(currentValue) => {
+                  onSelect={() => {
                     onChange("")
                     setOpen(false)
                   }}
@@ -80,7 +81,7 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
                 <CommandItem
                   key={option.value}
                   value={option.label}
-                  onSelect={(currentValue) => {
+                  onSelect={() => {
                     onChange(option.value)
                     setOpen(false)
                   }}
