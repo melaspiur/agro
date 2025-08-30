@@ -37,7 +37,6 @@ import { Campo } from "@/components/campo-form-dialog";
 
 export default function LotesPage() {
   const [lotes, setLotes] = useState<Lote[]>([]);
-  const [camposMap, setCamposMap] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
@@ -54,7 +53,6 @@ export default function LotesPage() {
       ]);
       
       const camposData = new Map(camposSnap.docs.map(doc => [doc.id, (doc.data() as Campo).nombre]));
-      setCamposMap(camposData);
 
       const lotesList = lotesSnap.docs.map(doc => {
           const data = doc.data() as Lote;

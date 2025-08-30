@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { Combobox } from "./ui/combobox";
 
 const loteSchema = z.object({
   codigo: z.coerce
@@ -158,20 +159,14 @@ export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Campo</FormLabel>
-                   <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loadingCampos}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder={loadingCampos ? "Cargando..." : "Selecciona un campo"} />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {campos.map(c => (
-                        <SelectItem key={c.id} value={c.id!}>
-                          {c.nombre}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                   <Combobox
+                      options={campos.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder={loadingCampos ? "Cargando..." : "Selecciona un campo"}
+                      notfoundtext="No se encontraron campos."
+                      disabled={loadingCampos}
+                    />
                   <FormMessage />
                 </FormItem>
               )}

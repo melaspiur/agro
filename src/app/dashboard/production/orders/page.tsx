@@ -36,11 +36,10 @@ import * as XLSX from 'xlsx';
 import { format } from "date-fns";
 import { Lote } from "@/components/lote-form-dialog";
 import { TipoProduccion } from "@/components/tipo-produccion-form-dialog";
+import { Campo } from "@/components/campo-form-dialog";
 
 export default function ProductionOrdersPage() {
   const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
-  const [lotesMap, setLotesMap] = useState<Map<string, string>>(new Map());
-  const [tiposMap, setTiposMap] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
@@ -51,16 +50,22 @@ export default function ProductionOrdersPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordenesSnap, lotesSnap, tiposSnap] = await Promise.all([
+      const [ordenesSnap, lotesSnap, tiposSnap, camposSnap] = await Promise.all([
           getDocs(collection(db, "ordenesProduccion")),
           getDocs(collection(db, "lotes")),
-          getDocs(collection(db, "tiposProduccion"))
+          getDocs(collection(db, "tiposProduccion")),
+          getDocs(collection(db, "campos")),
       ]);
       
-      const lotesData = new Map(lotesSnap.docs.map(doc => [doc.id, (doc.data() as Lote).descripcion]));
-      setLotesMap(lotesData);
+      const camposMap = new Map(camposSnap.docs.map(doc => [doc.id, (doc.data() as Campo).nombre]));
+      
+      const lotesData = new Map(lotesSnap.docs.map(doc => {
+          const lote = doc.data() as Lote;
+          const campoNombre = camposMap.get(lote.campoId) || "N/A";
+          return [doc.id, `${lote.descripcion} (${campoNombre})`];
+      }));
+      
       const tiposData = new Map(tiposSnap.docs.map(doc => [doc.id, (doc.data() as TipoProduccion).nombre]));
-      setTiposMap(tiposData);
 
       const ordenesList = ordenesSnap.docs.map(doc => {
           const data = doc.data() as OrdenProduccion;
@@ -163,7 +168,7 @@ export default function ProductionOrdersPage() {
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.text("Listado de Órdenes de Producción", 14, 16);
     (doc as any).autoTable({
-      head: [['N°', 'Descripción', 'Campaña', 'Lote', 'Cultivo', 'Superficie', 'F. Inicio', 'F. Cierre', 'Estado']],
+      head: [['N°', 'Descripción', 'Campaña', 'Lote / Campo', 'Cultivo', 'Superficie', 'F. Inicio', 'F. Cierre', 'Estado']],
       body: sortedOrdenes.map(o => [
         o.numero,
         o.descripcion,
@@ -186,7 +191,7 @@ export default function ProductionOrdersPage() {
         'Número': o.numero,
         'Descripción': o.descripcion,
         'Campaña': o.campana,
-        'Lote': o.loteNombre,
+        'Lote / Campo': o.loteNombre,
         'Cultivo': o.tipoProduccionNombre,
         'Superficie (ha)': o.superficie,
         'Fecha Inicio': format(o.fechaInicio, 'dd/MM/yyyy'),
@@ -231,7 +236,7 @@ export default function ProductionOrdersPage() {
               <TableHead>N°</TableHead>
               <TableHead>Descripción</TableHead>
               <TableHead>Campaña</TableHead>
-              <TableHead>Lote</TableHead>
+              <TableHead>Lote / Campo</TableHead>
               <TableHead>Cultivo</TableHead>
               <TableHead>Superficie (ha)</TableHead>
               <TableHead>Estado</TableHead>
