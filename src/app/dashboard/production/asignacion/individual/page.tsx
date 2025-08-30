@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -30,7 +31,13 @@ import type { OrdenProduccion } from "@/components/orden-produccion-form-dialog"
 // Zod Schemas
 const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).nullable();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).nullable();
-const ordenProduccionSchemaRef = z.object({ id: z.string(), numero: z.number(), descripcion: z.string() }).nullable();
+const ordenProduccionSchemaRef = z.object({ 
+    id: z.string(), 
+    numero: z.number(), 
+    descripcion: z.string(),
+    fechaInicio: z.date(),
+    fechaCierre: z.date(),
+}).nullable();
 
 const asignacionIndividualSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
@@ -65,7 +72,13 @@ export default function AsignacionIndividualPage() {
               : "No hay un ejercicio activo configurado.",
             path: ["fecha"],
           }
-        );
+        ).refine(data => {
+            if (!data.ordenProduccion) return true;
+            return data.fecha >= data.ordenProduccion.fechaInicio && data.fecha <= data.ordenProduccion.fechaCierre;
+        }, {
+            message: "La fecha de asignación está fuera del rango de fechas de la Orden de Producción seleccionada.",
+            path: ["fecha"],
+        });
       }, [activeEjercicio]);
 
     type AsignacionFormData = z.infer<typeof asignacionSchema>;
@@ -91,13 +104,23 @@ export default function AsignacionIndividualPage() {
             const [articulosSnap, almacenesSnap, opSnap, ejSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
                 getDocs(collection(db, "almacenes")),
-                getDocs(query(collection(db, "ordenesProduccion"), where("estado", "in", ["Planificada", "En Curso"]))),
+                getDocs(query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"))),
                 getDocs(collection(db, "ejercicios")),
             ]);
 
             setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
-            setOrdenes(opSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrdenProduccion)).sort((a,b)=>a.numero - b.numero));
+            
+            setOrdenes(opSnap.docs.map(doc => {
+                const data = doc.data() as Omit<OrdenProduccion, 'fechaInicio' | 'fechaCierre'> & { fechaInicio: Timestamp, fechaCierre: Timestamp };
+                return {
+                    id: doc.id,
+                    ...data,
+                    fechaInicio: data.fechaInicio.toDate(),
+                    fechaCierre: data.fechaCierre.toDate()
+                }
+            }).sort((a,b)=>a.numero - b.numero));
+
 
             const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
             const active = ejerciciosList.find(e => e.activado);
@@ -223,7 +246,15 @@ export default function AsignacionIndividualPage() {
                             <span className="text-xl font-bold font-mono">{totalMovimiento.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                         </div>
                          <div className="w-full">
-                            <FormField control={form.control} name="ordenProduccion" render={({ field }) => (<FormItem><FormLabel>Asignar a OP</FormLabel><Combobox options={ordenes.map(op => ({ value: op.id!, label: `${op.numero} - ${op.descripcion}` }))} value={field.value?.id} onChange={(id) => { const s = ordenes.find(op => op.id === id); field.onChange(s ? {id: s.id!, numero: s.numero, descripcion: s.descripcion} : null);}} placeholder="Seleccione una OP..." notfoundtext="No encontrada" disabled={loading} /><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="ordenProduccion" render={({ field }) => (<FormItem><FormLabel>Asignar a OP</FormLabel><Combobox 
+                                options={ordenes.map(op => ({ value: op.id!, label: `${op.numero} - ${op.descripcion}` }))} 
+                                value={field.value?.id} 
+                                onChange={(id) => { 
+                                    const s = ordenes.find(op => op.id === id); 
+                                    field.onChange(s ? {id: s.id!, numero: s.numero, descripcion: s.descripcion, fechaInicio: s.fechaInicio, fechaCierre: s.fechaCierre } : null);
+                                }} 
+                                placeholder="Seleccione una OP..." 
+                                notfoundtext="No encontrada" disabled={loading} /><FormMessage /></FormItem>)} />
                         </div>
                     </CardFooter>
                 </Card>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -34,6 +35,8 @@ const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: 
 const asignacionOPSchema = z.object({
     ordenProduccionId: z.string(),
     porcentaje: z.coerce.number(),
+    fechaInicio: z.date(),
+    fechaCierre: z.date(),
 });
 
 const asignacionGrupalOrdenesSchemaBase = z.object({
@@ -69,7 +72,15 @@ export default function AsignacionGrupalOrdenesPage() {
               : "No hay un ejercicio activo configurado.",
             path: ["fecha"],
           }
-        );
+        ).refine(data => {
+            // Check if assignment date is within the date range of ALL assigned OPs
+            return data.asignacionesOP.every(op => 
+                data.fecha >= op.fechaInicio && data.fecha <= op.fechaCierre
+            );
+        }, {
+            message: "La fecha de asignación está fuera del rango de fechas de al menos una de las Órdenes de Producción seleccionadas.",
+            path: ["fecha"],
+        });
       }, [activeEjercicio]);
 
     type AsignacionFormData = z.infer<typeof asignacionSchema>;

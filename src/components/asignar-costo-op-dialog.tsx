@@ -1,17 +1,18 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form";
+import { Form, FormControl, FormMessage, FormItem } from "@/components/ui/form";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CurrencyInput } from "@/components/currency-input";
+import { CurrencyInput } from "./currency-input";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "./loader";
 import type { OrdenProduccion } from "./orden-produccion-form-dialog";
@@ -19,7 +20,12 @@ import { Combobox, ComboboxOption } from "./ui/combobox";
 import { PlusCircle, Trash2 } from "lucide-react";
 
 const asignacionSchema = z.object({
-  ordenProduccion: z.object({ id: z.string(), label: z.string() }).nullable().refine(val => val !== null, "Requerido"),
+  ordenProduccion: z.object({ 
+      id: z.string(), 
+      label: z.string(),
+      fechaInicio: z.date(),
+      fechaCierre: z.date(),
+    }).nullable().refine(val => val !== null, "Requerido"),
   monto: z.coerce.number().positive("El monto debe ser mayor a cero."),
 });
 
@@ -36,6 +42,8 @@ const createFormSchema = (montoTotal: number) => z.object({
 export type AsignacionOP = {
     ordenProduccionId: string;
     porcentaje: number;
+    fechaInicio: Date;
+    fechaCierre: Date;
 };
 
 interface AsignarCostoOPDialogProps {
@@ -48,7 +56,7 @@ interface AsignarCostoOPDialogProps {
 
 export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAImputar, asignacionesPrevias }: AsignarCostoOPDialogProps) {
   const { toast } = useToast();
-  const [ordenes, setOrdenes] = useState<ComboboxOption[]>([]);
+  const [ordenes, setOrdenes] = useState<(OrdenProduccion & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
   const montoInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -62,26 +70,37 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     mode: "onChange",
   });
 
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, remove, update } = useFieldArray({
     control: form.control,
     name: "asignaciones",
+    keyName: "key", // Use a different name for the key to avoid conflicts
   });
   
   const fetchOrdenes = useCallback(async () => {
     setLoading(true);
     try {
-      const q = query(collection(db, "ordenesProduccion"), where("estado", "in", ["Planificada", "En Curso"]));
+      const q = query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"));
       const querySnapshot = await getDocs(q);
       const ordenesList = querySnapshot.docs
-        .map(doc => ({ id: doc.id, ...doc.data() } as OrdenProduccion))
+        .map(doc => ({ 
+            id: doc.id, 
+            ...doc.data(),
+            fechaInicio: (doc.data().fechaInicio as Timestamp).toDate(),
+            fechaCierre: (doc.data().fechaCierre as Timestamp).toDate(),
+        } as (OrdenProduccion & { id: string })))
         .sort((a,b)=>a.numero - b.numero)
-        .map(op => ({ value: op.id!, label: `${op.numero} - ${op.descripcion}` }));
+
       setOrdenes(ordenesList);
       
        const previas = asignacionesPrevias.map(p => {
-          const orden = ordenesList.find(o => o.value === p.ordenProduccionId);
+          const orden = ordenesList.find(o => o.id === p.ordenProduccionId);
           return {
-              ordenProduccion: orden ? { id: orden.value, label: orden.label } : null,
+              ordenProduccion: orden ? { 
+                  id: orden.id, 
+                  label: `${orden.numero} - ${orden.descripcion}`,
+                  fechaInicio: orden.fechaInicio,
+                  fechaCierre: orden.fechaCierre,
+                } : null,
               monto: (p.porcentaje / 100) * montoTotalAImputar,
           }
       });
@@ -108,16 +127,23 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     const resultado: AsignacionOP[] = data.asignaciones.map(a => ({
         ordenProduccionId: a.ordenProduccion!.id,
         porcentaje: montoTotalAImputar > 0 ? (a.monto / montoTotalAImputar) * 100 : 0,
+        fechaInicio: a.ordenProduccion!.fechaInicio,
+        fechaCierre: a.ordenProduccion!.fechaCierre,
     }));
     onSave(resultado);
     onOpenChange(false);
   }
 
   const handleOrdenChange = (index: number, value: string) => {
-    const selectedOrden = ordenes.find(o => o.value === value);
+    const selectedOrden = ordenes.find(o => o.id === value);
     if (selectedOrden) {
-        form.setValue(`asignaciones.${index}.ordenProduccion`, { id: selectedOrden.value, label: selectedOrden.label }, { shouldValidate: true });
-        // Focus the amount input for the current row
+        form.setValue(`asignaciones.${index}.ordenProduccion`, { 
+            id: selectedOrden.id, 
+            label: `${selectedOrden.numero} - ${selectedOrden.descripcion}`,
+            fechaInicio: selectedOrden.fechaInicio,
+            fechaCierre: selectedOrden.fechaCierre,
+        }, { shouldValidate: true });
+        
         setTimeout(() => {
             montoInputRefs.current[index]?.focus();
             montoInputRefs.current[index]?.select();
@@ -143,20 +169,20 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                     <TableHeader>
                         <TableRow>
                         <TableHead>Orden de Producción</TableHead>
-                        <TableHead className="w-[180px] text-right">Monto</TableHead>
+                        <TableHead className="w-[180px] text-right">Monto a Imputar</TableHead>
                         <TableHead className="w-[50px]"><span className="sr-only">Borrar</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {fields.map((field, index) => (
-                        <TableRow key={field.id}>
+                        <TableRow key={`${field.ordenProduccion?.id}-${index}`}>
                             <TableCell>
                                 <Controller
                                     control={form.control}
                                     name={`asignaciones.${index}.ordenProduccion`}
                                     render={({ field: controllerField }) => (
                                         <Combobox
-                                            options={ordenes}
+                                            options={ordenes.map(o => ({ value: o.id, label: `${o.numero} - ${o.descripcion}` }))}
                                             value={controllerField.value?.id}
                                             onChange={(value) => handleOrdenChange(index, value)}
                                             placeholder="Seleccione una OP..."

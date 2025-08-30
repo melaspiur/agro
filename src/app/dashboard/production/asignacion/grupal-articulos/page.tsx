@@ -1,10 +1,11 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, doc, Timestamp, writeBatch } from "firebase/firestore";
+import { collection, getDocs, doc, Timestamp, writeBatch, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
@@ -69,8 +70,15 @@ export default function AsignacionGrupalArticulosPage() {
               : "No hay un ejercicio activo configurado.",
             path: ["fecha"],
           }
-        );
-      }, [activeEjercicio]);
+        ).refine(data => {
+            const op = ordenes.find(o => o.id === data.ordenProduccionId);
+            if (!op) return true; // Let the required field validation handle this
+            return data.fecha >= op.fechaInicio && data.fecha <= op.fechaCierre;
+        }, {
+            message: "La fecha de asignación está fuera del rango de fechas de la Orden de Producción seleccionada.",
+            path: ["fecha"],
+        });
+      }, [activeEjercicio, ordenes]);
 
     type AsignacionFormData = z.infer<typeof asignacionSchema>;
     
@@ -96,13 +104,18 @@ export default function AsignacionGrupalArticulosPage() {
             const [articulosSnap, almacenesSnap, opSnap, ejSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
                 getDocs(collection(db, "almacenes")),
-                getDocs(collection(db, "ordenesProduccion")),
+                getDocs(query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"))),
                 getDocs(collection(db, "ejercicios")),
             ]);
 
             setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
-            setOrdenes(opSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrdenProduccion)).filter(op => op.estado === "En Curso" || op.estado === "Planificada").sort((a,b)=>a.numero - b.numero));
+            setOrdenes(opSnap.docs.map(doc => ({ 
+                id: doc.id, 
+                ...doc.data(),
+                fechaInicio: (doc.data().fechaInicio as Timestamp).toDate(),
+                fechaCierre: (doc.data().fechaCierre as Timestamp).toDate(),
+            } as OrdenProduccion)).sort((a,b)=>a.numero - b.numero));
 
             const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
             const active = ejerciciosList.find(e => e.activado);
@@ -197,7 +210,7 @@ export default function AsignacionGrupalArticulosPage() {
                                         <TableCell><Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: f }) => (<Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={f.value?.id} onChange={(id) => { const s = articulos.find(a => a.id === id); f.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : null);}} placeholder="Artículo..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.precio`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
-                                        <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...f} value={f.value ?? ''} />} /></TableCell>
+                                        <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...f} value={f.value ?? ''} /> } /></TableCell>
                                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} disabled={fields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                     </TableRow>
                                 ))}
