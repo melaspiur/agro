@@ -140,7 +140,12 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
       } : {
         numero: undefined,
         descripcion: "",
+        loteId: "",
+        tipoProduccionId: "",
         campana: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
+        superficie: undefined,
+        fechaInicio: new Date(),
+        fechaCierre: new Date(),
         estado: "Planificada",
       });
     }
@@ -184,7 +189,7 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
                 </FormItem>
               )}
             />
-            <FormField control={form.control} name="tipoProduccionId" render={({ field }) => (<FormItem><FormLabel>Cultivo / Tipo de Producción</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}><FormControl><SelectTrigger><SelectValue placeholder={loading ? "Cargando..." : "Selecciona un tipo"} /></SelectTrigger></FormControl><SelectContent>{tipos.map(t => (<SelectItem key={t.id} value={t.id!}>{t.codigo} - {t.nombre}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
+            <FormField control={form.control} name="tipoProduccionId" render={({ field }) => (<FormItem><FormLabel>Cultivo / Tipo de Producción</FormLabel><Select onValueChange={field.onChange} value={field.value} defaultValue={field.value} disabled={loading}><FormControl><SelectTrigger><SelectValue placeholder={loading ? "Cargando..." : "Selecciona un tipo"} /></SelectTrigger></FormControl><SelectContent>{tipos.map(t => (<SelectItem key={t.id} value={t.id!}>{t.codigo} - {t.nombre}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
              <div className="grid grid-cols-2 gap-4">
                  <FormField control={form.control} name="superficie" render={({ field }) => (<FormItem><FormLabel>Superficie (ha)</FormLabel><FormControl><Input type="number" placeholder="60" {...field} /></FormControl><FormMessage /></FormItem>)} />
                 <FormField control={form.control} name="estado" render={({ field }) => (<FormItem><FormLabel>Estado</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Selecciona un estado" /></SelectTrigger></FormControl><SelectContent>{["Planificada", "En Curso", "Cosechada", "Cerrada"].map(e => (<SelectItem key={e} value={e}>{e}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
