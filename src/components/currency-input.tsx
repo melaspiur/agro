@@ -66,6 +66,7 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation(); // Stop the event from bubbling up to the form
       e.currentTarget.blur();
     }
   };
