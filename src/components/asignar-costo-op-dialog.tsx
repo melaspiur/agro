@@ -33,9 +33,9 @@ const createFormSchema = (montoTotal: number) => z.object({
 }).refine(data => {
     const totalAsignado = data.asignaciones.reduce((sum, item) => sum + (item.monto || 0), 0);
     // Permitir una pequeña diferencia por redondeos
-    return Math.abs(totalAsignado - montoTotal) < 0.01 || totalAsignado < montoTotal;
+    return Math.abs(totalAsignado - montoTotal) < 0.01;
 }, {
-    message: `La suma de los montos no puede superar el total de ${montoTotal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`,
+    message: `La suma de los montos debe ser igual al total de ${montoTotal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`,
     path: ["asignaciones"],
 });
 
@@ -116,9 +116,14 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     const seleccionadas = newAsignaciones.filter(a => a.seleccionada);
     const montoIgual = seleccionadas.length > 0 ? montoTotalAImputar / seleccionadas.length : 0;
     
-    newAsignaciones.forEach(a => {
-        a.monto = a.seleccionada ? montoIgual : 0;
-        a.porcentaje = a.seleccionada && montoTotalAImputar > 0 ? (a.monto / montoTotalAImputar) * 100 : 0;
+    newAsignaciones.forEach((a, i) => {
+        if (a.seleccionada) {
+            a.monto = montoIgual;
+            a.porcentaje = montoTotalAImputar > 0 ? (montoIgual / montoTotalAImputar) * 100 : 0;
+        } else {
+            a.monto = 0; // Ensure monto is zero if not selected
+            a.porcentaje = 0;
+        }
     });
 
     replace(newAsignaciones);
@@ -150,7 +155,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
         <DialogHeader>
           <DialogTitle>Asignar Costo a Órdenes de Producción</DialogTitle>
           <DialogDescription>
-            Seleccione las órdenes e indique el monto a imputar en cada una. El total no puede exceder ${montoTotalAImputar.toLocaleString('es-AR')}.
+            Seleccione las órdenes e indique el monto a imputar en cada una. El total debe ser igual a ${montoTotalAImputar.toLocaleString('es-AR')}.
           </DialogDescription>
         </DialogHeader>
         {loading ? <Loader /> : (

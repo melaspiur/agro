@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Input } from '@/components/ui/input';
 
 interface CurrencyInputProps {
@@ -10,53 +10,21 @@ interface CurrencyInputProps {
 }
 
 export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, disabled }) => {
-  const [displayValue, setDisplayValue] = useState(String(value || ''));
-  const [isFocused, setIsFocused] = useState(false);
-
-  useEffect(() => {
-    // This effect ensures that if the value is changed externally (e.g., by form.reset),
-    // the display value updates accordingly, but only when not focused to avoid disrupting user input.
-    if (!isFocused) {
-      setDisplayValue(
-        new Intl.NumberFormat('es-AR', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        }).format(value || 0)
-      );
-    }
-  }, [value, isFocused]);
-
-  const handleFocus = () => {
-    setIsFocused(true);
-    // When focusing, show the raw number for easier editing.
-    setDisplayValue(String(value || '').replace('.', ','));
-  };
-
-  const handleBlur = () => {
-    setIsFocused(false);
-    // On blur, format the value to currency string for display.
-    setDisplayValue(
-      new Intl.NumberFormat('es-AR', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(value || 0)
-    );
-  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
     
-    // Allow only numbers, a comma, or a period.
-    if (/^-?[\d,.]*$/.test(rawValue)) {
-      setDisplayValue(rawValue); // Update display to show what user is typing.
-      
+    // Allows numbers, one comma or one period.
+    if (/^-?[\d.,]*$/.test(rawValue)) {
+      // Replace comma with a period for floating point parsing
       const normalizedValue = rawValue.replace(',', '.');
       const numericValue = parseFloat(normalizedValue);
 
       if (!isNaN(numericValue)) {
-        onChange(numericValue); // Propagate valid number change to the parent form.
-      } else if (rawValue === '' || rawValue === '-' || rawValue === ',' || rawValue === '.') {
-        onChange(0); // Treat incomplete inputs as 0.
+        onChange(numericValue);
+      } else if (rawValue === '' || rawValue === '-') {
+        // Allow clearing the input or starting a negative number
+        onChange(0);
       }
     }
   };
@@ -73,13 +41,12 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, d
     <Input
       type="text"
       inputMode="decimal"
-      value={displayValue}
+      value={value || ''}
       onChange={handleChange}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       disabled={disabled}
       className="text-right"
+      placeholder="0.00"
     />
   );
 };
