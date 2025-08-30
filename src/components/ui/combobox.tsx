@@ -58,14 +58,30 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
         <Command>
           <CommandInput placeholder={placeholder} />
           <CommandList>
-            <CommandEmpty>{notfoundtext}</CommandEmpty>
+            <CommandEmpty>{notfoundtext || "Ninguno"}</CommandEmpty>
             <CommandGroup>
+               <CommandItem
+                  key="--none--"
+                  value="--ninguno--"
+                  onSelect={() => {
+                    onChange("")
+                    setOpen(false)
+                  }}
+                >
+                  <Check
+                    className={cn(
+                      "mr-2 h-4 w-4",
+                      !value ? "opacity-100" : "opacity-0"
+                    )}
+                  />
+                  – Ninguno –
+                </CommandItem>
               {options.map((option) => (
                 <CommandItem
                   key={option.value}
                   value={option.label}
                   onSelect={() => {
-                    onChange(option.value === value ? "" : option.value)
+                    onChange(option.value)
                     setOpen(false)
                   }}
                 >
