@@ -1,4 +1,3 @@
-
 "use client";
 
 import React from 'react';
@@ -11,53 +10,34 @@ interface CurrencyInputProps {
 }
 
 export const CurrencyInput: React.FC<CurrencyInputProps> = ({ value, onChange, disabled }) => {
-
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawValue = e.target.value;
-    
-    if (rawValue === '' || rawValue === '-') {
-        onChange(0);
-        return;
+    const valueAsString = e.target.value;
+    // Si el campo está vacío o solo contiene un punto, se trata como 0 para evitar errores,
+    // permitiendo al usuario empezar a escribir decimales.
+    if (valueAsString === '' || valueAsString === '.') {
+      onChange(0);
+      return;
     }
-    
-    // Allows numbers, one comma or one period.
-    if (/^-?[\d.,]*$/.test(rawValue)) {
-      // Replace comma with a period for floating point parsing
-      const normalizedValue = rawValue.replace(',', '.');
-      const numericValue = parseFloat(normalizedValue);
-
-      if (!isNaN(numericValue)) {
-        onChange(numericValue);
-      }
+    const numericValue = parseFloat(valueAsString);
+    if (!isNaN(numericValue)) {
+      onChange(numericValue);
     }
   };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-  
-  const displayValue = () => {
-    if (value === null || value === undefined || isNaN(value)) {
-        return '';
-    }
-    return String(value);
-  }
 
   return (
     <Input
-      type="text"
-      inputMode="decimal"
-      value={displayValue()}
+      type="number"
+      value={value === null || isNaN(value) ? '' : value}
       onChange={handleChange}
-      onKeyDown={handleKeyDown}
       disabled={disabled}
       className="text-right"
       placeholder="0.00"
+      step="any" // Permite cualquier número decimal
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+        }
+      }}
     />
   );
 };
-
-    
