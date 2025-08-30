@@ -8,7 +8,7 @@ import { DashboardNav } from "@/components/dashboard-nav";
 import { UserNav } from "@/components/user-nav";
 import { Button } from "@/components/ui/button";
 import { PanelLeft } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import Loader from "@/components/loader";
 import { Logo } from "@/components/logo";
 
@@ -51,9 +51,10 @@ export default function DashboardLayout({
                 </Button>
             </SheetTrigger>
             <SheetContent side="left" className="flex flex-col p-0">
-                <div className="p-4 border-b">
-                    <Logo companyName={company?.name} />
-                </div>
+                <SheetHeader className="p-4 border-b">
+                  <SheetTitle className="sr-only">Menú de Navegación</SheetTitle>
+                  <Logo companyName={company?.name} />
+                </SheetHeader>
                 <DashboardNav isMobile />
             </SheetContent>
             </Sheet>
