@@ -15,9 +15,11 @@ import { useCompany } from "@/context/company-context";
 import { CompanyFormDialog, CompanyFormData } from "@/components/company-form-dialog";
 import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { useAuth } from "@/context/auth-context";
 
 export default function SetupPage() {
-  const { companies, loading: contextLoading, fetchCompanies } = useCompany();
+  const { user, loading: authLoading } = useAuth();
+  const { companies, loading: contextLoading, fetchCompanies, company: currentCompany } = useCompany();
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -26,6 +28,13 @@ export default function SetupPage() {
   const [companyToDelete, setCompanyToDelete] = useState<CompanyFormData | null>(null);
   const { toast } = useToast();
   const router = useRouter();
+
+  useEffect(() => {
+    if (!authLoading && (!user || currentCompany?.id !== AGROMEL_DEFAULT_CONFIG.id)) {
+      toast({ title: "Acceso Denegado", description: "Debe iniciar sesión en la empresa principal para acceder a la configuración.", variant: "destructive" });
+      router.replace('/dashboard');
+    }
+  }, [user, authLoading, currentCompany, router, toast]);
   
   const seedDatabase = useCallback(async () => {
     setSeeding(true);
@@ -98,13 +107,14 @@ export default function SetupPage() {
   const handleSaveCompany = async (companyData: Omit<CompanyFormData, 'isNew'>) => {
     try {
         const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
-        const docRef = doc(db, "companies_config", companyData.id);
         
         if (selectedCompany) { // Editing
+            const docRef = doc(db, "companies_config", companyData.id);
             await updateDoc(docRef, companyData);
             toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido actualizada.` });
         } else { // Creating
-            await addDoc(collection(db, "companies_config"), companyData);
+            const docRef = doc(collection(db, "companies_config"), companyData.id);
+            await writeBatch(db).set(docRef, companyData).commit();
             toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido creada.` });
         }
         await fetchCompanies();
@@ -117,10 +127,14 @@ export default function SetupPage() {
   
   const existingCompanyIds = companies.map(c => c.id);
 
+  if (authLoading || loading) {
+    return <Loader />;
+  }
+
   return (
     <div className="container mx-auto p-4 md:p-8">
        <div className="flex items-center gap-4 mb-8">
-            <Button variant="outline" size="icon" onClick={() => router.push('/')}>
+            <Button variant="outline" size="icon" onClick={() => router.push('/dashboard')}>
                 <ArrowLeft className="h-4 w-4" />
             </Button>
             <h1 className="text-3xl font-bold tracking-tight">Configurar Programa</h1>
