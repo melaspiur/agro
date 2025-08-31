@@ -64,7 +64,7 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
                <CommandItem
                   key="--none--"
                   value=""
-                  onSelect={(currentValue) => {
+                  onSelect={() => {
                     onChange("")
                     setOpen(false)
                   }}
@@ -80,9 +80,9 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
               {options.map((option) => (
                 <CommandItem
                   key={option.value}
-                  value={option.value}
-                  onSelect={(currentValue) => {
-                    onChange(currentValue === value ? "" : currentValue)
+                  value={option.label}
+                  onSelect={() => {
+                    onChange(option.value === value ? "" : option.value)
                     setOpen(false)
                   }}
                 >
