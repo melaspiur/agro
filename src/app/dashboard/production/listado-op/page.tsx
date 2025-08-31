@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -28,11 +29,21 @@ import { Lote } from "@/components/lote-form-dialog";
 import { TipoProduccion } from "@/components/tipo-produccion-form-dialog";
 import { Campo } from "@/components/campo-form-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { fetchDocsInBatches } from "@/lib/utils";
+
+type ReportData = OrdenProduccion & {
+    costoTotal: number;
+}
+
 
 export default function ListadoOpEnCursoPage() {
-  const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
+  const [ordenes, setOrdenes] = useState<ReportData[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  
+  const formatCurrency = (value: number) => {
+    return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+  }
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -67,7 +78,30 @@ export default function ListadoOpEnCursoPage() {
               fechaCierre: data.fechaCierre.toDate(),
           }
       });
-      setOrdenes(ordenesList);
+      
+      if (ordenesList.length === 0) {
+        setOrdenes([]);
+        setLoading(false);
+        return;
+      }
+
+      const opIds = ordenesList.map(op => op.id!);
+      const movsSnap = await fetchDocsInBatches(opIds, "MovimientoCostoOP", "ordenProduccionId");
+      
+      const costosMap = new Map<string, number>();
+      movsSnap.forEach(doc => {
+          const mov = doc.data();
+          const costo = (mov.cantidad || 0) * (mov.costoUnitario || 0);
+          costosMap.set(mov.ordenProduccionId, (costosMap.get(mov.ordenProduccionId) || 0) + costo);
+      });
+
+      const finalData = ordenesList.map(op => ({
+          ...op,
+          costoTotal: costosMap.get(op.id!) || 0,
+      })).sort((a,b) => a.numero - b.numero);
+
+
+      setOrdenes(finalData);
 
     } catch (error: any) {
       console.error("Error fetching data: ", error);
@@ -90,7 +124,7 @@ export default function ListadoOpEnCursoPage() {
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.text("Listado de Órdenes de Producción en Curso", 14, 16);
     (doc as any).autoTable({
-      head: [['N°', 'Descripción', 'Campaña', 'Lote / Campo', 'Cultivo', 'Superficie', 'F. Inicio', 'F. Cierre', 'Estado']],
+      head: [['N°', 'Descripción', 'Campaña', 'Lote / Campo', 'Tipo', 'Superficie (Has.)', 'Estado', 'Costo Total']],
       body: sortedOrdenes.map(o => [
         o.numero,
         o.descripcion,
@@ -98,9 +132,8 @@ export default function ListadoOpEnCursoPage() {
         o.loteNombre,
         o.tipoProduccionNombre,
         o.superficie.toLocaleString('es-AR'),
-        format(o.fechaInicio, 'dd/MM/yyyy'),
-        format(o.fechaCierre, 'dd/MM/yyyy'),
         o.estado,
+        formatCurrency(o.costoTotal)
       ]),
       startY: 20,
     });
@@ -114,11 +147,10 @@ export default function ListadoOpEnCursoPage() {
         'Descripción': o.descripcion,
         'Campaña': o.campana,
         'Lote / Campo': o.loteNombre,
-        'Cultivo': o.tipoProduccionNombre,
-        'Superficie (ha)': o.superficie,
-        'Fecha Inicio': format(o.fechaInicio, 'dd/MM/yyyy'),
-        'Fecha Cierre': format(o.fechaCierre, 'dd/MM/yyyy'),
+        'Tipo': o.tipoProduccionNombre,
+        'Superficie (Has.)': o.superficie,
         'Estado': o.estado,
+        'Costo Total': o.costoTotal,
       }))
     );
     const workbook = XLSX.utils.book_new();
@@ -155,15 +187,16 @@ export default function ListadoOpEnCursoPage() {
               <TableHead>Descripción</TableHead>
               <TableHead>Campaña</TableHead>
               <TableHead>Lote / Campo</TableHead>
-              <TableHead>Cultivo</TableHead>
-              <TableHead>Superficie (ha)</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead>Superficie (Has.)</TableHead>
               <TableHead>Estado</TableHead>
+              <TableHead className="text-right">Costo Total</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={7}>
+                    <TableCell colSpan={8}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -179,11 +212,12 @@ export default function ListadoOpEnCursoPage() {
                   <TableCell>{orden.tipoProduccionNombre}</TableCell>
                   <TableCell>{orden.superficie.toLocaleString('es-AR')}</TableCell>
                   <TableCell>{orden.estado}</TableCell>
+                  <TableCell className="text-right font-mono font-bold">{formatCurrency(orden.costoTotal)}</TableCell>
                 </TableRow>
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={7} className="text-center h-48">
+                    <TableCell colSpan={8} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron órdenes en curso</h3>
