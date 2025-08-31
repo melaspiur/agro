@@ -39,7 +39,7 @@ const setupFormSchema = z.object({
 });
 
 export default function SetupPage() {
-  const { companies, loading, setCompanies } = useCompany();
+  const { companies, loading, setCompanies, fetchCompanies } = useCompany();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -91,19 +91,23 @@ export default function SetupPage() {
     try {
         const { db } = getFirebaseInstances(primaryCompany);
         const batch = writeBatch(db);
-
-        // First, update localStorage to reflect changes immediately on the client
-        setCompanies(data.companies);
-
-        // Then, save the entire configuration to the Firestore of the primary company
+        
         const configCollectionRef = collection(db, "companies_config");
         
+        // Clear existing docs before writing new ones to handle deletions
+        const existingDocsSnap = await getDocs(configCollectionRef);
+        existingDocsSnap.forEach(doc => batch.delete(doc.ref));
+
+        // Set new docs
         data.companies.forEach(comp => {
             const docRef = doc(configCollectionRef, comp.id);
             batch.set(docRef, comp);
         });
 
         await batch.commit();
+        
+        // Update localStorage to reflect changes immediately
+        setCompanies(data.companies);
         
         toast({ title: 'Éxito', description: 'Configuración de empresas guardada.' });
         router.push('/');
@@ -173,7 +177,7 @@ export default function SetupPage() {
                         <CardContent className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={index===0} /></FormControl><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={field.value === 'agromel'} /></FormControl><FormMessage /></FormItem>)} />
                                 <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                             </div>
                             <p className="font-medium text-sm pt-4">Configuración de Firebase</p>
