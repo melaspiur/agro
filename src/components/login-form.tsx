@@ -5,8 +5,8 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { useState } from "react";
+import { Info } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +26,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
@@ -90,6 +91,16 @@ export function LoginForm() {
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
           <CardContent className="space-y-4">
+            {company?.cuit === '20222222223' && (
+              <Alert>
+                <Info className="h-4 w-4" />
+                <AlertTitle>Datos de Ingreso</AlertTitle>
+                <AlertDescription>
+                  <p><strong>Correo:</strong> martin@laspiur.com.ar</p>
+                  <p><strong>Contraseña:</strong> 222222</p>
+                </AlertDescription>
+              </Alert>
+            )}
             <FormField
               control={form.control}
               name="email"
@@ -121,12 +132,6 @@ export function LoginForm() {
             <Button type="submit" className="w-full" loading={loading}>
               Iniciar Sesión
             </Button>
-            <p className="text-sm text-muted-foreground">
-              ¿No tienes una cuenta?{" "}
-              <Link href="/signup" className="text-primary hover:underline">
-                Regístrate
-              </Link>
-            </p>
           </CardFooter>
         </form>
       </Form>
