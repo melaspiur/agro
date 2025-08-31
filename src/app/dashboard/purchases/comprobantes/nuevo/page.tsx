@@ -68,18 +68,10 @@ const detalleSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["cuenta"],
+      path: ["asignacionesOP"],
     });
   }
 
-  if (!hasArticulo && !(hasOP)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Debe seleccionar un Artículo o asignar a una OP.",
-      path: ["cuenta"],
-    });
-  }
-  
   if (hasArticulo && !data.almacen) {
      ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -350,9 +342,9 @@ export default function ComprobanteCompraPage() {
     }
   }
   
-  const handleAssignSave = (asignaciones: AsignacionOP[]) => {
+   const handleAssignSave = (asignaciones: AsignacionOP[]) => {
       if (detalleIndexToAssign !== null) {
-          form.setValue(`detalles.${indexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
+          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
           setDetalleIndexToAssign(null);
       }
       setIsAssignDialogOpen(false);
@@ -559,5 +551,6 @@ export default function ComprobanteCompraPage() {
     </>
   );
 }
+
 
 

@@ -94,15 +94,7 @@ const detalleSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["cuenta"], 
-    });
-  }
-
-  if (!hasArticulo && !hasOP) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Debe seleccionar un Artículo o asignar a una OP.",
-      path: ["cuenta"],
+      path: ["asignacionesOP"],
     });
   }
 
@@ -364,20 +356,15 @@ export default function ModificarComprobantePage() {
             Aplicacion: editingComprobante.Aplicacion || 0,
         });
 
-        // Delete old details and annexes
-        const [oldDetallesSnap, oldAnexosSnap] = await Promise.all([
+        const [oldDetallesSnap, oldAnexosSnap, oldMovsSnap] = await Promise.all([
             getDocs(query(collection(db, "DetalleCompra"), where("compraId", "==", editingComprobante.id))),
-            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id)))
+            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id))),
+            getDocs(query(collection(db, "MovimientoCostoOP"), where("comprobanteId", "==", editingComprobante.id)))
         ]);
         oldDetallesSnap.forEach(d => batch.delete(d.ref));
         oldAnexosSnap.forEach(a => batch.delete(a.ref));
-
-        // Delete old cost movements related to this invoice
-        const oldMovsSnap = await getDocs(query(collection(db, "MovimientoCostoOP"), where("comprobanteId", "==", editingComprobante.id)));
         oldMovsSnap.forEach(mov => batch.delete(mov.ref));
 
-
-        // Add new details, annexes, and cost movements
         data.detalles.forEach(detalle => {
             const detalleRef = doc(collection(db, "DetalleCompra"));
             batch.set(detalleRef, {
@@ -421,7 +408,7 @@ export default function ModificarComprobantePage() {
         await batch.commit();
         toast({ title: "Éxito", description: "El comprobante ha sido actualizado." });
         setView('list');
-        handleProveedorSelect(editingComprobante.proveedorId); // Refresh list
+        handleProveedorSelect(editingComprobante.proveedorId);
     } catch (error) {
         console.error("Error updating document: ", error);
         toast({ title: "Error", description: "No se pudo actualizar el comprobante.", variant: "destructive" });
@@ -435,9 +422,9 @@ export default function ModificarComprobantePage() {
     setIsSaving(true);
     try {
         const batch = writeBatch(db);
-        // Delete main document
+        
         batch.delete(doc(db, "ComprobanteCompra", editingComprobante.id));
-        // Delete details and annexes
+
         const [oldDetallesSnap, oldAnexosSnap, oldMovsSnap] = await Promise.all([
             getDocs(query(collection(db, "DetalleCompra"), where("compraId", "==", editingComprobante.id))),
             getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id))),
@@ -767,6 +754,7 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
+
 
 
 
