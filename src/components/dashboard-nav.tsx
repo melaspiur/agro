@@ -208,6 +208,10 @@ const menuItems = [
     href: "/dashboard/informes",
     subItems: [
       {
+        href: "/dashboard/informes/listado-op",
+        label: "Listado de OP",
+      },
+      {
         href: "/dashboard/informes/libro-iva",
         label: "Libro de IVA",
       },
