@@ -175,7 +175,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                     </TableHeader>
                     <TableBody>
                         {fields.map((field, index) => (
-                        <TableRow key={`${field.ordenProduccion?.id}-${index}`}>
+                        <TableRow key={`${field.key}`}>
                             <TableCell>
                                 <Controller
                                     control={form.control}
@@ -197,7 +197,8 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                                     name={`asignaciones.${index}.monto`}
                                     render={({ field: controllerField }) => (
                                        <CurrencyInput 
-                                            {...controllerField}
+                                            value={controllerField.value}
+                                            onChange={controllerField.onChange}
                                             ref={(el) => (montoInputRefs.current[index] = el)}
                                        />
                                     )}

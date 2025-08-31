@@ -154,7 +154,7 @@ export default function ModificarAsignacionPage() {
                                                 <TableCell>{format(mov.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
                                                 <TableCell>{mov.concepto}</TableCell>
                                                 <TableCell>{mov.articuloNombre}</TableCell>
-                                                <TableCell className="text-right">{mov.cantidad?.toLocaleString('es-AR')}</TableCell>
+                                                <TableCell className="text-right">{(mov.cantidad ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                                                 <TableCell className="text-right font-medium">{((mov.cantidad || 0) * (mov.costoUnitario || 0)).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
                                                 <TableCell>
                                                      <DropdownMenu>
