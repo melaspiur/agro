@@ -63,6 +63,7 @@ const menuItems = [
             { href: "/dashboard/production/asignacion/individual", label: "Individual" },
             { href: "/dashboard/production/asignacion/grupal-articulos", label: "Grupal Artículos" },
             { href: "/dashboard/production/asignacion/grupal-ordenes", label: "Grupal Ordenes" },
+            { href: "/dashboard/production/asignacion/modificar", label: "Modificar Asignaciones" },
         ]
       }
     ],
