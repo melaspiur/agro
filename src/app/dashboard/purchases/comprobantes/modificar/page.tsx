@@ -15,14 +15,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft, Link2 } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft } from "lucide-react";
 import { format, parse, startOfMonth, lastDayOfMonth } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "@/components/ui/combobox";
 import Loader from "@/components/loader";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { AsignarCostoOPDialog, AsignacionOP } from "@/components/asignar-costo-op-dialog";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { ComprobanteAfip } from "@/components/comprobante-afip-form-dialog";
@@ -56,7 +55,7 @@ type ComprobanteCompra = {
     Aplicacion: number;
     createdAt: Timestamp;
 };
-type DetalleCompra = { id?: string; compraId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuentaId: string, cuentaNombre: string, cuentaCodigo: string, articuloId: string, articuloNombre: string, articuloCodigo: string, almacenId: string, almacenNombre: string, almacenCodigo: number, asignacionesOP?: AsignacionOP[] };
+type DetalleCompra = { id?: string; compraId: string; cantidad: number; unitario: number; tasaIva: number; exento: number; descripcion: string; cuentaId: string, cuentaNombre: string, cuentaCodigo: string, articuloId: string, articuloNombre: string, articuloCodigo: string, almacenId: string, almacenNombre: string, almacenCodigo: number };
 type AnexoCompra = { id?: string; compraId: string; importe: number; percepcionId: string; percepcionNombre: string; percepcionCodigo: number; };
 
 
@@ -68,13 +67,6 @@ const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo:
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
-const asignacionOPSchema = z.object({
-    ordenProduccionId: z.string(),
-    porcentaje: z.coerce.number(),
-    fechaInicio: z.date(),
-    fechaCierre: z.date(),
-});
-
 const detalleSchema = z.object({
   id: z.string().optional(),
   cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, { message: "Debe seleccionar una cuenta." }),
@@ -85,20 +77,8 @@ const detalleSchema = z.object({
   unitario: z.coerce.number().min(0),
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
-  asignacionesOP: z.array(asignacionOPSchema).optional().default([]),
 }).superRefine((data, ctx) => {
-  const hasArticulo = !!data.articulo;
-  const hasOP = data.asignacionesOP && data.asignacionesOP.length > 0;
-
-  if (hasArticulo && hasOP) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["asignacionesOP"],
-    });
-  }
-
-  if (hasArticulo && !data.almacen) {
+  if (data.articulo && !data.almacen) {
      ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "Debe seleccionar un Almacén si selecciona un Artículo.",
@@ -153,9 +133,7 @@ export default function ModificarComprobantePage() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [manualDateInput, setManualDateInput] = useState('');
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
-  const [detalleIndexToAssign, setDetalleIndexToAssign] = useState<number | null>(null);
-
+  
   // Schema with exercise validation
   const comprobanteSchema = useMemo(() => {
     return comprobanteSchemaBase.refine(
@@ -299,8 +277,7 @@ export default function ModificarComprobantePage() {
                 cantidad: d.cantidad,
                 unitario: d.unitario,
                 tasaIva: d.tasaIva,
-                exento: d.exento,
-                asignacionesOP: d.asignacionesOP || [],
+                exento: d.exento
             };
         }),
         percepciones: anexosData.map(a => {
@@ -342,6 +319,15 @@ export default function ModificarComprobantePage() {
         const batch = writeBatch(db);
         const comprobanteRef = doc(db, "ComprobanteCompra", editingComprobante.id);
         
+        // Delete old details and annexes
+        const oldDetallesQuery = query(collection(db, "DetalleCompra"), where("compraId", "==", editingComprobante.id));
+        const oldAnexosQuery = query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id));
+        const [oldDetallesSnap, oldAnexosSnap] = await Promise.all([getDocs(oldDetallesQuery), getDocs(oldAnexosQuery)]);
+        
+        oldDetallesSnap.forEach(d => batch.delete(d.ref));
+        oldAnexosSnap.forEach(a => batch.delete(a.ref));
+
+        // Update main document
         batch.update(comprobanteRef, {
             proveedorId: data.proveedor!.id,
             proveedorNombre: data.proveedor!.nombre,
@@ -356,15 +342,7 @@ export default function ModificarComprobantePage() {
             Aplicacion: editingComprobante.Aplicacion || 0,
         });
 
-        const [oldDetallesSnap, oldAnexosSnap, oldMovsSnap] = await Promise.all([
-            getDocs(query(collection(db, "DetalleCompra"), where("compraId", "==", editingComprobante.id))),
-            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id))),
-            getDocs(query(collection(db, "MovimientoCostoOP"), where("comprobanteId", "==", editingComprobante.id)))
-        ]);
-        oldDetallesSnap.forEach(d => batch.delete(d.ref));
-        oldAnexosSnap.forEach(a => batch.delete(a.ref));
-        oldMovsSnap.forEach(mov => batch.delete(mov.ref));
-
+        // Add new details
         data.detalles.forEach(detalle => {
             const detalleRef = doc(collection(db, "DetalleCompra"));
             batch.set(detalleRef, {
@@ -373,27 +351,10 @@ export default function ModificarComprobantePage() {
                 articuloId: detalle.articulo?.id || null, articuloNombre: detalle.articulo?.nombre || '', articuloCodigo: detalle.articulo?.codigo || '',
                 almacenId: detalle.almacen?.id || null, almacenNombre: detalle.almacen?.nombre || '', almacenCodigo: detalle.almacen?.codigo || 0,
                 descripcion: detalle.descripcion || '', cantidad: detalle.cantidad, unitario: detalle.unitario, tasaIva: detalle.tasaIva, exento: detalle.exento,
-                asignacionesOP: detalle.asignacionesOP || []
-            });
-
-            const costoTotalItem = (detalle.cantidad * detalle.unitario) + (detalle.cantidad * detalle.unitario * detalle.tasaIva / 100) + detalle.exento;
-            (detalle.asignacionesOP || []).forEach(asignacion => {
-                 if (asignacion.porcentaje > 0) {
-                    const movRef = doc(collection(db, "MovimientoCostoOP"));
-                    batch.set(movRef, {
-                        ordenProduccionId: asignacion.ordenProduccionId,
-                        fecha: Timestamp.fromDate(data.fecha),
-                        concepto: `Factura ${data.tipoComprobante?.nombre} N° ${data.numero}`,
-                        comprobanteId: editingComprobante.id,
-                        articuloId: detalle.articulo?.id || null,
-                        articuloNombre: detalle.articulo?.nombre || '',
-                        cantidad: detalle.cantidad * (asignacion.porcentaje / 100),
-                        costoTotal: costoTotalItem * (asignacion.porcentaje / 100)
-                    });
-                }
             });
         });
 
+        // Add new annexes
         data.percepciones.forEach(p => {
           if (p.percepcion && typeof p.importe === 'number' && p.importe > 0) {
             const anexoRef = doc(collection(db, "AnexoCompra"));
@@ -425,14 +386,12 @@ export default function ModificarComprobantePage() {
         
         batch.delete(doc(db, "ComprobanteCompra", editingComprobante.id));
 
-        const [oldDetallesSnap, oldAnexosSnap, oldMovsSnap] = await Promise.all([
+        const [oldDetallesSnap, oldAnexosSnap] = await Promise.all([
             getDocs(query(collection(db, "DetalleCompra"), where("compraId", "==", editingComprobante.id))),
-            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id))),
-            getDocs(query(collection(db, "MovimientoCostoOP"), where("comprobanteId", "==", editingComprobante.id)))
+            getDocs(query(collection(db, "AnexoCompra"), where("compraId", "==", editingComprobante.id)))
         ]);
         oldDetallesSnap.forEach(d => batch.delete(d.ref));
         oldAnexosSnap.forEach(a => batch.delete(a.ref));
-        oldMovsSnap.forEach(mov => batch.delete(mov.ref));
 
         await batch.commit();
         toast({ title: "Eliminado", description: "El comprobante ha sido eliminado." });
@@ -483,20 +442,6 @@ export default function ModificarComprobantePage() {
     setIsCalendarOpen(false);
   };
   
-  const openAssignDialog = (index: number) => {
-    setDetalleIndexToAssign(index);
-    setIsAssignDialogOpen(true);
-  };
-  
-   const handleAssignSave = (asignaciones: AsignacionOP[]) => {
-      if (detalleIndexToAssign !== null) {
-          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
-          setDetalleIndexToAssign(null);
-      }
-      setIsAssignDialogOpen(false);
-  }
-
-
   if (loading && view === 'list') {
       return <Loader />;
   }
@@ -648,21 +593,11 @@ export default function ModificarComprobantePage() {
                                 </TableRow>
                                 <TableRow>
                                     <TableCell className="pl-8 py-4">
-                                        <div className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
+                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
                                             <FormItem><FormLabel>Cantidad</FormLabel><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <FormField
-                                                control={form.control}
-                                                name={`detalles.${index}.asignacionesOP`}
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
                                     </TableCell>
@@ -674,7 +609,7 @@ export default function ModificarComprobantePage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null, asignacionesOP: [] })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
              </CardContent>
           </Card>
           
@@ -714,7 +649,6 @@ export default function ModificarComprobantePage() {
                             <Button type="button" variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>Eliminar</Button>
                             <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Cambios</Button>
                         </div>
-                        <FormMessage>{form.formState.errors.root?.message}</FormMessage>
                     </CardFooter>
                 </Card>
             </div>
@@ -737,24 +671,8 @@ export default function ModificarComprobantePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {detalleIndexToAssign !== null && (
-        <AsignarCostoOPDialog
-            open={isAssignDialogOpen}
-            onOpenChange={setIsAssignDialogOpen}
-            onSave={handleAssignSave}
-            montoTotalAImputar={
-                (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario)
-                + (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario * watchDetalles[detalleIndexToAssign].tasaIva / 100)
-                + watchDetalles[detalleIndexToAssign].exento
-            }
-            asignacionesPrevias={watchDetalles[detalleIndexToAssign].asignacionesOP || []}
-        />
-    )}
     </div>
     </>
   );
 }
-
-
-
 

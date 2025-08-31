@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, PlusCircle, Trash2, Link2 } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
 import { format, parse, startOfMonth, lastDayOfMonth } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -33,7 +33,6 @@ import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 import { CurrencyInput } from "@/components/currency-input";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Input } from "@/components/ui/input";
-import { AsignarCostoOPDialog, AsignacionOP } from "@/components/asignar-costo-op-dialog";
 
 // Schemas para los datos de referencia
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
@@ -42,13 +41,6 @@ const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z
 const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
-
-const asignacionOPSchema = z.object({
-    ordenProduccionId: z.string(),
-    porcentaje: z.coerce.number(),
-    fechaInicio: z.date(),
-    fechaCierre: z.date(),
-});
 
 const detalleSchema = z.object({
   cuenta: cuentaSchemaRef.nullable().refine(val => val !== null, { message: "Debe seleccionar una cuenta." }),
@@ -59,20 +51,8 @@ const detalleSchema = z.object({
   unitario: z.coerce.number().min(0),
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
-  asignacionesOP: z.array(asignacionOPSchema).optional().default([]),
 }).superRefine((data, ctx) => {
-  const hasArticulo = !!data.articulo;
-  const hasOP = data.asignacionesOP && data.asignacionesOP.length > 0;
-
-  if (hasArticulo && hasOP) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["asignacionesOP"],
-    });
-  }
-
-  if (hasArticulo && !data.almacen) {
+  if (data.articulo && !data.almacen) {
      ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "Debe seleccionar un Almacén si selecciona un Artículo.",
@@ -121,10 +101,6 @@ export default function ComprobanteCompraPage() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [manualDateInput, setManualDateInput] = useState('');
   
-  const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
-  const [detalleIndexToAssign, setDetalleIndexToAssign] = useState<number | null>(null);
-
-
   const comprobanteSchema = useMemo(() => {
     return comprobanteSchemaBase.refine(
       (data) => {
@@ -231,7 +207,7 @@ export default function ComprobanteCompraPage() {
       tipoComprobante: null,
       numero: "",
       fecha: new Date(),
-      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null, articulo: undefined, almacen: undefined, asignacionesOP: [] }],
+      detalles: [{ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null, articulo: undefined, almacen: undefined }],
       percepciones: [],
     };
 
@@ -294,27 +270,6 @@ export default function ComprobanteCompraPage() {
                 articuloId: detalle.articulo?.id || null, articuloNombre: detalle.articulo?.nombre || '', articuloCodigo: detalle.articulo?.codigo || '',
                 almacenId: detalle.almacen?.id || null, almacenNombre: detalle.almacen?.nombre || '', almacenCodigo: detalle.almacen?.codigo || 0,
                 descripcion: detalle.descripcion || '', cantidad: detalle.cantidad, unitario: detalle.unitario, tasaIva: detalle.tasaIva, exento: detalle.exento,
-                asignacionesOP: detalle.asignacionesOP || []
-            });
-
-            // Create Cost Movements
-            const costoTotalItem = (detalle.cantidad * detalle.unitario) + (detalle.cantidad * detalle.unitario * detalle.tasaIva / 100) + detalle.exento;
-            (detalle.asignacionesOP || []).forEach(asignacion => {
-                if (asignacion.porcentaje > 0) {
-                    const movRef = doc(collection(db, "MovimientoCostoOP"));
-                    const opRef = doc(db, "ordenesProduccion", asignacion.ordenProduccionId);
-                    
-                    batch.set(movRef, {
-                        ordenProduccionId: asignacion.ordenProduccionId,
-                        fecha: Timestamp.fromDate(data.fecha),
-                        concepto: `Factura ${data.tipoComprobante?.nombre} N° ${data.numero}`,
-                        comprobanteId: comprobanteRef.id,
-                        articuloId: detalle.articulo?.id || null,
-                        articuloNombre: detalle.articulo?.nombre || '',
-                        cantidad: detalle.cantidad * (asignacion.porcentaje / 100),
-                        costoTotal: costoTotalItem * (asignacion.porcentaje / 100)
-                    });
-                }
             });
         });
 
@@ -342,14 +297,6 @@ export default function ComprobanteCompraPage() {
     }
   }
   
-   const handleAssignSave = (asignaciones: AsignacionOP[]) => {
-      if (detalleIndexToAssign !== null) {
-          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
-          setDetalleIndexToAssign(null);
-      }
-      setIsAssignDialogOpen(false);
-  }
-
   const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value;
     setManualDateInput(rawValue);
@@ -373,14 +320,7 @@ export default function ComprobanteCompraPage() {
     setIsCalendarOpen(false);
   };
   
-  const openAssignDialog = (index: number) => {
-    setDetalleIndexToAssign(index);
-    setIsAssignDialogOpen(true);
-  };
-
-
   return (
-    <>
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="text-3xl font-bold tracking-tight">Nuevo Comprobante de Compra</h1>
       <Form {...form}>
@@ -468,21 +408,11 @@ export default function ComprobanteCompraPage() {
                                 </TableRow>
                                 <TableRow>
                                     <TableCell className="pl-8 py-4">
-                                        <div className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
+                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
                                             <FormItem><FormLabel>Cantidad</FormLabel><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <FormField
-                                                control={form.control}
-                                                name={`detalles.${index}.asignacionesOP`}
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
                                     </TableCell>
@@ -494,7 +424,7 @@ export default function ComprobanteCompraPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null, asignacionesOP: [] })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
              </CardContent>
           </Card>
           
@@ -535,22 +465,6 @@ export default function ComprobanteCompraPage() {
         </form>
       </Form>
     </div>
-    {detalleIndexToAssign !== null && (
-        <AsignarCostoOPDialog
-            open={isAssignDialogOpen}
-            onOpenChange={setIsAssignDialogOpen}
-            onSave={handleAssignSave}
-            montoTotalAImputar={
-                (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario)
-                + (watchDetalles[detalleIndexToAssign].cantidad * watchDetalles[detalleIndexToAssign].unitario * watchDetalles[detalleIndexToAssign].tasaIva / 100)
-                + watchDetalles[detalleIndexToAssign].exento
-            }
-            asignacionesPrevias={watchDetalles[detalleIndexToAssign].asignacionesOP || []}
-        />
-    )}
-    </>
   );
 }
-
-
 
