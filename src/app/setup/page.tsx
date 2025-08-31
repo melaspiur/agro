@@ -6,7 +6,7 @@ import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, writeBatch, get
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, KeyRound } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -17,6 +17,11 @@ import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useAuth } from "@/context/auth-context";
 import { LoginForm } from "@/components/login-form";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const SETUP_SECRET = "Carmen1963";
 
 export default function SetupPage() {
   const { user, loading: authLoading } = useAuth();
@@ -27,7 +32,10 @@ export default function SetupPage() {
   const [selectedCompany, setSelectedCompany] = useState<CompanyFormData | null>(null);
   const [companyToDelete, setCompanyToDelete] = useState<CompanyFormData | null>(null);
   const { toast } = useToast();
-  const router = useRouter();
+
+  const [isAuthorized, setIsAuthorized] = useState(false);
+  const [secret, setSecret] = useState('');
+  const [authError, setAuthError] = useState('');
 
   const seedDatabase = useCallback(async () => {
     setSeeding(true);
@@ -116,6 +124,16 @@ export default function SetupPage() {
         setIsDialogOpen(false);
     }
   };
+
+  const handleSecretSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (secret === SETUP_SECRET) {
+          setIsAuthorized(true);
+          setAuthError('');
+      } else {
+          setAuthError('Código de seguridad incorrecto.');
+      }
+  };
   
   const existingCompanyIds = companies.map(c => c.id);
 
@@ -123,7 +141,7 @@ export default function SetupPage() {
     return <Loader />;
   }
 
-  // If user is not authenticated for the main company, show login form
+  // Step 1: If user is not authenticated for the main company, show login form
   if (!user) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">
@@ -134,7 +152,41 @@ export default function SetupPage() {
     );
   }
 
-  // User is authenticated, show the setup page
+  // Step 2: If user is logged in, but not yet authorized, show secret code form
+  if (!isAuthorized) {
+       return (
+            <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">
+                <Card className="w-full max-w-sm">
+                    <form onSubmit={handleSecretSubmit}>
+                        <CardHeader>
+                            <CardTitle>Verificación de Seguridad</CardTitle>
+                            <CardDescription>Ingrese el código de seguridad para continuar.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                             <div className="space-y-2">
+                                <Label htmlFor="secret-code">Código de Seguridad</Label>
+                                <Input 
+                                    id="secret-code"
+                                    type="password"
+                                    value={secret}
+                                    onChange={(e) => setSecret(e.target.value)}
+                                />
+                             </div>
+                             {authError && <p className="text-sm text-destructive">{authError}</p>}
+                        </CardContent>
+                        <CardFooter>
+                            <Button type="submit" className="w-full">
+                                <KeyRound className="mr-2 h-4 w-4" />
+                                Autorizar
+                            </Button>
+                        </CardFooter>
+                    </form>
+                </Card>
+            </div>
+       )
+  }
+
+  // Step 3: User is authenticated and authorized, show the setup page
   return (
     <div className="container mx-auto p-4 md:p-8">
        <div className="flex items-center gap-4 mb-8">
