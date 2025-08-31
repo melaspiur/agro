@@ -1,0 +1,148 @@
+
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import Loader from "@/components/loader";
+import { format } from "date-fns";
+import { OrdenProduccion } from "./orden-produccion-form-dialog";
+import { MovimientoCostoOP } from "./movimiento-costo-op-form-dialog";
+import { FileText } from "lucide-react";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+
+interface OpDetalleDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  orden: (OrdenProduccion & { id: string });
+}
+
+export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogProps) {
+  const [movimientos, setMovimientos] = useState<MovimientoCostoOP[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchMovimientos = useCallback(async () => {
+    if (!orden.id) return;
+    setLoading(true);
+    try {
+      const q = query(collection(db, "MovimientoCostoOP"), where("ordenProduccionId", "==", orden.id));
+      const snap = await getDocs(q);
+      const movs = snap.docs.map(d => ({ id: d.id, ...d.data() } as MovimientoCostoOP));
+      setMovimientos(movs.sort((a, b) => a.fecha.toMillis() - b.fecha.toMillis()));
+    } catch (error) {
+      console.error("Error fetching movements:", error);
+    } finally {
+      setLoading(false);
+    }
+  }, [orden.id]);
+
+  useEffect(() => {
+    if (open) {
+      fetchMovimientos();
+    }
+  }, [open, fetchMovimientos]);
+
+  const costoTotal = movimientos.reduce((sum, mov) => sum + ((mov.cantidad || 0) * (mov.costoUnitario || 0)), 0);
+
+  const formatCurrency = (value: number) => {
+    return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+  };
+  
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    doc.text(`Detalle de OP N° ${orden.numero} - ${orden.descripcion}`, 14, 16);
+    
+    (doc as any).autoTable({
+        head: [['Fecha', 'Concepto', 'Artículo', 'Cantidad', 'Costo Unitario', 'Costo Total']],
+        body: movimientos.map(mov => [
+            format(mov.fecha.toDate(), 'dd/MM/yyyy'),
+            mov.concepto,
+            mov.articuloNombre,
+            (mov.cantidad || 0).toLocaleString('es-AR'),
+            formatCurrency(mov.costoUnitario || 0),
+            formatCurrency((mov.cantidad || 0) * (mov.costoUnitario || 0))
+        ]),
+        foot: [['', '', '', '', 'TOTAL', formatCurrency(costoTotal)]],
+        startY: 30,
+        styles: { fontSize: 8 },
+        footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' }
+    });
+
+    doc.save(`detalle-op-${orden.numero}.pdf`);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle>Detalle de Orden de Producción N° {orden.numero}</DialogTitle>
+          <DialogDescription>{orden.descripcion}</DialogDescription>
+        </DialogHeader>
+        <div className="flex-grow overflow-y-auto pr-4 -mr-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-4 border-b pb-4">
+                <div><span className="font-semibold">Campaña:</span> {orden.campana}</div>
+                <div><span className="font-semibold">Lote:</span> {orden.loteNombre}</div>
+                <div><span className="font-semibold">Tipo:</span> {orden.tipoProduccionNombre}</div>
+                <div><span className="font-semibold">Superficie:</span> {orden.superficie.toLocaleString('es-AR')} ha</div>
+                <div><span className="font-semibold">Inicio:</span> {format(orden.fechaInicio, 'dd/MM/yyyy')}</div>
+                <div><span className="font-semibold">Cierre:</span> {format(orden.fechaCierre, 'dd/MM/yyyy')}</div>
+                <div><span className="font-semibold">Estado:</span> {orden.estado}</div>
+            </div>
+            {loading ? <Loader /> : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Concepto</TableHead>
+                  <TableHead>Artículo</TableHead>
+                  <TableHead className="text-right">Cantidad</TableHead>
+                  <TableHead className="text-right">Costo Unit.</TableHead>
+                  <TableHead className="text-right">Costo Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {movimientos.length > 0 ? (
+                  movimientos.map(mov => (
+                    <TableRow key={mov.id}>
+                      <TableCell>{format(mov.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
+                      <TableCell>{mov.concepto}</TableCell>
+                      <TableCell>{mov.articuloNombre}</TableCell>
+                      <TableCell className="text-right">{(mov.cantidad || 0).toLocaleString('es-AR')}</TableCell>
+                      <TableCell className="text-right font-mono">{formatCurrency(mov.costoUnitario || 0)}</TableCell>
+                      <TableCell className="text-right font-mono font-bold">{formatCurrency((mov.cantidad || 0) * (mov.costoUnitario || 0))}</TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={6} className="h-24 text-center">No hay movimientos asignados a esta orden.</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+               <TableFooter>
+                    <TableRow>
+                        <TableCell colSpan={5} className="text-right font-bold text-lg">COSTO TOTAL ACUMULADO</TableCell>
+                        <TableCell className="text-right font-bold text-lg font-mono">{formatCurrency(costoTotal)}</TableCell>
+                    </TableRow>
+                </TableFooter>
+            </Table>
+            )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleExportPDF} disabled={movimientos.length === 0}><FileText className="mr-2 h-4 w-4"/>Exportar a PDF</Button>
+          <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

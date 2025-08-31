@@ -30,6 +30,7 @@ import { TipoProduccion } from "@/components/tipo-produccion-form-dialog";
 import { Campo } from "@/components/campo-form-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { fetchDocsInBatches } from "@/lib/utils";
+import { OpDetalleDialog } from "@/components/op-detalle-dialog";
 
 type ReportData = OrdenProduccion & {
     costoTotal: number;
@@ -40,6 +41,8 @@ export default function ListadoOpEnCursoPage() {
   const [ordenes, setOrdenes] = useState<ReportData[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const [selectedOp, setSelectedOp] = useState<ReportData | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
   
   const formatCurrency = (value: number) => {
     return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
@@ -158,6 +161,11 @@ export default function ListadoOpEnCursoPage() {
     XLSX.writeFile(workbook, 'listado-op-en-curso.xlsx');
   };
   
+  const handleDoubleClick = (orden: ReportData) => {
+    setSelectedOp(orden);
+    setIsDetailOpen(true);
+  };
+  
   const sortedOrdenes = [...ordenes].sort((a, b) => a.numero - b.numero);
 
   return (
@@ -204,7 +212,7 @@ export default function ListadoOpEnCursoPage() {
                 </TableRow>
             ) : sortedOrdenes.length > 0 ? (
               sortedOrdenes.map((orden) => (
-                <TableRow key={orden.id}>
+                <TableRow key={orden.id} onDoubleClick={() => handleDoubleClick(orden)} className="cursor-pointer">
                   <TableCell className="font-medium">{orden.numero}</TableCell>
                   <TableCell>{orden.descripcion}</TableCell>
                   <TableCell>{orden.campana}</TableCell>
@@ -229,6 +237,13 @@ export default function ListadoOpEnCursoPage() {
           </TableBody>
         </Table>
       </div>
+      {selectedOp && (
+        <OpDetalleDialog
+          open={isDetailOpen}
+          onOpenChange={setIsDetailOpen}
+          orden={selectedOp}
+        />
+      )}
     </div>
   );
 }
