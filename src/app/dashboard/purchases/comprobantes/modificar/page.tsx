@@ -631,7 +631,7 @@ export default function ModificarComprobantePage() {
                                 <TableRow>
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
-                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field, fieldState }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No se encontró la cuenta." disabled={loading} /><FormMessage /> {fieldState.error?.message && <FormMessage>{fieldState.error.message}</FormMessage>} </FormItem>)} />
+                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field, fieldState }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No se encontró la cuenta." disabled={loading} /><FormMessage /> </FormItem>)} />
                                             <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: { value, onChange } }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox 
                                             options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} 
                                             value={value?.id} 
@@ -651,7 +651,7 @@ export default function ModificarComprobantePage() {
                                                 }
                                             }}
                                             placeholder="Buscar artículo..." 
-                                            notfoundtext="No se encontró el artículo." 
+                                            notfoundtext="No encontrado." 
                                             disabled={loading} 
                                             /><FormMessage /></FormItem>)} />
                                             <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No se encontró el almacén." disabled={loading} /><FormMessage /></FormItem>)} />
@@ -672,6 +672,7 @@ export default function ModificarComprobantePage() {
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
+                                                        <FormMessage />
                                                     </FormItem>
                                                 )}
                                             />
@@ -726,7 +727,7 @@ export default function ModificarComprobantePage() {
                             <Button type="button" variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>Eliminar</Button>
                             <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Cambios</Button>
                         </div>
-                        <FormMessage />
+                        <FormMessage>{form.formState.errors.root?.message}</FormMessage>
                     </CardFooter>
                 </Card>
             </div>
@@ -766,5 +767,6 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
+
 
 
