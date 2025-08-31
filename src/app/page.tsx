@@ -41,7 +41,7 @@ export default function SelectCompanyPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
-        <Link href="/setup" className="absolute top-4 right-4">
+        <Link href="/setup" className="absolute top-4 right-4 z-20">
             <Button variant="ghost" size="icon" aria-label="Configuración del Programa">
                 <Settings className="h-5 w-5" />
             </Button>
