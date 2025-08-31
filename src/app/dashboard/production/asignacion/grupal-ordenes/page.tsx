@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon, Link2 } from "lucide-react";
 import { format } from "date-fns";
-import { cn } from "@/lib/utils";
+import { cn, fetchDocsInBatches } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
@@ -142,10 +142,7 @@ export default function AsignacionGrupalOrdenesPage() {
 
         setIsFetchingPrice(true);
         try {
-            const detalleQuery = query(
-                collection(db, "DetalleCompra"), 
-                where("articuloId", "==", articuloId),
-            );
+            const detalleQuery = query(collection(db, "DetalleCompra"), where("articuloId", "==", articuloId));
             const detalleSnap = await getDocs(detalleQuery);
 
             if (detalleSnap.empty) {
@@ -155,21 +152,23 @@ export default function AsignacionGrupalOrdenesPage() {
                 return;
             }
 
-            const compraIds = detalleSnap.docs.map(d => d.data().compraId);
-            const compraQuery = query(collection(db, "ComprobanteCompra"), where(doc.id, 'in', compraIds), orderBy('fecha', 'desc'), limit(1));
-            const compraSnap = await getDocs(compraQuery);
+            const compraIds = [...new Set(detalleSnap.docs.map(d => d.data().compraId))];
+            const comprasDocs = await fetchDocsInBatches(compraIds, "ComprobanteCompra");
 
-            if (!compraSnap.empty) {
-                const ultimaCompra = compraSnap.docs[0].data();
-                const detalleCorrespondiente = detalleSnap.docs.find(d => d.data().compraId === compraSnap.docs[0].id)?.data();
-                
-                if (detalleCorrespondiente) {
-                    form.setValue("precio", detalleCorrespondiente.unitario);
-                    form.setValue("concepto", `Consumo s/factura de ${ultimaCompra.proveedorNombre}`);
-                }
-            } else {
+            if (comprasDocs.length === 0) {
                  form.setValue("precio", 0);
                  form.setValue("concepto", "");
+                 return;
+            }
+            
+            const ultimaCompraDoc = comprasDocs.sort((a,b) => b.data().fecha.toMillis() - a.data().fecha.toMillis())[0];
+            const ultimaCompraData = ultimaCompraDoc.data();
+            
+            const detalleCorrespondiente = detalleSnap.docs.find(d => d.data().compraId === ultimaCompraDoc.id)?.data();
+            
+            if (detalleCorrespondiente) {
+                form.setValue("precio", detalleCorrespondiente.unitario);
+                form.setValue("concepto", `Consumo s/factura de ${ultimaCompraData.proveedorNombre}`);
             }
 
         } catch (error) {
