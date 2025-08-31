@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -14,7 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Trash2, ArrowLeft } from 'lucide-react';
 import { getFirebaseInstances } from '@/lib/firebase';
-import { doc, setDoc, writeBatch, collection } from 'firebase/firestore';
+import { doc, writeBatch, collection } from 'firebase/firestore';
 
 
 const CONFIG_PASSWORD = "Carmen1963";
@@ -38,7 +39,7 @@ const setupFormSchema = z.object({
 });
 
 export default function SetupPage() {
-  const { companies, loading, setCompanies, company } = useCompany();
+  const { companies, loading, setCompanies } = useCompany();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -77,14 +78,18 @@ export default function SetupPage() {
 
   const onSubmit = async (data: z.infer<typeof setupFormSchema>) => {
     setIsSaving(true);
-    if (!company) {
-        toast({ title: 'Error', description: 'No hay una empresa principal seleccionada para guardar la configuración.', variant: 'destructive' });
+    
+    // Explicitly use the "agromel" company config for writing the master list
+    const primaryCompany = data.companies.find(c => c.id === 'agromel');
+
+    if (!primaryCompany) {
+        toast({ title: 'Error', description: 'La empresa principal "agromel" no se encuentra en la configuración.', variant: 'destructive' });
         setIsSaving(false);
         return;
     }
 
     try {
-        const { db } = getFirebaseInstances(company);
+        const { db } = getFirebaseInstances(primaryCompany);
         const batch = writeBatch(db);
 
         // First, update localStorage to reflect changes immediately on the client
@@ -93,15 +98,10 @@ export default function SetupPage() {
         // Then, save the entire configuration to the Firestore of the primary company
         const configCollectionRef = collection(db, "companies_config");
         
-        // This is a simple approach: clear and set. For more complex scenarios, you might merge.
-        // For simplicity, we'll just set each document by its ID.
         data.companies.forEach(comp => {
             const docRef = doc(configCollectionRef, comp.id);
             batch.set(docRef, comp);
         });
-
-        // Here you might want to delete companies from Firestore that are no longer in the list.
-        // This part is omitted for simplicity but would be necessary in a full implementation.
 
         await batch.commit();
         
