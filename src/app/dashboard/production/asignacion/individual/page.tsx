@@ -164,7 +164,6 @@ export default function AsignacionIndividualPage() {
 
             const compraIds = [...new Set(detalleSnap.docs.map(d => d.data().compraId))];
             
-            // Fetch all related purchase documents using the utility function
             const comprasDocs = await fetchDocsInBatches(compraIds, "ComprobanteCompra");
 
             if (comprasDocs.length === 0) {
@@ -173,7 +172,6 @@ export default function AsignacionIndividualPage() {
                  return;
             }
 
-            // Sort by date to find the latest purchase
             const ultimaCompraDoc = comprasDocs.sort((a,b) => b.data().fecha.toMillis() - a.data().fecha.toMillis())[0];
             const ultimaCompraData = ultimaCompraDoc.data();
             
@@ -207,7 +205,7 @@ export default function AsignacionIndividualPage() {
                 articuloId: data.articulo?.id || null,
                 articuloNombre: data.articulo?.nombre || '',
                 cantidad: data.cantidad,
-                costoTotal: totalMovimiento,
+                costoUnitario: data.precio,
             });
 
             toast({ title: "Éxito", description: "La asignación individual se ha guardado correctamente." });
@@ -240,7 +238,7 @@ export default function AsignacionIndividualPage() {
                             <FormField control={form.control} name="articulo" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={handleArticuloChange} placeholder="Seleccione..." notfoundtext="No encontrado" disabled={loading} /><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="precio" render={({ field }) => (<FormItem><FormLabel>Precio Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
-                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                         </div>
                     </CardContent>
                     <CardFooter className="flex-col items-start gap-4">

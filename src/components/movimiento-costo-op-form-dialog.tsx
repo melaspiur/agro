@@ -36,7 +36,7 @@ const movimientoCostoOPSchema = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   concepto: z.string().min(1, "El concepto es requerido.").max(50, "Máximo 50 caracteres."),
   cantidad: z.coerce.number().optional(),
-  costoTotal: z.coerce.number().min(0, "El costo no puede ser negativo."),
+  costoUnitario: z.coerce.number().min(0, "El costo no puede ser negativo."),
   // Campos no editables pero necesarios en el tipo
   ordenProduccionId: z.string(),
   articuloId: z.string().nullable(),
@@ -67,6 +67,10 @@ export function MovimientoCostoOPFormDialog({ open, onOpenChange, onSave, movimi
       });
     }
   }, [open, movimiento, form]);
+  
+  const cantidad = form.watch("cantidad") || 0;
+  const costoUnitario = form.watch("costoUnitario") || 0;
+  const costoTotal = cantidad * costoUnitario;
 
   function onSubmit(values: z.infer<typeof movimientoCostoOPSchema>) {
     // We only pass editable fields back
@@ -75,7 +79,7 @@ export function MovimientoCostoOPFormDialog({ open, onOpenChange, onSave, movimi
         fecha: values.fecha,
         concepto: values.concepto,
         cantidad: values.cantidad,
-        costoTotal: values.costoTotal,
+        costoUnitario: values.costoUnitario,
     }
     onSave(dataToSave as Omit<MovimientoCostoOP, "id">);
   }
@@ -95,8 +99,13 @@ export function MovimientoCostoOPFormDialog({ open, onOpenChange, onSave, movimi
             <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
             <FormField control={form.control} name="articuloNombre" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><FormControl><Input {...field} disabled /></FormControl></FormItem>)} />
             <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value ?? 0} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
-            <FormField control={form.control} name="costoTotal" render={({ field }) => (<FormItem><FormLabel>Costo Total</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
+            <FormField control={form.control} name="costoUnitario" render={({ field }) => (<FormItem><FormLabel>Costo Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
             
+             <div className="flex w-full items-center justify-between rounded-lg border bg-muted p-3">
+                <span className="text-lg font-bold">COSTO TOTAL:</span>
+                <span className="text-lg font-bold font-mono">{costoTotal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
               <Button type="submit">Guardar Cambios</Button>

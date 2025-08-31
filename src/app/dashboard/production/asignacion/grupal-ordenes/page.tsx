@@ -191,8 +191,7 @@ export default function AsignacionGrupalOrdenesPage() {
             data.asignacionesOP.forEach(asignacion => {
                 if (asignacion.porcentaje > 0) {
                     const movRef = doc(collection(db, "MovimientoCostoOP"));
-                    const costoImputado = totalCosto * (asignacion.porcentaje / 100);
-
+                    
                     batch.set(movRef, {
                         ordenProduccionId: asignacion.ordenProduccionId,
                         fecha: Timestamp.fromDate(data.fecha),
@@ -201,7 +200,7 @@ export default function AsignacionGrupalOrdenesPage() {
                         articuloId: data.articulo?.id || null,
                         articuloNombre: data.articulo?.nombre || '',
                         cantidad: data.cantidad * (asignacion.porcentaje / 100),
-                        costoTotal: costoImputado,
+                        costoUnitario: data.precio,
                     });
                 }
             });
@@ -244,7 +243,7 @@ export default function AsignacionGrupalOrdenesPage() {
                             <FormField control={form.control} name="articulo" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={handleArticuloChange} placeholder="Seleccione..." notfoundtext="No encontrado" disabled={loading} /><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="precio" render={({ field }) => (<FormItem><FormLabel>Precio Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
-                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                         </div>
                     </CardContent>
                     <CardFooter className="flex-col items-start gap-4">

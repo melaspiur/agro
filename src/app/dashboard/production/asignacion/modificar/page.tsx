@@ -155,7 +155,7 @@ export default function ModificarAsignacionPage() {
                                                 <TableCell>{mov.concepto}</TableCell>
                                                 <TableCell>{mov.articuloNombre}</TableCell>
                                                 <TableCell className="text-right">{mov.cantidad?.toLocaleString('es-AR')}</TableCell>
-                                                <TableCell className="text-right font-medium">{mov.costoTotal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
+                                                <TableCell className="text-right font-medium">{((mov.cantidad || 0) * (mov.costoUnitario || 0)).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
                                                 <TableCell>
                                                      <DropdownMenu>
                                                         <DropdownMenuTrigger asChild>

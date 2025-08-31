@@ -154,7 +154,7 @@ export default function AsignacionGrupalArticulosPage() {
                     articuloId: detalle.articulo?.id || null,
                     articuloNombre: detalle.articulo?.nombre || '',
                     cantidad: detalle.cantidad,
-                    costoTotal: detalle.cantidad * detalle.precio,
+                    costoUnitario: detalle.precio,
                 });
             });
 
