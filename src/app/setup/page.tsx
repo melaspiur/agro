@@ -15,7 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Trash2, ArrowLeft } from 'lucide-react';
 import { getFirebaseInstances } from '@/lib/firebase';
-import { doc, writeBatch, collection } from 'firebase/firestore';
+import { doc, writeBatch, collection, getDocs } from 'firebase/firestore';
 
 
 const CONFIG_PASSWORD = "Carmen1963";
