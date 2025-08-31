@@ -59,16 +59,33 @@ const detalleSchema = z.object({
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
   asignacionesOP: z.array(asignacionOPSchema).optional().default([]),
-}).refine(data => {
-  // Si hay asignaciones a OP, los campos articulo y almacen pueden estar vacíos.
-  if (data.asignacionesOP && data.asignacionesOP.length > 0) {
-    return true;
+}).superRefine((data, ctx) => {
+  const hasArticulo = !!data.articulo;
+  const hasOP = data.asignacionesOP && data.asignacionesOP.length > 0;
+
+  if (hasArticulo && hasOP) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "No puede asignar un Artículo y a una OP en la misma línea.",
+      path: ["cuenta"], // Show error on a prominent field
+    });
   }
-  // Si no hay asignaciones a OP, articulo y almacen son requeridos.
-  return !!data.articulo && !!data.almacen;
-}, {
-  message: "Artículo y Almacén son requeridos si no se asigna a una OP.",
-  path: ["articulo"], // O puedes ponerlo en `almacen` o en la raíz del objeto
+
+  if (!hasArticulo && !hasOP) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Debe seleccionar un Artículo o asignar a una OP.",
+      path: ["cuenta"],
+    });
+  }
+  
+  if (hasArticulo && !data.almacen) {
+     ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Debe seleccionar un Almacén si selecciona un Artículo.",
+      path: ["almacen"],
+    });
+  }
 });
 
 
@@ -407,7 +424,7 @@ export default function ComprobanteCompraPage() {
                                 <TableRow>
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
-                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No encontrada." disabled={loading} /><FormMessage /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field, fieldState }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No encontrada." disabled={loading} /><FormMessage /> {fieldState.error?.message && <FormMessage>{fieldState.error.message}</FormMessage>} </FormItem>)} />
                                             <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: { value, onChange } }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox 
                                                 options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} 
                                                 value={value?.id}
