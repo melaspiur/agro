@@ -113,8 +113,8 @@ export default function SetupPage() {
     try {
         const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
         
-        if (selectedCompany) { // Editing
-            const docRef = doc(db, "companies_config", companyData.id);
+        if (selectedCompany && selectedCompany.id) { // Editing
+            const docRef = doc(db, "companies_config", selectedCompany.id);
             await updateDoc(docRef, companyData);
             toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido actualizada.` });
         } else { // Creating
