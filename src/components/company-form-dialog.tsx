@@ -84,7 +84,7 @@ export function CompanyFormDialog({ open, onOpenChange, onSave, company, existin
         </DialogHeader>
         <div className="flex-grow overflow-y-auto pr-4 -mr-4">
             <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 pr-4">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 pr-4" id="company-form">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="id" render={({ field }) => (<FormItem><FormLabel>ID (único, minúsculas)</FormLabel><FormControl><Input {...field} disabled={!!company} /></FormControl><FormMessage /></FormItem>)} />
@@ -99,14 +99,13 @@ export function CompanyFormDialog({ open, onOpenChange, onSave, company, existin
                     <FormField control={form.control} name="config.authDomain" render={({ field }) => (<FormItem><FormLabel>Auth Domain</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="config.messagingSenderId" render={({ field }) => (<FormItem><FormLabel>Messaging Sender ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
-                <button type="submit" id="company-form-submit-button" className="hidden"></button>
             </form>
             </Form>
         </div>
         <DialogFooter className="mt-4 pt-4 border-t">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-            <Button asChild>
-                <label htmlFor="company-form-submit-button" className="cursor-pointer">Guardar</label>
+            <Button type="submit" form="company-form">
+                Guardar
             </Button>
         </DialogFooter>
       </DialogContent>
