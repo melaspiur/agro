@@ -15,7 +15,7 @@ import Image from 'next/image';
 import Loader from '@/components/loader';
 
 export default function SelectCompanyPage() {
-  const { selectCompany, getCompanyByCuit, loading, companies } = useCompany();
+  const { getCompanyByCuit, loading, selectCompany } = useCompany();
   const router = useRouter();
   const [cuit, setCuit] = useState('');
   const { toast } = useToast();
