@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -55,6 +54,10 @@ const menuItems = [
       {
         href: "/dashboard/production/orders",
         label: "Órdenes de Producción",
+      },
+       {
+        href: "/dashboard/production/listado-op",
+        label: "Listado de OP",
       },
       {
         label: "Asignación de OP",
