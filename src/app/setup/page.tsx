@@ -1,206 +1,218 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useCompany } from '@/context/company-context';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { useToast } from '@/hooks/use-toast';
-import { useForm, useFieldArray } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Trash2, ArrowLeft } from 'lucide-react';
-import { getFirebaseInstances } from '@/lib/firebase';
-import { doc, writeBatch, collection, getDocs } from 'firebase/firestore';
-
-
-const CONFIG_PASSWORD = "Carmen1963";
-
-const companySchema = z.object({
-  id: z.string().min(1, 'El ID es requerido.').toLowerCase(),
-  name: z.string().min(1, 'El nombre es requerido.'),
-  cuit: z.string().regex(/^\d{11}$/, 'El CUIT debe tener 11 dígitos.'),
-  config: z.object({
-    projectId: z.string().min(1, 'Project ID es requerido.'),
-    appId: z.string().min(1, 'App ID es requerido.'),
-    storageBucket: z.string().min(1, 'Storage Bucket es requerido.'),
-    apiKey: z.string().min(1, 'API Key es requerida.'),
-    authDomain: z.string().min(1, 'Auth Domain es requerido.'),
-    messagingSenderId: z.string().min(1, 'Messaging Sender ID es requerido.'),
-  }),
-});
-
-const setupFormSchema = z.object({
-  companies: z.array(companySchema),
-});
+import React, { useState, useEffect, useCallback } from "react";
+import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, writeBatch, getCountFromServer } from "firebase/firestore";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MoreHorizontal, PlusCircle, ServerCrash, ArrowLeft } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useRouter } from "next/navigation";
+import { useCompany } from "@/context/company-context";
+import { CompanyFormDialog, CompanyFormData } from "@/components/company-form-dialog";
+import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function SetupPage() {
-  const { companies, loading, fetchCompanies } = useCompany();
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [password, setPassword] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const { companies, loading: contextLoading, fetchCompanies } = useCompany();
+  const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+  const [selectedCompany, setSelectedCompany] = useState<CompanyFormData | null>(null);
+  const [companyToDelete, setCompanyToDelete] = useState<CompanyFormData | null>(null);
   const { toast } = useToast();
   const router = useRouter();
+  
+  const seedDatabase = useCallback(async () => {
+    setSeeding(true);
+    try {
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const companiesCollection = collection(db, "companies_config");
+        const snapshot = await getCountFromServer(companiesCollection);
 
-  const form = useForm<z.infer<typeof setupFormSchema>>({
-    resolver: zodResolver(setupFormSchema),
-    defaultValues: { companies: [] },
-  });
+        if (snapshot.data().count === 0) {
+            const batch = writeBatch(db);
+            const docRef = doc(companiesCollection, AGROMEL_DEFAULT_CONFIG.id);
+            batch.set(docRef, AGROMEL_DEFAULT_CONFIG);
+            await batch.commit();
+            toast({
+                title: "Éxito",
+                description: "La empresa principal ha sido cargada.",
+            });
+            await fetchCompanies(); // Re-fetch after seeding
+        }
+    } catch (error) {
+        console.error("Error seeding database:", error);
+        toast({ title: "Error al Inicializar", description: "No se pudo cargar la configuración inicial.", variant: "destructive" });
+    } finally {
+        setSeeding(false);
+    }
+  }, [fetchCompanies, toast]);
 
   useEffect(() => {
-    if (!loading) {
-      form.reset({
-        companies: companies.map(c => ({
-          ...c,
-          config: c.config || { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' }
-        })),
-      });
+    setLoading(contextLoading);
+    if (!contextLoading && companies.length === 0) {
+        seedDatabase();
     }
-  }, [loading, companies, form]);
+  }, [contextLoading, companies, seedDatabase]);
 
-
-  const { fields, append, remove } = useFieldArray({
-    control: form.control,
-    name: "companies",
-  });
-
-  const handleAuth = () => {
-    if (password === CONFIG_PASSWORD) {
-      setIsAuthenticated(true);
-    } else {
-      toast({ title: 'Error', description: 'Contraseña incorrecta.', variant: 'destructive' });
-    }
+  const handleAddCompany = () => {
+    setSelectedCompany(null);
+    setIsDialogOpen(true);
   };
 
-  const onSubmit = async (data: z.infer<typeof setupFormSchema>) => {
-    setIsSaving(true);
-    
-    const primaryCompanyConfig = companies.find(c => c.id === 'agromel');
+  const handleEditCompany = (company: CompanyFormData) => {
+    setSelectedCompany(company);
+    setIsDialogOpen(true);
+  };
 
-    if (!primaryCompanyConfig) {
-        toast({ title: 'Error', description: 'La empresa principal "agromel" no se encuentra en la configuración.', variant: 'destructive' });
-        setIsSaving(false);
+  const openDeleteConfirm = (company: CompanyFormData) => {
+    setCompanyToDelete(company);
+    setIsAlertDialogOpen(true);
+  };
+
+  const handleDeleteCompany = async () => {
+    if (!companyToDelete || !companyToDelete.id) return;
+     if (companyToDelete.id === 'agromel') {
+        toast({ title: "Error", description: "No se puede eliminar la empresa principal.", variant: "destructive" });
+        setIsAlertDialogOpen(false);
         return;
     }
-
     try {
-        const { db } = getFirebaseInstances(primaryCompanyConfig);
-        const batch = writeBatch(db);
-        
-        const configCollectionRef = collection(db, "companies_config");
-        
-        const existingDocsSnap = await getDocs(configCollectionRef);
-        existingDocsSnap.forEach(doc => batch.delete(doc.ref));
-
-        data.companies.forEach(comp => {
-            const docRef = doc(configCollectionRef, comp.id);
-            batch.set(docRef, comp);
-        });
-
-        await batch.commit();
-        
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        await deleteDoc(doc(db, "companies_config", companyToDelete.id));
+        toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
         await fetchCompanies();
-        
-        toast({ title: 'Éxito', description: 'Configuración de empresas guardada.' });
-        router.push('/');
-
     } catch (error) {
-        console.error("Error saving companies:", error);
-        toast({ title: 'Error al Guardar', description: 'No se pudo guardar la configuración en Firestore.', variant: 'destructive'});
+        toast({ title: "Error", description: "No se pudo eliminar la empresa.", variant: "destructive" });
     } finally {
-        setIsSaving(false);
+        setIsAlertDialogOpen(false);
+        setCompanyToDelete(null);
     }
   };
 
-  if (!isAuthenticated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Card className="w-full max-w-sm">
-          <CardHeader>
-            <CardTitle>Acceso a Configuración</CardTitle>
-            <CardDescription>Ingrese la contraseña para modificar las empresas.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="password">Contraseña</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAuth()}
-              />
-            </div>
-          </CardContent>
-          <CardFooter className="flex justify-between">
-            <Button variant="outline" onClick={() => router.push('/')}>Volver</Button>
-            <Button onClick={handleAuth}>Ingresar</Button>
-          </CardFooter>
-        </Card>
-      </div>
-    );
-  }
+  const handleSaveCompany = async (companyData: Omit<CompanyFormData, 'isNew'>) => {
+    try {
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const docRef = doc(db, "companies_config", companyData.id);
+        
+        if (selectedCompany) { // Editing
+            await updateDoc(docRef, companyData);
+            toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido actualizada.` });
+        } else { // Creating
+            await addDoc(collection(db, "companies_config"), companyData);
+            toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido creada.` });
+        }
+        await fetchCompanies();
+    } catch (error) {
+        toast({ title: "Error", description: "No se pudo guardar la empresa.", variant: "destructive" });
+    } finally {
+        setIsDialogOpen(false);
+    }
+  };
+  
+  const existingCompanyIds = companies.map(c => c.id);
 
   return (
     <div className="container mx-auto p-4 md:p-8">
-        <div className="flex items-center gap-4 mb-8">
+       <div className="flex items-center gap-4 mb-8">
             <Button variant="outline" size="icon" onClick={() => router.push('/')}>
                 <ArrowLeft className="h-4 w-4" />
             </Button>
             <h1 className="text-3xl font-bold tracking-tight">Configurar Programa</h1>
+       </div>
+       <div className="flex items-center justify-between mb-4">
+            <p className="text-muted-foreground">Gestiona las empresas habilitadas en el sistema.</p>
+            <Button onClick={handleAddCompany}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Agregar Empresa
+            </Button>
         </div>
-        <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-                {fields.map((field, index) => {
-                    return (
-                    <Card key={field.id} className="relative">
-                        <CardHeader>
-                            <CardTitle>Empresa {index + 1}</CardTitle>
-                             <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="absolute top-4 right-4 text-destructive hover:text-destructive"
-                                onClick={() => remove(index)}
-                             >
-                                <Trash2 className="h-4 w-4" />
+
+      <div className="rounded-lg border shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nombre</TableHead>
+              <TableHead>ID</TableHead>
+              <TableHead>CUIT</TableHead>
+              <TableHead><span className="sr-only">Acciones</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+                <TableRow><TableCell colSpan={4}><Loader /></TableCell></TableRow>
+            ) : companies.length > 0 ? (
+                companies.map((company) => (
+                <TableRow key={company.id}>
+                  <TableCell className="font-medium">{company.name}</TableCell>
+                  <TableCell>{company.id}</TableCell>
+                  <TableCell>{company.cuit}</TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
+                          <span className="sr-only">Abrir menú</span>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleEditCompany(company)}>
+                          Editar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openDeleteConfirm(company)} className="text-destructive focus:text-destructive" disabled={company.id === 'agromel'}>
+                          Eliminar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+                 <TableRow>
+                    <TableCell colSpan={4} className="text-center h-48">
+                        <div className="flex flex-col items-center gap-4">
+                            <ServerCrash className="w-16 h-16 text-muted-foreground" />
+                            <h3 className="text-lg font-semibold">No se encontraron empresas</h3>
+                            <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
+                            <Button onClick={seedDatabase} loading={seeding}>
+                                Cargar Configuración Inicial
                             </Button>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <FormField control={form.control} name={`companies.${index}.name`} render={({ field }) => (<FormItem><FormLabel>Nombre</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.id`} render={({ field }) => (<FormItem><FormLabel>ID (único, en minúsculas)</FormLabel><FormControl><Input {...field} disabled={field.value === 'agromel'} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.cuit`} render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                            </div>
-                            <p className="font-medium text-sm pt-4">Configuración de Firebase</p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border p-4 rounded-md">
-                                <FormField control={form.control} name={`companies.${index}.config.projectId`} render={({ field }) => (<FormItem><FormLabel>Project ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.appId`} render={({ field }) => (<FormItem><FormLabel>App ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.storageBucket`} render={({ field }) => (<FormItem><FormLabel>Storage Bucket</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.apiKey`} render={({ field }) => (<FormItem><FormLabel>API Key</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.authDomain`} render={({ field }) => (<FormItem><FormLabel>Auth Domain</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                                <FormField control={form.control} name={`companies.${index}.config.messagingSenderId`} render={({ field }) => (<FormItem><FormLabel>Messaging Sender ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                            </div>
-                        </CardContent>
-                    </Card>
-                )})}
+                        </div>
+                    </TableCell>
+                </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
-                 <Button type="button" variant="outline" onClick={() => append({ id: `empresa-${Date.now()}`, name: '', cuit: '', config: { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' } })}>
-                    Agregar Nueva Empresa
-                </Button>
-
-                <div className="flex justify-end gap-2">
-                    <Button type="button" variant="ghost" onClick={() => router.push('/')}>Cancelar</Button>
-                    <Button type="submit" loading={isSaving}>Guardar Configuración</Button>
-                </div>
-            </form>
-        </Form>
+       <CompanyFormDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        onSave={handleSaveCompany}
+        company={selectedCompany}
+        existingIds={existingCompanyIds}
+      />
+      <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. Esto eliminará permanentemente la empresa "{companyToDelete?.name}".
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCompany} className="bg-destructive hover:bg-destructive/90">
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
-
-    

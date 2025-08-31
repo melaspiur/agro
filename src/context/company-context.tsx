@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
-import { collection, getDocs, doc, writeBatch } from "firebase/firestore";
+import { collection, getDocs, doc, writeBatch, getCountFromServer } from "firebase/firestore";
 
 
 interface CompanyContextType {
@@ -20,10 +20,9 @@ interface CompanyContextType {
 const CompanyContext = createContext<CompanyContextType | null>(null);
 
 const SELECTED_COMPANY_ID_KEY = "selectedCompanyId";
-const COMPANIES_CONFIG_KEY = "companiesConfig";
 
 // Default config for the main company. This is the bootstrap config.
-const AGROMEL_DEFAULT_CONFIG: Company = {
+export const AGROMEL_DEFAULT_CONFIG: Company = {
     id: 'agromel',
     name: 'AgroMel',
     cuit: '20165475535',
@@ -51,11 +50,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
         const querySnapshot = await getDocs(configCollectionRef);
 
         if (querySnapshot.empty) {
-            console.log("No company config found in Firestore, seeding with default.");
-            const batch = writeBatch(db);
-            const docRef = doc(configCollectionRef, AGROMEL_DEFAULT_CONFIG.id);
-            batch.set(docRef, AGROMEL_DEFAULT_CONFIG);
-            await batch.commit();
+            console.log("No company config found in Firestore, using bootstrap config.");
             finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
         } else {
             finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
@@ -75,7 +70,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     } finally {
         setLoading(false);
     }
-}, []);
+  }, []);
 
 
   useEffect(() => {
