@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -109,7 +110,7 @@ export default function SetupPage() {
 
     } catch (error) {
         console.error("Error saving companies:", error);
-        toast({ title: 'Error', description: 'No se pudo guardar la configuración en Firestore.', variant: 'destructive'});
+        toast({ title: 'Error al Guardar', description: 'No se pudo guardar la configuración en Firestore.', variant: 'destructive'});
     } finally {
         setIsSaving(false);
     }
@@ -150,7 +151,7 @@ export default function SetupPage() {
             <Button variant="outline" size="icon" onClick={() => router.push('/')}>
                 <ArrowLeft className="h-4 w-4" />
             </Button>
-            <h1 className="text-3xl font-bold tracking-tight">Configurar Empresas</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Configurar Programa</h1>
         </div>
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
@@ -201,3 +202,5 @@ export default function SetupPage() {
     </div>
   );
 }
+
+    
