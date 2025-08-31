@@ -99,7 +99,7 @@ export function MovimientoCostoOPFormDialog({ open, onOpenChange, onSave, movimi
             <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
             <FormField control={form.control} name="articuloNombre" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><FormControl><Input {...field} disabled /></FormControl></FormItem>)} />
             <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value ?? 0} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
-            <FormField control={form.control} name="costoUnitario" render={({ field }) => (<FormItem><FormLabel>Costo Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
+            <FormField control={form.control} name="costoUnitario" render={({ field }) => (<FormItem><FormLabel>Costo Unitario</FormLabel><FormControl><CurrencyInput value={field.value ?? 0} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
             
              <div className="flex w-full items-center justify-between rounded-lg border bg-muted p-3">
                 <span className="text-lg font-bold">COSTO TOTAL:</span>
