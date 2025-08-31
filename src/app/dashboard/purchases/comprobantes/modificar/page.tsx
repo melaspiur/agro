@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -93,7 +94,7 @@ const detalleSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["cuenta"], // Show error on a prominent field
+      path: ["asignacionesOP"], 
     });
   }
 
@@ -665,7 +666,16 @@ export default function ModificarComprobantePage() {
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
+                                            <FormField
+                                                control={form.control}
+                                                name={`detalles.${index}.asignacionesOP`}
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
                                     </TableCell>
@@ -754,3 +764,4 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
+

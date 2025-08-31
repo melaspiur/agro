@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -67,7 +68,7 @@ const detalleSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["cuenta"], // Show error on a prominent field
+      path: ["asignacionesOP"],
     });
   }
 
@@ -300,7 +301,8 @@ export default function ComprobanteCompraPage() {
                 cuentaId: detalle.cuenta?.id || null, cuentaNombre: detalle.cuenta?.nombre || '', cuentaCodigo: detalle.cuenta?.codigo || '',
                 articuloId: detalle.articulo?.id || null, articuloNombre: detalle.articulo?.nombre || '', articuloCodigo: detalle.articulo?.codigo || '',
                 almacenId: detalle.almacen?.id || null, almacenNombre: detalle.almacen?.nombre || '', almacenCodigo: detalle.almacen?.codigo || 0,
-                descripcion: detalle.descripcion || '', cantidad: detalle.cantidad, unitario: detalle.unitario, tasaIva: detalle.tasaIva, exento: detalle.exento
+                descripcion: detalle.descripcion || '', cantidad: detalle.cantidad, unitario: detalle.unitario, tasaIva: detalle.tasaIva, exento: detalle.exento,
+                asignacionesOP: detalle.asignacionesOP || []
             });
 
             // Create Cost Movements
@@ -424,7 +426,27 @@ export default function ComprobanteCompraPage() {
                                 <TableRow>
                                     <TableCell colSpan={2} className="p-0">
                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4">
-                                            <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field, fieldState }) => (<FormItem><FormLabel>Cuenta</FormLabel><Combobox options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = cuentas.find(c => c.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);}} placeholder="Buscar cuenta..." notfoundtext="No encontrada." disabled={loading} /><FormMessage /> {fieldState.error?.message && <FormMessage>{fieldState.error.message}</FormMessage>} </FormItem>)} />
+                                            <Controller
+                                                name={`detalles.${index}.cuenta`}
+                                                control={form.control}
+                                                render={({ field, fieldState }) => (
+                                                    <FormItem>
+                                                        <FormLabel>Cuenta</FormLabel>
+                                                        <Combobox
+                                                            options={cuentas.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                                                            value={field.value?.id}
+                                                            onChange={(id) => {
+                                                                const selected = cuentas.find(c => c.id === id);
+                                                                field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);
+                                                            }}
+                                                            placeholder="Buscar cuenta..."
+                                                            notfoundtext="No encontrada."
+                                                            disabled={loading}
+                                                        />
+                                                         {fieldState.error?.message && <FormMessage>{fieldState.error.message}</FormMessage>}
+                                                    </FormItem>
+                                                )}
+                                            />
                                             <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: { value, onChange } }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox 
                                                 options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} 
                                                 value={value?.id}
@@ -459,7 +481,16 @@ export default function ComprobanteCompraPage() {
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
+                                            <FormField
+                                                control={form.control}
+                                                name={`detalles.${index}.asignacionesOP`}
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
                                     </TableCell>
@@ -471,7 +502,7 @@ export default function ComprobanteCompraPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null, asignacionesOP: [] })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
              </CardContent>
           </Card>
           
@@ -525,3 +556,4 @@ export default function ComprobanteCompraPage() {
     </>
   );
 }
+
