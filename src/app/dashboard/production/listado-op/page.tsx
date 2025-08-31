@@ -50,7 +50,7 @@ export default function ListadoOpEnCursoPage() {
 
   const form = useForm<FilterFormData>({
     defaultValues: {
-        campana: "",
+        campana: "todos",
         tipoProduccionId: "",
         estado: "En Curso",
     }
@@ -104,9 +104,9 @@ export default function ListadoOpEnCursoPage() {
         const tiposData = new Map(tiposSnap.docs.map(doc => [doc.id, (doc.data() as TipoProduccion).nombre]));
 
         let q = query(collection(db, "ordenesProduccion"));
-        if (filters.campana) q = query(q, where("campana", "==", filters.campana));
+        if (filters.campana && filters.campana !== "todos") q = query(q, where("campana", "==", filters.campana));
         if (filters.tipoProduccionId) q = query(q, where("tipoProduccionId", "==", filters.tipoProduccionId));
-        if (filters.estado) q = query(q, where("estado", "==", filters.estado));
+        if (filters.estado && filters.estado !== "todos") q = query(q, where("estado", "==", filters.estado));
       
         const ordenesSnap = await getDocs(q);
 
@@ -216,9 +216,9 @@ export default function ListadoOpEnCursoPage() {
                     <CardDescription>Seleccione los criterios para generar el listado.</CardDescription>
                 </CardHeader>
                 <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                    <FormField control={form.control} name="campana" render={({ field }) => (<FormItem><FormLabel>Campaña</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Todas" /></SelectTrigger></FormControl><SelectContent><SelectItem value="">Todas</SelectItem>{campanas.map(c => (<SelectItem key={c} value={c}>{c}</SelectItem>))}</SelectContent></Select></FormItem>)} />
+                    <FormField control={form.control} name="campana" render={({ field }) => (<FormItem><FormLabel>Campaña</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Todas" /></SelectTrigger></FormControl><SelectContent><SelectItem value="todos">Todas</SelectItem>{campanas.map(c => (<SelectItem key={c} value={c}>{c}</SelectItem>))}</SelectContent></Select></FormItem>)} />
                     <FormField control={form.control} name="tipoProduccionId" render={({ field }) => (<FormItem><FormLabel>Tipo</FormLabel><Combobox options={tiposProduccion.map(t => ({value: t.id!, label: `${t.codigo} - ${t.nombre}`}))} value={field.value} onChange={field.onChange} placeholder="Todos" notfoundtext="No encontrado" /></FormItem>)} />
-                    <FormField control={form.control} name="estado" render={({ field }) => (<FormItem><FormLabel>Estado</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Todos" /></SelectTrigger></FormControl><SelectContent><SelectItem value="">Todos</SelectItem>{["Planificada", "En Curso", "Cosechada", "Cerrada"].map(e => (<SelectItem key={e} value={e}>{e}</SelectItem>))}</SelectContent></Select></FormItem>)} />
+                    <FormField control={form.control} name="estado" render={({ field }) => (<FormItem><FormLabel>Estado</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Todos" /></SelectTrigger></FormControl><SelectContent><SelectItem value="todos">Todos</SelectItem>{["Planificada", "En Curso", "Cosechada", "Cerrada"].map(e => (<SelectItem key={e} value={e}>{e}</SelectItem>))}</SelectContent></Select></FormItem>)} />
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={isSearching}>Generar Listado</Button>
