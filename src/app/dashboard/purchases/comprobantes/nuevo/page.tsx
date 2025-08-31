@@ -68,11 +68,11 @@ const detalleSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["asignacionesOP"],
+      path: ["cuenta"],
     });
   }
 
-  if (!hasArticulo && !hasOP) {
+  if (!hasArticulo && !(hasOP)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "Debe seleccionar un Artículo o asignar a una OP.",
@@ -352,7 +352,7 @@ export default function ComprobanteCompraPage() {
   
   const handleAssignSave = (asignaciones: AsignacionOP[]) => {
       if (detalleIndexToAssign !== null) {
-          form.setValue(`detalles.${detalleIndexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
+          form.setValue(`detalles.${indexToAssign}.asignacionesOP`, asignaciones, { shouldDirty: true, shouldValidate: true });
           setDetalleIndexToAssign(null);
       }
       setIsAssignDialogOpen(false);
@@ -443,7 +443,7 @@ export default function ComprobanteCompraPage() {
                                                             notfoundtext="No encontrada."
                                                             disabled={loading}
                                                         />
-                                                         {fieldState.error?.message && <FormMessage>{fieldState.error.message}</FormMessage>}
+                                                         <FormMessage>{fieldState.error?.message}</FormMessage>
                                                     </FormItem>
                                                 )}
                                             />
@@ -534,9 +534,12 @@ export default function ComprobanteCompraPage() {
                         <div className="flex justify-between items-center font-medium"><FormLabel>Total Percepciones:</FormLabel><span>${totalPercepciones.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                         <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                     </CardContent>
-                     <CardFooter><Button type="submit" className="w-full" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Comprobante</Button></CardFooter>
+                     <CardFooter>
+                        <Button type="submit" className="w-full" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Comprobante</Button>
+                     </CardFooter>
                 </Card>
             </div>
+             <FormMessage className="text-center" />
         </form>
       </Form>
     </div>
@@ -556,4 +559,5 @@ export default function ComprobanteCompraPage() {
     </>
   );
 }
+
 

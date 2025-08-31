@@ -94,7 +94,7 @@ const detalleSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "No puede asignar un Artículo y a una OP en la misma línea.",
-      path: ["asignacionesOP"], 
+      path: ["cuenta"], 
     });
   }
 
@@ -672,7 +672,6 @@ export default function ModificarComprobantePage() {
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <Button type="button" variant="outline" onClick={() => openAssignDialog(index)}><Link2 className="mr-2 h-4 w-4" />Asignar a OP</Button>
-                                                        <FormMessage />
                                                     </FormItem>
                                                 )}
                                             />
@@ -721,10 +720,13 @@ export default function ModificarComprobantePage() {
                         <div className="flex justify-between items-center font-medium"><FormLabel>Total Percepciones:</FormLabel><span>${totalPercepciones.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                         <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4"><FormLabel>TOTAL:</FormLabel><span>${totalComprobante.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                     </CardContent>
-                     <CardFooter className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={handleCancel}>Cancelar</Button>
-                        <Button type="button" variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>Eliminar</Button>
-                        <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Cambios</Button>
+                     <CardFooter className="flex-col items-end gap-2">
+                        <div className="flex justify-end gap-2 w-full">
+                            <Button type="button" variant="outline" onClick={handleCancel}>Cancelar</Button>
+                            <Button type="button" variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>Eliminar</Button>
+                            <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Cambios</Button>
+                        </div>
+                        <FormMessage />
                     </CardFooter>
                 </Card>
             </div>
@@ -764,4 +766,5 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
+
 
