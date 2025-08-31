@@ -14,7 +14,7 @@ import Image from 'next/image';
 import Loader from '@/components/loader';
 
 export default function SelectCompanyPage() {
-  const { getCompanyByCuit, loading, selectCompany } = useCompany();
+  const { getCompanyByCuit, loading, selectCompany, companies } = useCompany();
   const router = useRouter();
   const [cuit, setCuit] = useState('');
   const { toast } = useToast();
@@ -33,6 +33,17 @@ export default function SelectCompanyPage() {
     }
   };
 
+  const handleGoToSetup = () => {
+    // We must select the main company before redirecting to setup
+    const mainCompany = companies.find(c => c.id === 'agromel');
+    if (mainCompany) {
+      selectCompany(mainCompany.id);
+      router.push('/setup');
+    } else {
+      toast({ title: 'Error', description: 'No se encontró la configuración de la empresa principal.', variant: 'destructive'});
+    }
+  };
+
   if (loading) {
     return <Loader />;
   }
@@ -47,6 +58,9 @@ export default function SelectCompanyPage() {
             className="z-0 opacity-20"
             data-ai-hint="country gate"
         />
+        <div className="absolute top-4 right-4 z-20">
+            <Button variant="outline" onClick={handleGoToSetup}>Configurar Programa</Button>
+        </div>
       <div className="z-10 w-full max-w-md">
         <div className="mb-8 flex justify-center">
             <Logo />

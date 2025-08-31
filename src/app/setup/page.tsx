@@ -6,7 +6,7 @@ import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, writeBatch, get
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, ArrowLeft } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -16,11 +16,11 @@ import { CompanyFormDialog, CompanyFormData } from "@/components/company-form-di
 import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useAuth } from "@/context/auth-context";
+import { LoginForm } from "@/components/login-form";
 
 export default function SetupPage() {
   const { user, loading: authLoading } = useAuth();
-  const { companies, loading: contextLoading, fetchCompanies, company: currentCompany } = useCompany();
-  const [loading, setLoading] = useState(true);
+  const { companies, loading: contextLoading, fetchCompanies } = useCompany();
   const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
@@ -29,13 +29,6 @@ export default function SetupPage() {
   const { toast } = useToast();
   const router = useRouter();
 
-  useEffect(() => {
-    if (!authLoading && (!user || currentCompany?.id !== AGROMEL_DEFAULT_CONFIG.id)) {
-      toast({ title: "Acceso Denegado", description: "Debe iniciar sesión en la empresa principal para acceder a la configuración.", variant: "destructive" });
-      router.replace('/dashboard');
-    }
-  }, [user, authLoading, currentCompany, router, toast]);
-  
   const seedDatabase = useCallback(async () => {
     setSeeding(true);
     try {
@@ -52,7 +45,7 @@ export default function SetupPage() {
                 title: "Éxito",
                 description: "La empresa principal ha sido cargada.",
             });
-            await fetchCompanies(); // Re-fetch after seeding
+            await fetchCompanies();
         }
     } catch (error) {
         console.error("Error seeding database:", error);
@@ -63,7 +56,6 @@ export default function SetupPage() {
   }, [fetchCompanies, toast]);
 
   useEffect(() => {
-    setLoading(contextLoading);
     if (!contextLoading && companies.length === 0) {
         seedDatabase();
     }
@@ -127,16 +119,25 @@ export default function SetupPage() {
   
   const existingCompanyIds = companies.map(c => c.id);
 
-  if (authLoading || loading) {
+  if (authLoading || contextLoading) {
     return <Loader />;
   }
 
+  // If user is not authenticated for the main company, show login form
+  if (!user) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">
+        <div className="w-full max-w-sm">
+          <LoginForm />
+        </div>
+      </div>
+    );
+  }
+
+  // User is authenticated, show the setup page
   return (
     <div className="container mx-auto p-4 md:p-8">
        <div className="flex items-center gap-4 mb-8">
-            <Button variant="outline" size="icon" onClick={() => router.push('/dashboard')}>
-                <ArrowLeft className="h-4 w-4" />
-            </Button>
             <h1 className="text-3xl font-bold tracking-tight">Configurar Programa</h1>
        </div>
        <div className="flex items-center justify-between mb-4">
@@ -158,9 +159,7 @@ export default function SetupPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-                <TableRow><TableCell colSpan={4}><Loader /></TableCell></TableRow>
-            ) : companies.length > 0 ? (
+            {companies.length > 0 ? (
                 companies.map((company) => (
                 <TableRow key={company.id}>
                   <TableCell className="font-medium">{company.name}</TableCell>
