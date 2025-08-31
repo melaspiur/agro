@@ -25,7 +25,7 @@ const SETUP_SECRET = "Carmen1963";
 
 export default function SetupPage() {
   const { user, loading: authLoading } = useAuth();
-  const { companies, loading: contextLoading, fetchCompanies } = useCompany();
+  const { companies, loading: contextLoading, fetchCompanies, selectCompany } = useCompany();
   const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
@@ -37,6 +37,11 @@ export default function SetupPage() {
   const [secret, setSecret] = useState('');
   const [authError, setAuthError] = useState('');
 
+  // This ensures the main company context is selected for auth operations
+  useEffect(() => {
+    selectCompany('agromel');
+  }, [selectCompany]);
+  
   const seedDatabase = useCallback(async () => {
     setSeeding(true);
     try {

@@ -50,10 +50,15 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
         const querySnapshot = await getDocs(configCollectionRef);
 
         if (querySnapshot.empty) {
-            console.log("No company config found in Firestore, using bootstrap config.");
-            finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
+            console.log("No company config found in Firestore. Setup page will handle initialization.");
+            finalCompaniesList = [];
         } else {
             finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
+        }
+        
+        // Ensure agromel is always present in the list for the setup page to work
+        if (!finalCompaniesList.some(c => c.id === 'agromel')) {
+            finalCompaniesList.push(AGROMEL_DEFAULT_CONFIG);
         }
 
         setCompanies(finalCompaniesList);
