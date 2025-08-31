@@ -14,6 +14,7 @@ interface CompanyContextType {
   selectCompany: (companyId: string) => void;
   getCompanyByCuit: (cuit: string) => Company | null;
   clearCompany: () => void;
+  fetchCompanies: () => Promise<void>;
 }
 
 const CompanyContext = createContext<CompanyContextType | null>(null);
@@ -45,7 +46,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     setLoading(true);
     let finalCompaniesList: Company[] = [];
     try {
-        console.log("Fetching company config from primary database (AgroMel)...");
         const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
         const configCollectionRef = collection(db, "companies_config");
         const querySnapshot = await getDocs(configCollectionRef);
@@ -61,7 +61,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
             finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
         }
 
-        localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(finalCompaniesList));
         setCompanies(finalCompaniesList);
 
         const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
@@ -72,13 +71,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
     } catch (error) {
         console.error("Error fetching company configurations:", error);
-        // Fallback to local storage if firestore fails
-        const storedCompaniesRaw = localStorage.getItem(COMPANIES_CONFIG_KEY);
-        if(storedCompaniesRaw) {
-            setCompanies(JSON.parse(storedCompaniesRaw));
-        } else {
-            setCompanies([AGROMEL_DEFAULT_CONFIG]);
-        }
+        setCompanies([AGROMEL_DEFAULT_CONFIG]);
     } finally {
         setLoading(false);
     }
@@ -110,7 +103,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
 
   return (
-    <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany }}>
+    <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany, fetchCompanies }}>
       {children}
     </CompanyContext.Provider>
   );

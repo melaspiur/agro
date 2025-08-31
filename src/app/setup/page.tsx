@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -39,7 +38,7 @@ const setupFormSchema = z.object({
 });
 
 export default function SetupPage() {
-  const { companies, loading, setCompanies, fetchCompanies } = useCompany();
+  const { companies, loading, fetchCompanies } = useCompany();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -79,26 +78,23 @@ export default function SetupPage() {
   const onSubmit = async (data: z.infer<typeof setupFormSchema>) => {
     setIsSaving(true);
     
-    // Explicitly use the "agromel" company config for writing the master list
-    const primaryCompany = data.companies.find(c => c.id === 'agromel');
+    const primaryCompanyConfig = companies.find(c => c.id === 'agromel');
 
-    if (!primaryCompany) {
+    if (!primaryCompanyConfig) {
         toast({ title: 'Error', description: 'La empresa principal "agromel" no se encuentra en la configuración.', variant: 'destructive' });
         setIsSaving(false);
         return;
     }
 
     try {
-        const { db } = getFirebaseInstances(primaryCompany);
+        const { db } = getFirebaseInstances(primaryCompanyConfig);
         const batch = writeBatch(db);
         
         const configCollectionRef = collection(db, "companies_config");
         
-        // Clear existing docs before writing new ones to handle deletions
         const existingDocsSnap = await getDocs(configCollectionRef);
         existingDocsSnap.forEach(doc => batch.delete(doc.ref));
 
-        // Set new docs
         data.companies.forEach(comp => {
             const docRef = doc(configCollectionRef, comp.id);
             batch.set(docRef, comp);
@@ -106,8 +102,7 @@ export default function SetupPage() {
 
         await batch.commit();
         
-        // Update localStorage to reflect changes immediately
-        setCompanies(data.companies);
+        await fetchCompanies();
         
         toast({ title: 'Éxito', description: 'Configuración de empresas guardada.' });
         router.push('/');
