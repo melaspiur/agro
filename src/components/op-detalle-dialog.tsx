@@ -18,9 +18,10 @@ import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { OrdenProduccion } from "./orden-produccion-form-dialog";
 import { MovimientoCostoOP } from "./movimiento-costo-op-form-dialog";
-import { FileText } from "lucide-react";
+import { FileDown, FileText } from "lucide-react";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
 interface OpDetalleDialogProps {
   open: boolean;
@@ -81,6 +82,31 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
 
     doc.save(`detalle-op-${orden.numero}.pdf`);
   };
+  
+  const handleExportExcel = () => {
+    const dataToExport = movimientos.map(mov => ({
+        'Fecha': format(mov.fecha.toDate(), 'dd/MM/yyyy'),
+        'Concepto': mov.concepto,
+        'Artículo': mov.articuloNombre,
+        'Cantidad': mov.cantidad || 0,
+        'Costo Unitario': mov.costoUnitario || 0,
+        'Costo Total': (mov.cantidad || 0) * (mov.costoUnitario || 0)
+    }));
+
+    dataToExport.push({
+        'Fecha': '',
+        'Concepto': '',
+        'Artículo': '',
+        'Cantidad': '',
+        'Costo Unitario': 'TOTAL',
+        'Costo Total': costoTotal,
+    });
+    
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Detalle OP');
+    XLSX.writeFile(workbook, `detalle-op-${orden.numero}.xlsx`);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -140,6 +166,7 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={handleExportPDF} disabled={movimientos.length === 0}><FileText className="mr-2 h-4 w-4"/>Exportar a PDF</Button>
+          <Button variant="outline" onClick={handleExportExcel} disabled={movimientos.length === 0}><FileDown className="mr-2 h-4 w-4"/>Exportar a Excel</Button>
           <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
         </DialogFooter>
       </DialogContent>
