@@ -14,8 +14,6 @@ interface CompanyContextType {
   selectCompany: (companyId: string) => void;
   getCompanyByCuit: (cuit: string) => Company | null;
   clearCompany: () => void;
-  setCompanies: (companies: Company[]) => void;
-  fetchCompanies: () => Promise<void>;
 }
 
 const CompanyContext = createContext<CompanyContextType | null>(null);
@@ -39,20 +37,9 @@ const AGROMEL_DEFAULT_CONFIG: Company = {
 };
 
 export const CompanyProvider = ({ children }: { children: React.ReactNode }) => {
-  const [companies, setCompaniesState] = useState<Company[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [company, setCompany] = useState<Company | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const setCompanies = useCallback(async (newCompanies: Company[]) => {
-      localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(newCompanies));
-      setCompaniesState(newCompanies);
-
-      // If the currently selected company is no longer in the list, clear it
-      if (company && !newCompanies.some(c => c.id === company.id)) {
-        clearCompany();
-      }
-  }, [company]);
-
 
   const fetchCompanies = useCallback(async () => {
     setLoading(true);
@@ -75,7 +62,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
         }
 
         localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(finalCompaniesList));
-        setCompaniesState(finalCompaniesList);
+        setCompanies(finalCompaniesList);
 
         const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
         if (storedCompanyId) {
@@ -85,12 +72,13 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
     } catch (error) {
         console.error("Error fetching company configurations:", error);
-        // Fallback to default hardcoded config on any error
-        finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
-        setCompaniesState(finalCompaniesList);
-        setCompany(null); // No company selected if there was an error
-        localStorage.removeItem(COMPANIES_CONFIG_KEY);
-        sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
+        // Fallback to local storage if firestore fails
+        const storedCompaniesRaw = localStorage.getItem(COMPANIES_CONFIG_KEY);
+        if(storedCompaniesRaw) {
+            setCompanies(JSON.parse(storedCompaniesRaw));
+        } else {
+            setCompanies([AGROMEL_DEFAULT_CONFIG]);
+        }
     } finally {
         setLoading(false);
     }
@@ -98,25 +86,10 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-        const storedCompaniesRaw = localStorage.getItem(COMPANIES_CONFIG_KEY);
-        const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
-        
-        if (storedCompaniesRaw) {
-             const storedCompanies = JSON.parse(storedCompaniesRaw);
-             setCompaniesState(storedCompanies);
-             if(storedCompanyId) {
-                const foundCompany = storedCompanies.find((c: Company) => c.id === storedCompanyId) || null;
-                setCompany(foundCompany);
-             }
-             setLoading(false);
-        } else {
-             fetchCompanies();
-        }
-    }
+    fetchCompanies();
   }, [fetchCompanies]);
 
-  const selectCompany = useCallback((companyId: string) => {
+  const selectCompany = (companyId: string) => {
     const newCompany = companies.find(c => c.id === companyId) || null;
     setCompany(newCompany);
     if (newCompany) {
@@ -124,20 +97,20 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     } else {
       sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
     }
-  }, [companies]);
+  };
 
-  const getCompanyByCuit = useCallback((cuit: string): Company | null => {
+  const getCompanyByCuit = (cuit: string): Company | null => {
       return companies.find(c => c.cuit === cuit) ?? null;
-  }, [companies]);
+  };
 
-  const clearCompany = useCallback(() => {
+  const clearCompany = () => {
     setCompany(null);
     sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
-  }, []);
+  };
 
 
   return (
-    <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany, setCompanies, fetchCompanies }}>
+    <CompanyContext.Provider value={{ company, companies, loading, selectCompany, getCompanyByCuit, clearCompany }}>
       {children}
     </CompanyContext.Provider>
   );

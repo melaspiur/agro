@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCompany } from '@/context/company-context';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Logo } from '@/components/logo';
-import { Cog } from 'lucide-react';
 import Image from 'next/image';
 import Loader from '@/components/loader';
 
@@ -48,11 +47,6 @@ export default function SelectCompanyPage() {
             className="z-0 opacity-20"
             data-ai-hint="country gate"
         />
-        <div className="absolute top-4 right-4 z-10">
-            <Button variant="outline" size="icon" onClick={() => router.push('/setup')}>
-                <Cog className="h-5 w-5" />
-            </Button>
-        </div>
       <div className="z-10 w-full max-w-md">
         <div className="mb-8 flex justify-center">
             <Logo />
