@@ -55,12 +55,8 @@ const menuItems = [
         href: "/dashboard/production/orders",
         label: "Órdenes de Producción",
       },
-       {
-        href: "/dashboard/production/listado-op",
-        label: "Listado de OP",
-      },
       {
-        label: "Asignación de OP",
+        label: "Asignación de Producción",
         href: "/dashboard/production/asignacion",
         subItems: [
             { href: "/dashboard/production/asignacion/individual", label: "Individual" },
@@ -68,7 +64,11 @@ const menuItems = [
             { href: "/dashboard/production/asignacion/grupal-ordenes", label: "Grupal Ordenes" },
             { href: "/dashboard/production/asignacion/modificar", label: "Modificar Asignaciones" },
         ]
-      }
+      },
+       {
+        href: "/dashboard/production/listado-op",
+        label: "Listado de OP",
+      },
     ],
   },
   {
