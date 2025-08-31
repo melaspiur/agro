@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Logo } from '@/components/logo';
 import Image from 'next/image';
 import Loader from '@/components/loader';
+import { Settings } from 'lucide-react';
 
 export default function SelectCompanyPage() {
   const { getCompanyByCuit, loading, selectCompany, companies } = useCompany();
@@ -59,7 +60,10 @@ export default function SelectCompanyPage() {
             data-ai-hint="country gate"
         />
         <div className="absolute top-4 right-4 z-20">
-            <Button variant="outline" onClick={handleGoToSetup}>Configurar Programa</Button>
+            <Button variant="outline" onClick={handleGoToSetup} loading={loading}>
+                <Settings className="mr-2 h-4 w-4" />
+                Configurar Programa
+            </Button>
         </div>
       <div className="z-10 w-full max-w-md">
         <div className="mb-8 flex justify-center">
