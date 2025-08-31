@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, doc, writeBatch } from "firebase/firestore";
 
 
 interface CompanyContextType {
@@ -58,33 +58,29 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     setLoading(true);
     let finalCompaniesList: Company[] = [];
     try {
-        const storedCompaniesRaw = localStorage.getItem(COMPANIES_CONFIG_KEY);
-        if (storedCompaniesRaw) {
-            finalCompaniesList = JSON.parse(storedCompaniesRaw);
+        console.log("Fetching company config from primary database (AgroMel)...");
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const configCollectionRef = collection(db, "companies_config");
+        const querySnapshot = await getDocs(configCollectionRef);
+
+        if (querySnapshot.empty) {
+            console.log("No company config found in Firestore, seeding with default.");
+            const batch = writeBatch(db);
+            const docRef = doc(configCollectionRef, AGROMEL_DEFAULT_CONFIG.id);
+            batch.set(docRef, AGROMEL_DEFAULT_CONFIG);
+            await batch.commit();
+            finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
         } else {
-            // If nothing in local storage, fetch from Agromel's Firestore
-            console.log("Fetching company config from primary database (AgroMel)...");
-            const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
-            const querySnapshot = await getDocs(collection(db, "companies_config"));
-            if (!querySnapshot.empty) {
-                finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
-            } else {
-                // Fallback to default if Firestore is also empty
-                finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
-            }
-            localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(finalCompaniesList));
+            finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
         }
 
+        localStorage.setItem(COMPANIES_CONFIG_KEY, JSON.stringify(finalCompaniesList));
         setCompaniesState(finalCompaniesList);
 
         const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
         if (storedCompanyId) {
             const foundCompany = finalCompaniesList.find((c: Company) => c.id === storedCompanyId) || null;
             setCompany(foundCompany);
-        } else if (finalCompaniesList.length > 0) {
-            // Select the first company by default if none is selected
-            setCompany(finalCompaniesList[0]);
-            sessionStorage.setItem(SELECTED_COMPANY_ID_KEY, finalCompaniesList[0].id);
         }
 
     } catch (error) {
@@ -92,8 +88,9 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
         // Fallback to default hardcoded config on any error
         finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
         setCompaniesState(finalCompaniesList);
-        setCompany(finalCompaniesList[0]);
-        sessionStorage.setItem(SELECTED_COMPANY_ID_KEY, finalCompaniesList[0].id);
+        setCompany(null); // No company selected if there was an error
+        localStorage.removeItem(COMPANIES_CONFIG_KEY);
+        sessionStorage.removeItem(SELECTED_COMPANY_ID_KEY);
     } finally {
         setLoading(false);
     }
@@ -102,7 +99,20 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      fetchCompanies();
+        const storedCompaniesRaw = localStorage.getItem(COMPANIES_CONFIG_KEY);
+        const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
+        
+        if (storedCompaniesRaw) {
+             const storedCompanies = JSON.parse(storedCompaniesRaw);
+             setCompaniesState(storedCompanies);
+             if(storedCompanyId) {
+                const foundCompany = storedCompanies.find((c: Company) => c.id === storedCompanyId) || null;
+                setCompany(foundCompany);
+             }
+             setLoading(false);
+        } else {
+             fetchCompanies();
+        }
     }
   }, [fetchCompanies]);
 
