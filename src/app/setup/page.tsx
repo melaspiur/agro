@@ -9,12 +9,11 @@ import {
   setDoc,
   deleteDoc,
   writeBatch,
-  getCountFromServer,
 } from "firebase/firestore";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, RefreshCcw } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, RefreshCcw, KeyRound } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
@@ -24,6 +23,9 @@ import { COMPANY_CATALOG_CONFIG } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 
 const AGROMEL_DEFAULT_CONFIG: Company = {
@@ -40,9 +42,15 @@ const AGROMEL_DEFAULT_CONFIG: Company = {
     },
 };
 
+const SECURITY_PASSWORD = "Carmen1963";
+
 export default function SetupPage() {
   const { toast } = useToast();
   const router = useRouter();
+
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState(false);
 
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,8 +86,22 @@ export default function SetupPage() {
   }, [toast]);
   
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (isAuthenticated) {
+        fetchData();
+    } else {
+        setLoading(false);
+    }
+  }, [isAuthenticated, fetchData]);
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password === SECURITY_PASSWORD) {
+        setIsAuthenticated(true);
+        setAuthError(false);
+    } else {
+        setAuthError(true);
+    }
+  };
 
   const handleResetConfig = async () => {
     setIsResetting(true);
@@ -94,7 +116,7 @@ export default function SetupPage() {
 
         toast({ title: "Configuración Borrada", description: "Se han eliminado todas las empresas. Recargando..." });
 
-        await fetchData(); // This will re-run the logic to create the default one.
+        await fetchData();
 
     } catch (error) {
         console.error("Error resetting config:", error);
@@ -153,6 +175,45 @@ export default function SetupPage() {
   };
 
   const existingCompanyIds = companies.map(c => c.id);
+
+  if (!isAuthenticated) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
+        <Card className="w-full max-w-sm">
+            <form onSubmit={handlePasswordSubmit}>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <KeyRound className="h-5 w-5" />
+                        Acceso a Configuración
+                    </CardTitle>
+                    <CardDescription>
+                       Ingrese la clave de seguridad para continuar.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                     <Label htmlFor="security-password">Clave de Seguridad</Label>
+                    <Input 
+                        id="security-password"
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                    />
+                    {authError && <p className="text-sm text-destructive">Clave incorrecta.</p>}
+                </CardContent>
+                <CardFooter className="flex-col gap-4">
+                    <Button type="submit" className="w-full">
+                        Acceder
+                    </Button>
+                     <Button type="button" variant="ghost" onClick={() => router.push('/')}>
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        Volver al Portal
+                    </Button>
+                </CardFooter>
+            </form>
+        </Card>
+      </div>
+    );
+  }
 
   if (loading) {
       return <Loader />;
