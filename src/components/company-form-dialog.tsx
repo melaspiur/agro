@@ -44,7 +44,7 @@ const companySchemaBase = z.object({
 interface CompanyFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (company: Omit<Company, 'id'>) => Promise<void>;
+  onSave: (company: Omit<Company, 'id'> & { id: string }) => Promise<void>;
   company: Company | null;
   existingIds: string[];
 }

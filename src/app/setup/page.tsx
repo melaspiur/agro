@@ -86,7 +86,7 @@ export default function SetupPage() {
     }
   };
 
-  const handleSaveCompany = async (companyData: Omit<Company, 'id'>) => {
+  const handleSaveCompany = async (companyData: Omit<Company, 'id'> & { id: string }) => {
     if (!company) {
         toast({title: "Error", description: "No hay una empresa principal seleccionada.", variant: "destructive"});
         return;
@@ -98,6 +98,7 @@ export default function SetupPage() {
         await updateDoc(companyDoc, companyData);
         toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido actualizada.` });
       } else {
+        // When creating, the `id` from the form is used as the document ID
         await addDoc(collection(db, "companies_config"), companyData);
         toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido creada.` });
       }
