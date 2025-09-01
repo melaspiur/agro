@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
-import { collection, getDocs, doc, writeBatch, getCountFromServer } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc } from "firebase/firestore";
 
 
 interface CompanyContextType {
@@ -50,17 +50,14 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
         const querySnapshot = await getDocs(configCollectionRef);
 
         if (querySnapshot.empty) {
-            console.log("No company config found in Firestore. Setup page will handle initialization.");
-            finalCompaniesList = [];
+            console.log("No company config found. Seeding with default 'agromel' config.");
+            const agromelDocRef = doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id);
+            await setDoc(agromelDocRef, AGROMEL_DEFAULT_CONFIG);
+            finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
         } else {
             finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
         }
         
-        // Ensure agromel is always present in the list for the setup page to work
-        if (!finalCompaniesList.some(c => c.id === 'agromel')) {
-            finalCompaniesList.push(AGROMEL_DEFAULT_CONFIG);
-        }
-
         setCompanies(finalCompaniesList);
 
         const storedCompanyId = sessionStorage.getItem(SELECTED_COMPANY_ID_KEY);
@@ -70,8 +67,8 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
         }
 
     } catch (error) {
-        console.error("Error fetching company configurations:", error);
-        setCompanies([AGROMEL_DEFAULT_CONFIG]);
+        console.error("Critical Error: Could not fetch or create company configurations:", error);
+        setCompanies([AGROMEL_DEFAULT_CONFIG]); // Fallback for safety
     } finally {
         setLoading(false);
     }
