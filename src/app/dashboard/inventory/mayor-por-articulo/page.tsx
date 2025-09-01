@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -25,6 +25,7 @@ import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Articulo } from "@/components/articulo-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useCompany } from "@/context/company-context";
 
 type ReportData = {
     fecha: Date;
@@ -64,6 +65,7 @@ export default function MayorPorArticuloPage() {
     const [showReport, setShowReport] = useState(false);
     const [articulos, setArticulos] = useState<ComboboxOption[]>([]);
     const [loadingArticulos, setLoadingArticulos] = useState(true);
+    const { company } = useCompany();
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
@@ -76,6 +78,8 @@ export default function MayorPorArticuloPage() {
     });
 
     const fetchArticulos = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         try {
             const querySnapshot = await getDocs(collection(db, "articulos"));
             const articulosList = querySnapshot.docs
@@ -88,13 +92,15 @@ export default function MayorPorArticuloPage() {
         } finally {
             setLoadingArticulos(false);
         }
-    }, [toast]);
+    }, [company, toast]);
 
     useEffect(() => {
         fetchArticulos();
     }, [fetchArticulos]);
 
     const onSubmit = async (data: FormData) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         setLoading(true);
         setShowReport(true);
         setReportData([]);
@@ -105,7 +111,7 @@ export default function MayorPorArticuloPage() {
 
             const compraDetails = detallesCompraSnap.docs.map(doc => doc.data());
             const compraIds = [...new Set(compraDetails.map(d => d.compraId))];
-            const comprasSnap = compraIds.length > 0 ? await fetchDocsInBatches(compraIds, "ComprobanteCompra") : [];
+            const comprasSnap = compraIds.length > 0 ? await fetchDocsInBatches(compraIds, "ComprobanteCompra", "id", db) : [];
             const comprasMap = new Map(comprasSnap.map(doc => [doc.id, doc.data()]));
 
             const movimientosCompra = compraDetails.map(detalle => {
@@ -129,7 +135,7 @@ export default function MayorPorArticuloPage() {
             
             const ventaDetails = detallesVentaSnap.docs.map(doc => doc.data());
             const ventaIds = [...new Set(ventaDetails.map(d => d.ventaId))];
-            const ventasSnap = ventaIds.length > 0 ? await fetchDocsInBatches(ventaIds, "ComprobanteVenta") : [];
+            const ventasSnap = ventaIds.length > 0 ? await fetchDocsInBatches(ventaIds, "ComprobanteVenta", "id", db) : [];
             const ventasMap = new Map(ventasSnap.map(doc => [doc.id, doc.data()]));
             
             const movimientosVenta = ventaDetails.map(detalle => {

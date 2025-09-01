@@ -1,7 +1,7 @@
+
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { collection, query, where, getDocs, documentId, DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
-import { db } from "./firebase";
+import { collection, query, where, getDocs, documentId, DocumentData, QueryDocumentSnapshot, Firestore } from "firebase/firestore";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -12,13 +12,15 @@ export function cn(...inputs: ClassValue[]) {
  * Fetches documents from a Firestore collection in batches to overcome the 30-item limit for 'in' queries.
  * @param ids - An array of document IDs to fetch.
  * @param collectionName - The name of the Firestore collection.
+ * @param db - The Firestore database instance to use.
  * @param idField - The field to query against (defaults to Firestore's document ID).
  * @returns A promise that resolves to an array of QueryDocumentSnapshot.
  */
 export async function fetchDocsInBatches(
   ids: string[], 
   collectionName: string,
-  idField: string = documentId()
+  idField: string = documentId(),
+  db: Firestore
 ): Promise<QueryDocumentSnapshot<DocumentData>[]> {
     if (ids.length === 0) {
         return [];

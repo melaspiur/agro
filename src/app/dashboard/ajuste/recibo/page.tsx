@@ -1,14 +1,16 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
+import { useCompany } from "@/context/company-context";
 
 const CONFIG_DOC_ID = "numeracion";
 
@@ -18,8 +20,11 @@ export default function ReciboPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchNumeros = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
@@ -43,13 +48,15 @@ export default function ReciboPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchNumeros();
   }, [fetchNumeros]);
 
   const handleSave = async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setIsSaving(true);
     try {
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);

@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -11,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -36,6 +37,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialComprobantesAfip } from "@/lib/seed-data-comprobantes-afip";
+import { useCompany } from "@/context/company-context";
 
 
 export default function ComprobantesAfipPage() {
@@ -47,8 +49,11 @@ export default function ComprobantesAfipPage() {
   const [selectedComprobante, setSelectedComprobante] = useState<ComprobanteAfip | null>(null);
   const [comprobanteToDelete, setComprobanteToDelete] = useState<ComprobanteAfip | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchComprobantes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const comprobantesCollection = collection(db, "comprobantesAfip");
@@ -66,10 +71,11 @@ export default function ComprobantesAfipPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const seedDatabase = useCallback(async () => {
-    if (seeding) return;
+    if (seeding || !company) return;
+    const { db } = getFirebaseInstances(company);
     setSeeding(true);
   
     try {
@@ -100,7 +106,7 @@ export default function ComprobantesAfipPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchComprobantes, toast]);
+  }, [seeding, company, fetchComprobantes, toast]);
 
   useEffect(() => {
     fetchComprobantes();
@@ -122,7 +128,8 @@ export default function ComprobantesAfipPage() {
   };
 
   const handleDeleteComprobante = async () => {
-    if (comprobanteToDelete && comprobanteToDelete.id) {
+    if (comprobanteToDelete && comprobanteToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "comprobantesAfip", comprobanteToDelete.id));
             toast({
@@ -145,6 +152,8 @@ export default function ComprobantesAfipPage() {
   };
 
   const handleSaveComprobante = async (comprobanteData: Omit<ComprobanteAfip, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedComprobante && selectedComprobante.id) {
         const comprobanteDoc = doc(db, "comprobantesAfip", selectedComprobante.id);

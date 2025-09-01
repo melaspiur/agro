@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useMemo } from "react";
@@ -5,7 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { format } from "date-fns";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -21,6 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
+import { useCompany } from "@/context/company-context";
 
 type ReportData = {
     fecha: Timestamp;
@@ -49,6 +51,7 @@ export default function LibroIvaPage() {
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
+    const { company } = useCompany();
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
@@ -59,6 +62,8 @@ export default function LibroIvaPage() {
     });
 
     const onSubmit = async (data: FormData) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         setLoading(true);
         setShowReport(true);
         setReportData([]);

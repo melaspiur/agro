@@ -50,16 +50,3 @@ export function getFirebaseInstances(company: Company): FirebaseInstances {
     
     return instances;
 }
-
-// DEPRECATED: Do not use the global `db` export. 
-// It can lead to connecting to the wrong database instance.
-// Instead, import `getFirebaseInstances` and get the `db` from there.
-// This is left here to avoid breaking existing imports until they are refactored.
-let currentDb: Firestore;
-try {
-    const mainApp = getApps().length > 0 ? getApp() : initializeApp({}); // Fallback
-    currentDb = getFirestore(mainApp);
-} catch (e) {
-    console.error("Could not get a default Firestore instance. This may be expected during initial setup.");
-}
-export { currentDb as db };

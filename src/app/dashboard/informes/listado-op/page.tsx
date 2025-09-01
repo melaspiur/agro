@@ -1,8 +1,9 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -17,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import type { OrdenProduccion } from "@/components/orden-produccion-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
+import { useCompany } from "@/context/company-context";
 
 type ReportData = OrdenProduccion & {
     costoTotal: number;
@@ -26,12 +28,15 @@ export default function ListadoOpPage() {
     const { toast } = useToast();
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [loading, setLoading] = useState(true);
+    const { company } = useCompany();
 
     const formatCurrency = (value: number) => {
         return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
     }
 
     const fetchData = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         setLoading(true);
         try {
             const opSnap = await getDocs(collection(db, "ordenesProduccion"));
@@ -49,7 +54,7 @@ export default function ListadoOpPage() {
             }
 
             const opIds = ordenesList.map(op => op.id!);
-            const movsSnap = await fetchDocsInBatches(opIds, "MovimientoCostoOP", "ordenProduccionId");
+            const movsSnap = await fetchDocsInBatches(opIds, "MovimientoCostoOP", "ordenProduccionId", db);
             
             const costosMap = new Map<string, number>();
             movsSnap.forEach(doc => {
@@ -75,7 +80,7 @@ export default function ListadoOpPage() {
         } finally {
             setLoading(false);
         }
-    }, [toast]);
+    }, [company, toast]);
     
     useEffect(() => {
         fetchData();

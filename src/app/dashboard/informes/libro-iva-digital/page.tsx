@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from "react";
@@ -5,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { format } from "date-fns";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { PeriodoInput } from "@/components/periodo-input";
 import { useToast } from "@/hooks/use-toast";
 import { Download } from "lucide-react";
+import { useCompany } from "@/context/company-context";
 
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
@@ -46,6 +48,7 @@ const downloadFile = (filename: string, content: string) => {
 export default function LibroIvaDigitalPage() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  const { company } = useCompany();
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -55,6 +58,8 @@ export default function LibroIvaDigitalPage() {
   });
 
   const handleGenerate = async (tipo: "compras" | "ventas") => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     const data = form.getValues();
     setLoading(true);
     try {

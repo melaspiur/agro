@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, DocumentData } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -23,6 +23,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useCompany } from "@/context/company-context";
 
 type ReportData = {
     articuloId: string;
@@ -58,6 +59,7 @@ export default function SaldosArticulosPage() {
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
+    const { company } = useCompany();
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
@@ -69,6 +71,8 @@ export default function SaldosArticulosPage() {
     });
 
     const onSubmit = async (data: FormData) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         setLoading(true);
         setShowReport(true);
         setReportData([]);
@@ -83,7 +87,7 @@ export default function SaldosArticulosPage() {
 
             if (!comprasSnap.empty) {
                 const compraIds = comprasSnap.docs.map(doc => doc.id);
-                const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId');
+                const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId', db);
 
                 detallesCompraSnap.forEach(doc => {
                     const detalle = doc.data();
@@ -105,7 +109,7 @@ export default function SaldosArticulosPage() {
             
             if (!ventasSnap.empty) {
                 const ventaIds = ventasSnap.docs.map(doc => doc.id);
-                const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId');
+                const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId', db);
 
                 detallesVentaSnap.forEach(doc => {
                     const detalle = doc.data();

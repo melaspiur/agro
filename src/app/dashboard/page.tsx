@@ -5,12 +5,13 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle, BarChart } from "lucide-react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import Loader from "@/components/loader";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { fetchDocsInBatches } from "@/lib/utils";
+import { useCompany } from "@/context/company-context";
 
 
 const formatCurrency = (value: number) => {
@@ -41,8 +42,16 @@ export default function Dashboard() {
   const [ventasPeriodo, setVentasPeriodo] = useState<VentasPorPeriodo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { company } = useCompany();
   
   const getDashboardData = useCallback(async () => {
+    if (!company) {
+      setLoading(false);
+      setError("No se ha seleccionado una empresa. Por favor, vuelva a la pantalla de inicio.");
+      return;
+    }
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     setError(null);
     try {
@@ -90,7 +99,7 @@ export default function Dashboard() {
         
         const compraIds = comprasSnap.docs.map(doc => doc.id);
         if (compraIds.length > 0) {
-            const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId');
+            const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId', db);
             detallesCompraSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.articuloId) {
@@ -105,7 +114,7 @@ export default function Dashboard() {
         
         const ventaIds = ventasSnap.docs.map(doc => doc.id);
         if (ventaIds.length > 0) {
-            const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId');
+            const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId', db);
             detallesVentaSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.articuloId && stock[data.articuloId]) {
@@ -139,7 +148,7 @@ export default function Dashboard() {
     } finally {
         setLoading(false);
     }
-  }, []);
+  }, [company]);
 
   useEffect(() => {
     getDashboardData();
