@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect } from 'react';
@@ -21,6 +22,7 @@ export default function LoginPage() {
 
   const handleReturnToSelection = () => {
       clearCompany();
+      router.push('/');
   }
 
   if (companyLoading || !company) {

@@ -28,7 +28,6 @@ export default function SelectCompanyPage() {
     }
     const company = getCompanyByCuit(cuit);
     if (company) {
-      // The selectCompany logic is now handled inside getCompanyByCuit via the context
       router.push('/login');
     } else {
       toast({ title: 'Empresa no encontrada', description: 'El CUIT ingresado no corresponde a una empresa configurada.', variant: 'destructive' });

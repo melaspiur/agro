@@ -46,7 +46,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     setLoading(true);
     let finalCompaniesList: Company[] = [];
     try {
-        // Always use COMPANY_CATALOG_CONFIG to fetch the list of companies
         const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
         const configCollectionRef = collection(db, "companies_config");
         const querySnapshot = await getDocs(configCollectionRef);

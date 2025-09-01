@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -32,8 +33,8 @@ export function UserNav() {
     try {
       const { auth } = getFirebaseInstances(company);
       await signOut(auth);
-      clearCompany(); // Clear the selected company
-      router.push("/"); // Redirect to the main portal
+      clearCompany(); 
+      router.push("/"); 
     } catch (error) {
       console.error("Logout error:", error);
     }
