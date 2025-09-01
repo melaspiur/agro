@@ -9,6 +9,7 @@ import {
   setDoc,
   deleteDoc,
   writeBatch,
+  getCountFromServer,
 } from "firebase/firestore";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export default function ConfiguracionProgramaPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      // Always use the main company's DB for configuration
       const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
       const configCollectionRef = collection(db, "companies_config");
       const querySnapshot = await getDocs(configCollectionRef);
@@ -72,11 +74,12 @@ export default function ConfiguracionProgramaPage() {
         querySnapshot.docs.forEach(d => batch.delete(d.ref));
         await batch.commit();
 
-        toast({ title: "Configuración Borrada", description: "Se han eliminado todas las empresas." });
+        toast({ title: "Configuración Borrada", description: "Se han eliminado todas las empresas. Recargando..." });
 
         await fetchData(); // This will re-run the logic to create the default one.
 
     } catch (error) {
+        console.error("Error resetting config:", error);
         toast({ title: "Error", description: "No se pudo reiniciar la configuración.", variant: "destructive" });
     } finally {
         setIsResetting(false);
@@ -108,6 +111,7 @@ export default function ConfiguracionProgramaPage() {
         toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
         await fetchData();
     } catch (error) {
+        console.error("Error deleting company:", error);
         toast({ title: "Error", description: "No se pudo eliminar la empresa.", variant: "destructive" });
     } finally {
         setIsAlertDialogOpen(false);
@@ -123,6 +127,7 @@ export default function ConfiguracionProgramaPage() {
         toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido guardada.` });
         await fetchData();
     } catch (error) {
+        console.error("Error saving company:", error);
         toast({ title: "Error", description: "No se pudo guardar la empresa.", variant: "destructive" });
     } finally {
         setIsDialogOpen(false);

@@ -45,6 +45,7 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     setLoading(true);
     let finalCompaniesList: Company[] = [];
     try {
+        // Always use AGROMEL_DEFAULT_CONFIG to fetch the list of companies
         const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
         const configCollectionRef = collection(db, "companies_config");
         const querySnapshot = await getDocs(configCollectionRef);

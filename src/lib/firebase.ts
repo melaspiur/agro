@@ -1,3 +1,4 @@
+
 "use client";
 
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
@@ -11,15 +12,15 @@ interface FirebaseInstances {
     db: Firestore;
 }
 
+// Use a Map to store initialized Firebase app instances.
+// The key is the company ID (e.g., 'agromel').
 const appInstances = new Map<string, FirebaseInstances>();
 
-let currentDb: Firestore;
-
+// This function is the single source of truth for getting Firebase services for a given company.
 export function getFirebaseInstances(company: Company): FirebaseInstances {
+    // If an instance for this company already exists, return it.
     if (appInstances.has(company.id)) {
-        const instances = appInstances.get(company.id)!;
-        currentDb = instances.db; 
-        return instances;
+        return appInstances.get(company.id)!;
     }
 
     const companyConfig = company.config;
@@ -30,28 +31,35 @@ export function getFirebaseInstances(company: Company): FirebaseInstances {
     const appName = company.id;
     let app: FirebaseApp;
 
+    // Check if an app with this name has already been initialized.
     const existingApp = getApps().find(app => app.name === appName);
     if (existingApp) {
         app = existingApp;
     } else {
+        // Initialize a new app if it doesn't exist.
         app = initializeApp(companyConfig, appName);
     }
     
+    // Get the Auth and Firestore services for this specific app instance.
     const auth = getAuth(app);
-    const firestoreDb = getFirestore(app);
+    const db = getFirestore(app);
 
-    const instances: FirebaseInstances = { app, auth, db: firestoreDb };
+    // Store the new instances in the map.
+    const instances: FirebaseInstances = { app, auth, db };
     appInstances.set(company.id, instances);
     
-    currentDb = firestoreDb; 
-
     return instances;
 }
 
-export const getDb = () => {
-  if (!currentDb) {
-  }
-  return currentDb;
-};
-
+// DEPRECATED: Do not use the global `db` export. 
+// It can lead to connecting to the wrong database instance.
+// Instead, import `getFirebaseInstances` and get the `db` from there.
+// This is left here to avoid breaking existing imports until they are refactored.
+let currentDb: Firestore;
+try {
+    const mainApp = getApps().length > 0 ? getApp() : initializeApp({}); // Fallback
+    currentDb = getFirestore(mainApp);
+} catch (e) {
+    console.error("Could not get a default Firestore instance. This may be expected during initial setup.");
+}
 export { currentDb as db };
