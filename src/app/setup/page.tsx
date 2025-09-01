@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -46,15 +45,12 @@ export default function SetupPage() {
   const [seeding, setSeeding] = useState(false);
   const [securityPassword, setSecurityPassword] = useState('');
   const [securityError, setSecurityError] = useState('');
-  const [adminAuthenticated, setAdminAuthenticated] = useState(false); // New state
+  const [adminAuthenticated, setAdminAuthenticated] = useState(false); 
 
-  // Ensure main company is selected on mount
   useEffect(() => {
     selectCompany(AGROMEL_DEFAULT_CONFIG.id);
   }, [selectCompany]);
 
-
-  // Security check: Only allow access if logged into the main company
   const onAdminLoginSuccess = useCallback(() => {
     setAdminAuthenticated(true);
   }, []);
@@ -66,7 +62,6 @@ export default function SetupPage() {
       setSecurityError('La clave de seguridad es incorrecta.');
     }
   };
-
 
   const handleAddCompany = () => {
     setSelectedCompany(null);
@@ -116,7 +111,6 @@ export default function SetupPage() {
     try {
         const companyDocRef = doc(db, "companies_config", companyData.id);
         
-        // If we are editing and the ID has changed
         if (selectedCompany?.id && selectedCompany.id !== companyData.id) {
             const oldDocRef = doc(db, "companies_config", selectedCompany.id);
             const batch = writeBatch(db);
@@ -125,7 +119,6 @@ export default function SetupPage() {
             await batch.commit();
             toast({ title: "Éxito", description: `La empresa ha sido renombrada y actualizada.` });
         } else {
-            // For creating a new company or updating an existing one without changing ID
             await setDoc(companyDocRef, companyData, { merge: true });
              toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido guardada.` });
         }
@@ -187,7 +180,6 @@ export default function SetupPage() {
         return <LoginForm onLoginSuccess={onAdminLoginSuccess} />;
       }
       
-      // If user is authenticated, check for security password
       if (securityPassword !== "Carmen1963") {
          return (
           <Card>
@@ -221,7 +213,6 @@ export default function SetupPage() {
         );
       }
       
-      // If user is authenticated and password is correct, show the CRUD table
       return (
          <>
          <div className="flex items-center justify-between">
@@ -321,4 +312,3 @@ export default function SetupPage() {
     </div>
   );
 }
-
