@@ -21,7 +21,21 @@ import Loader from "@/components/loader";
 import { CompanyFormDialog } from "@/components/company-form-dialog";
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
-import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
+import { COMPANY_CATALOG_CONFIG } from "@/context/company-context";
+
+const AGROMEL_DEFAULT_CONFIG: Company = {
+    id: 'agromel',
+    name: 'AgroMel',
+    cuit: '20165475535',
+    config: {
+        projectId: "adminlite-9j4ln",
+        appId: "1:778114961391:web:1acc2363424c757019f01a",
+        storageBucket: "adminlite-9j4ln.appspot.com",
+        apiKey: "AIzaSyDx-xHsenvXbNrZIFShKuTzeisHh3sq8DI",
+        authDomain: "adminlite-9j4ln.firebaseapp.com",
+        messagingSenderId: "778114961391"
+    },
+};
 
 export default function ConfiguracionProgramaPage() {
   const { toast } = useToast();
@@ -38,8 +52,8 @@ export default function ConfiguracionProgramaPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      // Always use the main company's DB for configuration
-      const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+      // Always use the master catalog's DB for configuration
+      const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
       const configCollectionRef = collection(db, "companies_config");
       const querySnapshot = await getDocs(configCollectionRef);
       
@@ -66,7 +80,7 @@ export default function ConfiguracionProgramaPage() {
   const handleResetConfig = async () => {
     setIsResetting(true);
     try {
-        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
         const configCollectionRef = collection(db, "companies_config");
         const querySnapshot = await getDocs(configCollectionRef);
         
@@ -106,7 +120,7 @@ export default function ConfiguracionProgramaPage() {
   const handleDeleteCompany = async () => {
     if (!companyToDelete || !companyToDelete.id) return;
     try {
-        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
         await deleteDoc(doc(db, "companies_config", companyToDelete.id));
         toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
         await fetchData();
@@ -120,7 +134,7 @@ export default function ConfiguracionProgramaPage() {
   };
 
   const handleSaveCompany = async (companyData: Omit<Company, 'id'> & { id: string }) => {
-    const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+    const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
     try {
         const companyDocRef = doc(db, "companies_config", companyData.id);
         await setDoc(companyDocRef, companyData, { merge: true });

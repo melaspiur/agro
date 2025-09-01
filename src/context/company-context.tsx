@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc } from "firebase/firestore";
 
 
 interface CompanyContextType {
@@ -21,20 +21,21 @@ const CompanyContext = createContext<CompanyContextType | null>(null);
 
 const SELECTED_COMPANY_ID_KEY = "selectedCompanyId";
 
-// Default config for the main company. This is the bootstrap config.
-export const AGROMEL_DEFAULT_CONFIG: Company = {
-    id: 'agromel',
-    name: 'AgroMel',
-    cuit: '20165475535',
+// New central configuration pointing to the unauthenticated Firebase project.
+export const COMPANY_CATALOG_CONFIG: Company = {
+    id: 'agromenu-catalog', // Unique ID for this special config
+    name: 'Company Catalog',
+    cuit: '00000000000', // Placeholder CUIT
     config: {
-        projectId: "adminlite-9j4ln",
-        appId: "1:778114961391:web:1acc2363424c757019f01a",
-        storageBucket: "adminlite-9j4ln.appspot.com",
-        apiKey: "AIzaSyDx-xHsenvXbNrZIFShKuTzeisHh3sq8DI",
-        authDomain: "adminlite-9j4ln.firebaseapp.com",
-        messagingSenderId: "778114961391"
+        apiKey: "AIzaSyCPiMgTcPgJJVCVc9UtUZ7C5U4ECIFkDI8",
+        authDomain: "agromenu-ccb11.firebaseapp.com",
+        projectId: "agromenu-ccb11",
+        storageBucket: "agromenu-ccb11.appspot.com",
+        messagingSenderId: "1058404932388",
+        appId: "1:1058404932388:web:5f796a1d19ef455b3b31b1",
     },
 };
+
 
 export const CompanyProvider = ({ children }: { children: React.ReactNode }) => {
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -45,14 +46,14 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
     setLoading(true);
     let finalCompaniesList: Company[] = [];
     try {
-        // Always use AGROMEL_DEFAULT_CONFIG to fetch the list of companies
-        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        // Always use COMPANY_CATALOG_CONFIG to fetch the list of companies
+        const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
         const configCollectionRef = collection(db, "companies_config");
         const querySnapshot = await getDocs(configCollectionRef);
 
         if (querySnapshot.empty) {
-            console.warn("Company config collection is empty. App may not function for other companies until they are added via the setup page.");
-            finalCompaniesList = [AGROMEL_DEFAULT_CONFIG];
+            console.warn("Company config collection is empty.");
+            // Optionally seed it with a default company if needed
         } else {
             finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
         }
@@ -67,8 +68,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
     } catch (error) {
         console.error("Critical Error: Could not fetch company configurations:", error);
-        // Fallback to default if there's a critical error connecting
-        setCompanies([AGROMEL_DEFAULT_CONFIG]);
     } finally {
         setLoading(false);
     }

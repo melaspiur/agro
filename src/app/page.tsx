@@ -13,7 +13,6 @@ import { Logo } from '@/components/logo';
 import Image from 'next/image';
 import Loader from '@/components/loader';
 import { Settings } from 'lucide-react';
-import { LoginForm } from '@/components/login-form';
 
 
 export default function SelectCompanyPage() {
@@ -21,7 +20,6 @@ export default function SelectCompanyPage() {
   const router = useRouter();
   const [cuit, setCuit] = useState('');
   const { toast } = useToast();
-  const [adminLogin, setAdminLogin] = useState(false);
   
   const handleCompanySelect = () => {
     if (!cuit) {
@@ -43,7 +41,10 @@ export default function SelectCompanyPage() {
       selectCompany(adminCompany.id);
       router.push('/setup');
     } else {
-      toast({ title: 'Error', description: 'No se encontró la configuración de la empresa principal.', variant: 'destructive' });
+      // This is a fallback for the very first run if the catalog hasn't been seeded yet
+      toast({ title: 'Info', description: 'Iniciando sesión como administrador principal.', variant: 'default' });
+      selectCompany("agromel"); // Select by ID as a fallback
+      router.push('/setup');
     }
   }
 
