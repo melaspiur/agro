@@ -36,7 +36,11 @@ const formSchema = z.object({
   password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
 });
 
-export function LoginForm() {
+interface LoginFormProps {
+    onLoginSuccess?: () => void;
+}
+
+export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const { company } = useCompany();
@@ -64,8 +68,14 @@ export function LoginForm() {
     try {
       const { auth } = getFirebaseInstances(company);
       await signInWithEmailAndPassword(auth, values.email, values.password);
-      router.refresh(); 
-      router.push("/dashboard");
+      
+      if(onLoginSuccess) {
+          onLoginSuccess();
+      } else {
+        router.refresh(); 
+        router.push("/dashboard");
+      }
+
     } catch (error: any) {
       console.error("Login error:", error);
       let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
@@ -98,6 +108,16 @@ export function LoginForm() {
                 <AlertDescription>
                   <p><strong>Correo:</strong> martin@laspiur.com.ar</p>
                   <p><strong>Contraseña:</strong> 222222</p>
+                </AlertDescription>
+              </Alert>
+            )}
+             {company?.cuit === '20165475535' && (
+              <Alert>
+                <Info className="h-4 w-4" />
+                <AlertTitle>Datos de Administrador</AlertTitle>
+                <AlertDescription>
+                  <p><strong>Correo:</strong> admin@agromel.com</p>
+                  <p><strong>Contraseña:</strong> admin123</p>
                 </AlertDescription>
               </Alert>
             )}
