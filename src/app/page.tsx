@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -11,7 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Logo } from '@/components/logo';
 import Image from 'next/image';
 import Loader from '@/components/loader';
-import { Settings, CheckCircle } from 'lucide-react';
+import { Settings, CheckCircle, ShieldCheck } from 'lucide-react';
 import { LoginForm } from '@/components/login-form';
 
 
@@ -22,6 +23,8 @@ export default function SelectCompanyPage() {
   const { toast } = useToast();
   const [adminLogin, setAdminLogin] = useState(false);
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const [securityPassword, setSecurityPassword] = useState('');
+  const [securityError, setSecurityError] = useState('');
 
 
   const handleCompanySelect = () => {
@@ -51,11 +54,95 @@ export default function SelectCompanyPage() {
   const onAdminLoginSuccess = () => {
     setAdminAuthenticated(true);
   }
+  
+  const handleSecurityCheck = () => {
+    if (securityPassword === "Carmen1963") {
+      router.push('/setup');
+    } else {
+      setSecurityError('La clave de seguridad es incorrecta.');
+    }
+  };
 
 
   if (loading) {
     return <Loader />;
   }
+  
+  const renderContent = () => {
+    if (adminLogin) {
+      if (!adminAuthenticated) {
+        return (
+           <>
+            <LoginForm onLoginSuccess={onAdminLoginSuccess} />
+            <div className="mt-6 text-center">
+              <Button variant="ghost" onClick={() => setAdminLogin(false)}>
+                  Volver a la selección de empresa
+              </Button>
+            </div>
+           </>
+        );
+      } else {
+        return (
+          <Card>
+            <CardHeader className="items-center text-center">
+              <ShieldCheck className="h-16 w-16 text-primary" />
+              <CardTitle className="text-2xl">Verificación de Seguridad</CardTitle>
+              <CardDescription>Ingrese la clave de super seguridad para continuar.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                <Label htmlFor="security-password">Clave de Seguridad</Label>
+                <Input
+                  id="security-password"
+                  type="password"
+                  value={securityPassword}
+                  onChange={(e) => {
+                    setSecurityPassword(e.target.value);
+                    setSecurityError('');
+                  }}
+                   onKeyDown={(e) => { if (e.key === 'Enter') handleSecurityCheck()}}
+                />
+                {securityError && <p className="text-sm text-destructive">{securityError}</p>}
+              </div>
+            </CardContent>
+            <CardFooter>
+              <Button onClick={handleSecurityCheck} className="w-full">
+                Acceder a Configuración
+              </Button>
+            </CardFooter>
+          </Card>
+        );
+      }
+    } else {
+      return (
+        <Card>
+          <CardHeader>
+            <CardTitle>Seleccionar Empresa</CardTitle>
+            <CardDescription>Ingrese el CUIT de la empresa para continuar.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Label htmlFor="cuit">CUIT de la Empresa</Label>
+              <Input
+                id="cuit"
+                placeholder="Ej: 20165475535"
+                value={cuit}
+                onChange={(e) => setCuit(e.target.value.replace(/[^0-9]/g, ''))}
+                maxLength={11}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleCompanySelect() }}
+              />
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Button onClick={handleCompanySelect} className="w-full" disabled={loading}>
+              Ingresar
+            </Button>
+          </CardFooter>
+        </Card>
+      );
+    }
+  }
+
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
@@ -81,55 +168,7 @@ export default function SelectCompanyPage() {
         <div className="mb-8 flex justify-center">
             <Logo />
         </div>
-
-        {adminLogin ? (
-            adminAuthenticated ? (
-                 <Card>
-                    <CardHeader className="items-center text-center">
-                        <CheckCircle className="h-16 w-16 text-green-500" />
-                        <CardTitle className="text-2xl">¡Vas Bien!</CardTitle>
-                        <CardDescription>Autenticación de administrador correcta.</CardDescription>
-                    </CardHeader>
-                     <CardFooter>
-                        <Button onClick={() => { setAdminLogin(false); setAdminAuthenticated(false); }} className="w-full">Volver</Button>
-                    </CardFooter>
-                </Card>
-            ) : (
-                 <>
-                    <LoginForm onLoginSuccess={onAdminLoginSuccess} />
-                     <div className="mt-6 text-center">
-                        <Button variant="ghost" onClick={() => setAdminLogin(false)}>
-                            Volver a la selección de empresa
-                        </Button>
-                    </div>
-                </>
-            )
-        ) : (
-            <Card>
-            <CardHeader>
-                <CardTitle>Seleccionar Empresa</CardTitle>
-                <CardDescription>Ingrese el CUIT de la empresa para continuar.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="space-y-2">
-                <Label htmlFor="cuit">CUIT de la Empresa</Label>
-                <Input 
-                    id="cuit"
-                    placeholder="Ej: 20165475535"
-                    value={cuit}
-                    onChange={(e) => setCuit(e.target.value.replace(/[^0-9]/g, ''))}
-                    maxLength={11}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleCompanySelect()}}
-                />
-                </div>
-            </CardContent>
-            <CardFooter>
-                <Button onClick={handleCompanySelect} className="w-full" loading={loading}>
-                    Ingresar
-                </Button>
-            </CardFooter>
-            </Card>
-        )}
+        {renderContent()}
       </div>
     </div>
   );
