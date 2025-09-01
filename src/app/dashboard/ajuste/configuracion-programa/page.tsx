@@ -20,15 +20,47 @@ import Loader from "@/components/loader";
 import { CompanyFormDialog } from "@/components/company-form-dialog";
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
-import { AGROMEL_DEFAULT_CONFIG, useCompany } from "@/context/company-context";
+import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
 
 export default function ConfiguracionProgramaPage() {
   const { toast } = useToast();
-  const { companies, loading: companiesLoading, fetchCompanies } = useCompany();
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [companyToDelete, setCompanyToDelete] = useState<Company | null>(null);
+  const [seeding, setSeeding] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+      const configCollectionRef = collection(db, "companies_config");
+      const snapshot = await getCountFromServer(configCollectionRef);
+
+      if (snapshot.data().count === 0) {
+        setSeeding(true);
+        toast({ title: "Inicializando...", description: "No se encontró configuración. Creando registro principal..." });
+        const agromelDocRef = doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id);
+        await setDoc(agromelDocRef, AGROMEL_DEFAULT_CONFIG);
+        setCompanies([AGROMEL_DEFAULT_CONFIG]);
+        setSeeding(false);
+      } else {
+        const querySnapshot = await getDocs(configCollectionRef);
+        setCompanies(querySnapshot.docs.map(d => d.data() as Company));
+      }
+    } catch (error: any) {
+      console.error("Error fetching or seeding company data:", error);
+      toast({ title: "Error Crítico", description: `No se pudo conectar a la base de datos de configuración. ${error.message}`, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+  
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handleAddCompany = () => {
     setSelectedCompany(null);
@@ -51,7 +83,7 @@ export default function ConfiguracionProgramaPage() {
         const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
         await deleteDoc(doc(db, "companies_config", companyToDelete.id));
         toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
-        await fetchCompanies(); // Refresh context
+        await fetchData();
     } catch (error) {
         toast({ title: "Error", description: "No se pudo eliminar la empresa.", variant: "destructive" });
     } finally {
@@ -66,7 +98,7 @@ export default function ConfiguracionProgramaPage() {
         const companyDocRef = doc(db, "companies_config", companyData.id);
         await setDoc(companyDocRef, companyData, { merge: true });
         toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido guardada.` });
-        await fetchCompanies(); // Refresh context
+        await fetchData();
     } catch (error) {
         toast({ title: "Error", description: "No se pudo guardar la empresa.", variant: "destructive" });
     } finally {
@@ -76,7 +108,7 @@ export default function ConfiguracionProgramaPage() {
 
   const existingCompanyIds = companies.map(c => c.id);
 
-  if (companiesLoading) {
+  if (loading) {
       return <Loader />;
   }
   
@@ -136,7 +168,7 @@ export default function ConfiguracionProgramaPage() {
                     <ServerCrash className="w-16 h-16 text-muted-foreground" />
                     <h3 className="text-lg font-semibold">No se encontraron empresas</h3>
                     <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                    <Button onClick={fetchCompanies} loading={companiesLoading}>Reintentar Carga</Button>
+                    <Button onClick={fetchData} loading={seeding}>Reintentar Carga</Button>
                   </div>
                 </TableCell>
               </TableRow>
