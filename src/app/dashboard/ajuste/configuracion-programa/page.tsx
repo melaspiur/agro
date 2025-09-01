@@ -8,12 +8,12 @@ import {
   doc,
   setDoc,
   deleteDoc,
-  getCountFromServer,
+  writeBatch,
 } from "firebase/firestore";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, RefreshCcw } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
@@ -28,28 +28,27 @@ export default function ConfiguracionProgramaPage() {
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+  const [isResetDialogOpen, setIsResetDialogOpen] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [companyToDelete, setCompanyToDelete] = useState<Company | null>(null);
-  const [seeding, setSeeding] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
       const configCollectionRef = collection(db, "companies_config");
-      const snapshot = await getCountFromServer(configCollectionRef);
-
-      if (snapshot.data().count === 0) {
-        setSeeding(true);
+      const querySnapshot = await getDocs(configCollectionRef);
+      
+      if (querySnapshot.empty) {
         toast({ title: "Inicializando...", description: "No se encontró configuración. Creando registro principal..." });
-        const agromelDocRef = doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id);
-        await setDoc(agromelDocRef, AGROMEL_DEFAULT_CONFIG);
+        await setDoc(doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id), AGROMEL_DEFAULT_CONFIG);
         setCompanies([AGROMEL_DEFAULT_CONFIG]);
-        setSeeding(false);
       } else {
-        const querySnapshot = await getDocs(configCollectionRef);
         setCompanies(querySnapshot.docs.map(d => d.data() as Company));
       }
+
     } catch (error: any) {
       console.error("Error fetching or seeding company data:", error);
       toast({ title: "Error Crítico", description: `No se pudo conectar a la base de datos de configuración. ${error.message}`, variant: "destructive" });
@@ -61,6 +60,30 @@ export default function ConfiguracionProgramaPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const handleResetConfig = async () => {
+    setIsResetting(true);
+    try {
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const configCollectionRef = collection(db, "companies_config");
+        const querySnapshot = await getDocs(configCollectionRef);
+        
+        const batch = writeBatch(db);
+        querySnapshot.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+
+        toast({ title: "Configuración Borrada", description: "Se han eliminado todas las empresas." });
+
+        await fetchData(); // This will re-run the logic to create the default one.
+
+    } catch (error) {
+        toast({ title: "Error", description: "No se pudo reiniciar la configuración.", variant: "destructive" });
+    } finally {
+        setIsResetting(false);
+        setIsResetDialogOpen(false);
+    }
+  }
+
 
   const handleAddCompany = () => {
     setSelectedCompany(null);
@@ -120,6 +143,10 @@ export default function ConfiguracionProgramaPage() {
           <p className="text-muted-foreground">Gestiona las empresas que pueden usar la aplicación.</p>
         </div>
         <div className="flex gap-2">
+           <Button onClick={() => setIsResetDialogOpen(true)} variant="destructive" loading={isResetting}>
+                <RefreshCcw className="mr-2 h-4 w-4" />
+                Reiniciar Configuración
+          </Button>
           <Button onClick={handleAddCompany}>
             <PlusCircle className="mr-2 h-4 w-4" />
             Agregar Empresa
@@ -167,8 +194,7 @@ export default function ConfiguracionProgramaPage() {
                   <div className="flex flex-col items-center gap-4">
                     <ServerCrash className="w-16 h-16 text-muted-foreground" />
                     <h3 className="text-lg font-semibold">No se encontraron empresas</h3>
-                    <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                    <Button onClick={fetchData} loading={seeding}>Reintentar Carga</Button>
+                    <p className="text-muted-foreground">La base de datos parece estar vacía. Intente reiniciar la configuración.</p>
                   </div>
                 </TableCell>
               </TableRow>
@@ -197,6 +223,23 @@ export default function ConfiguracionProgramaPage() {
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeleteCompany} className="bg-destructive hover:bg-destructive/90">
               Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={isResetDialogOpen} onOpenChange={setIsResetDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Reiniciar toda la Configuración?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. Se borrarán TODAS las empresas de la configuración y se creará una nueva por defecto con los datos de "AgroMel". Esto no afecta los datos de las bases de datos de cada empresa, solo la lista de acceso.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleResetConfig} className="bg-destructive hover:bg-destructive/90">
+              Sí, reiniciar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
