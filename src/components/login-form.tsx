@@ -7,7 +7,6 @@ import * as z from "zod";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Info } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +26,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
@@ -102,16 +100,6 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
           <CardContent className="space-y-4">
-            {company?.cuit === '20222222223' && (
-              <Alert>
-                <Info className="h-4 w-4" />
-                <AlertTitle>Datos de Ingreso</AlertTitle>
-                <AlertDescription>
-                  <p><strong>Correo:</strong> martin@laspiur.com.ar</p>
-                  <p><strong>Contraseña:</strong> 222222</p>
-                </AlertDescription>
-              </Alert>
-            )}
             <FormField
               control={form.control}
               name="email"

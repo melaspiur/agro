@@ -5,13 +5,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import {
   collection,
   getDocs,
-  addDoc,
-  updateDoc,
-  deleteDoc,
   doc,
+  setDoc,
+  deleteDoc,
   writeBatch,
   getCountFromServer,
-  setDoc,
 } from "firebase/firestore";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -22,22 +20,20 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { CompanyFormDialog } from "@/components/company-form-dialog";
 import type { Company } from "@/lib/company-config";
-import { AGROMEL_DEFAULT_CONFIG, useCompany } from "@/context/company-context";
+import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useAuth } from "@/context/auth-context";
-import { useRouter } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-
 export default function SetupPage() {
   const { toast } = useToast();
   const { user, loading: authLoading } = useAuth();
-  const { company, companies, loading: companyLoading, fetchCompanies, selectCompany } = useCompany();
-  const router = useRouter();
 
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -47,9 +43,35 @@ export default function SetupPage() {
   const [securityError, setSecurityError] = useState('');
   const [adminAuthenticated, setAdminAuthenticated] = useState(false); 
 
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+      const configCollectionRef = collection(db, "companies_config");
+      const snapshot = await getCountFromServer(configCollectionRef);
+
+      if (snapshot.data().count === 0) {
+        toast({ title: "Inicializando...", description: "No se encontró configuración. Creando registro principal..." });
+        const agromelDocRef = doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id);
+        await setDoc(agromelDocRef, AGROMEL_DEFAULT_CONFIG);
+        setCompanies([AGROMEL_DEFAULT_CONFIG]);
+      } else {
+        const querySnapshot = await getDocs(configCollectionRef);
+        setCompanies(querySnapshot.docs.map(d => d.data() as Company));
+      }
+    } catch (error: any) {
+      console.error("Error fetching or seeding company data:", error);
+      toast({ title: "Error Crítico", description: `No se pudo conectar a la base de datos de configuración. ${error.message}`, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+  
   useEffect(() => {
-    selectCompany(AGROMEL_DEFAULT_CONFIG.id);
-  }, [selectCompany]);
+    if (adminAuthenticated) {
+        fetchData();
+    }
+  }, [adminAuthenticated, fetchData]);
 
   const onAdminLoginSuccess = useCallback(() => {
     setAdminAuthenticated(true);
@@ -57,7 +79,7 @@ export default function SetupPage() {
   
   const handleSecurityCheck = () => {
     if (securityPassword === "Carmen1963") {
-      // This is just to update the UI, the real access control is rendering the table
+      setAdminAuthenticated(true);
     } else {
       setSecurityError('La clave de seguridad es incorrecta.');
     }
@@ -80,21 +102,12 @@ export default function SetupPage() {
 
   const handleDeleteCompany = async () => {
     if (!companyToDelete || !companyToDelete.id) return;
-     if (!company) {
-        toast({title: "Error", description: "No hay una empresa principal seleccionada.", variant: "destructive"});
-        return;
-    }
-
     try {
-        const { db } = getFirebaseInstances(company);
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
         await deleteDoc(doc(db, "companies_config", companyToDelete.id));
-        toast({
-            title: "Éxito",
-            description: `La empresa "${companyToDelete.name}" ha sido eliminada.`,
-        });
-        await fetchCompanies();
+        toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
+        await fetchData();
     } catch (error) {
-        console.error("Error deleting company: ", error);
         toast({ title: "Error", description: "No se pudo eliminar la empresa.", variant: "destructive" });
     } finally {
         setIsAlertDialogOpen(false);
@@ -103,75 +116,22 @@ export default function SetupPage() {
   };
 
   const handleSaveCompany = async (companyData: Omit<Company, 'id'> & { id: string }) => {
-    if (!company) {
-        toast({title: "Error", description: "No hay una empresa principal seleccionada.", variant: "destructive"});
-        return;
-    }
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
     try {
         const companyDocRef = doc(db, "companies_config", companyData.id);
-        
-        if (selectedCompany?.id && selectedCompany.id !== companyData.id) {
-            const oldDocRef = doc(db, "companies_config", selectedCompany.id);
-            const batch = writeBatch(db);
-            batch.delete(oldDocRef);
-            batch.set(companyDocRef, companyData);
-            await batch.commit();
-            toast({ title: "Éxito", description: `La empresa ha sido renombrada y actualizada.` });
-        } else {
-            await setDoc(companyDocRef, companyData, { merge: true });
-             toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido guardada.` });
-        }
-
-        await fetchCompanies();
+        await setDoc(companyDocRef, companyData, { merge: true });
+        toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido guardada.` });
+        await fetchData();
     } catch (error) {
-        console.error("Error saving company: ", error);
         toast({ title: "Error", description: "No se pudo guardar la empresa.", variant: "destructive" });
     } finally {
         setIsDialogOpen(false);
     }
   };
-  
-  const seedDatabase = useCallback(async () => {
-    if (seeding || !company) return;
-    setSeeding(true);
-    try {
-      const { db } = getFirebaseInstances(company);
-      const companiesCollectionRef = collection(db, "companies_config");
-      const snapshot = await getCountFromServer(companiesCollectionRef);
-  
-      if (snapshot.data().count === 0) {
-        const agromelDocRef = doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id);
-        await setDoc(agromelDocRef, AGROMEL_DEFAULT_CONFIG);
-        toast({
-          title: "Éxito",
-          description: "La configuración inicial de la empresa principal ha sido creada.",
-        });
-        await fetchCompanies();
-      }
-    } catch (error: any) {
-      console.error("Error seeding database: ", error);
-      toast({
-        title: "Error de Carga Inicial",
-        description: `No se pudo crear la configuración inicial. Error: ${error.message}`,
-        variant: "destructive",
-        duration: 9000
-      });
-    } finally {
-      setSeeding(false);
-    }
-  }, [seeding, fetchCompanies, toast, company]);
-
-  useEffect(() => {
-    if (!companyLoading && !companies.length) {
-        seedDatabase();
-    }
-  }, [companyLoading, companies, seedDatabase]);
-
 
   const existingCompanyIds = companies.map(c => c.id);
 
-  if (authLoading || companyLoading || !company) {
+  if (authLoading) {
     return <Loader />;
   }
   
@@ -180,7 +140,7 @@ export default function SetupPage() {
         return <LoginForm onLoginSuccess={onAdminLoginSuccess} />;
       }
       
-      if (securityPassword !== "Carmen1963") {
+      if (!adminAuthenticated) {
          return (
           <Card>
             <CardHeader className="items-center text-center">
@@ -213,6 +173,10 @@ export default function SetupPage() {
         );
       }
       
+      if (loading) {
+          return <Loader />;
+      }
+
       return (
          <>
          <div className="flex items-center justify-between">
@@ -269,7 +233,7 @@ export default function SetupPage() {
                         <ServerCrash className="w-16 h-16 text-muted-foreground" />
                         <h3 className="text-lg font-semibold">No se encontraron empresas</h3>
                         <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                        <Button onClick={seedDatabase} loading={seeding}>Crear Configuración Inicial</Button>
+                        <Button onClick={fetchData} loading={seeding}>Reintentar Carga</Button>
                     </div>
                     </TableCell>
                 </TableRow>
