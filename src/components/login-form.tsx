@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -108,16 +109,6 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
                 <AlertDescription>
                   <p><strong>Correo:</strong> martin@laspiur.com.ar</p>
                   <p><strong>Contraseña:</strong> 222222</p>
-                </AlertDescription>
-              </Alert>
-            )}
-             {company?.cuit === '20165475535' && (
-              <Alert>
-                <Info className="h-4 w-4" />
-                <AlertTitle>Datos de Administrador</AlertTitle>
-                <AlertDescription>
-                  <p><strong>Correo:</strong> admin@agromel.com</p>
-                  <p><strong>Contraseña:</strong> admin123</p>
                 </AlertDescription>
               </Alert>
             )}
