@@ -53,7 +53,6 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
 
         if (querySnapshot.empty) {
             console.warn("Company config collection is empty.");
-            // Optionally seed it with a default company if needed
         } else {
             finalCompaniesList = querySnapshot.docs.map(doc => doc.data() as Company);
         }
@@ -89,7 +88,11 @@ export const CompanyProvider = ({ children }: { children: React.ReactNode }) => 
   };
 
   const getCompanyByCuit = (cuit: string): Company | null => {
-      return companies.find(c => c.cuit === cuit) ?? null;
+      const foundCompany = companies.find(c => c.cuit === cuit) ?? null;
+      if (foundCompany) {
+        selectCompany(foundCompany.id);
+      }
+      return foundCompany;
   };
 
   const clearCompany = () => {

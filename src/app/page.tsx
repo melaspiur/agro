@@ -16,7 +16,7 @@ import { Settings } from 'lucide-react';
 
 
 export default function SelectCompanyPage() {
-  const { getCompanyByCuit, loading, selectCompany, companies } = useCompany();
+  const { getCompanyByCuit, loading } = useCompany();
   const router = useRouter();
   const [cuit, setCuit] = useState('');
   const { toast } = useToast();
@@ -28,24 +28,15 @@ export default function SelectCompanyPage() {
     }
     const company = getCompanyByCuit(cuit);
     if (company) {
-      selectCompany(company.id);
+      // The selectCompany logic is now handled inside getCompanyByCuit via the context
       router.push('/login');
     } else {
       toast({ title: 'Empresa no encontrada', description: 'El CUIT ingresado no corresponde a una empresa configurada.', variant: 'destructive' });
     }
   };
 
-  const handleAdminLoginClick = () => {
-    const adminCompany = companies.find(c => c.cuit === '20165475535');
-    if(adminCompany) {
-      selectCompany(adminCompany.id);
-      router.push('/setup');
-    } else {
-      // This is a fallback for the very first run if the catalog hasn't been seeded yet
-      toast({ title: 'Info', description: 'Iniciando sesión como administrador principal.', variant: 'default' });
-      selectCompany("agromel"); // Select by ID as a fallback
-      router.push('/setup');
-    }
+  const handleSetupClick = () => {
+    router.push('/setup');
   }
 
   if (loading) {
@@ -88,7 +79,7 @@ export default function SelectCompanyPage() {
             variant="ghost" 
             size="icon" 
             className="absolute top-4 right-4 z-20"
-            onClick={handleAdminLoginClick}
+            onClick={handleSetupClick}
             disabled={loading}
         >
             <Settings className="h-6 w-6" />
