@@ -252,6 +252,7 @@ const menuItems = [
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
       { href: "/dashboard/ajuste/recibo", label: "Recibo" },
+      { href: "/dashboard/ajuste/configuracion-programa", label: "Configurar Programa" },
     ],
   },
 ];

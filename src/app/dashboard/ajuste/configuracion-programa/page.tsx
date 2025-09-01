@@ -1,0 +1,213 @@
+
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  collection,
+  getDocs,
+  doc,
+  setDoc,
+  deleteDoc,
+  getCountFromServer,
+} from "firebase/firestore";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MoreHorizontal, PlusCircle, ServerCrash } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
+import { CompanyFormDialog } from "@/components/company-form-dialog";
+import type { Company } from "@/lib/company-config";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { AGROMEL_DEFAULT_CONFIG } from "@/context/company-context";
+
+export default function ConfiguracionProgramaPage() {
+  const { toast } = useToast();
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [companyToDelete, setCompanyToDelete] = useState<Company | null>(null);
+  const [seeding, setSeeding] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+      const configCollectionRef = collection(db, "companies_config");
+      const querySnapshot = await getDocs(configCollectionRef);
+      setCompanies(querySnapshot.docs.map(d => d.data() as Company));
+    } catch (error: any) {
+      console.error("Error fetching company data:", error);
+      toast({ title: "Error de Carga", description: `No se pudo leer la configuración de empresas. ${error.message}`, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+  
+  const seedDatabase = useCallback(async () => {
+    setSeeding(true);
+    try {
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        const configCollectionRef = collection(db, "companies_config");
+        const agromelDocRef = doc(db, "companies_config", AGROMEL_DEFAULT_CONFIG.id);
+        
+        await setDoc(agromelDocRef, AGROMEL_DEFAULT_CONFIG);
+        toast({ title: "Éxito", description: "Configuración inicial creada." });
+        await fetchData();
+    } catch (error: any) {
+        console.error("Error seeding database:", error);
+        toast({ title: "Error", description: `No se pudo inicializar la configuración. ${error.message}`, variant: "destructive" });
+    } finally {
+        setSeeding(false);
+    }
+  }, [toast, fetchData]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleAddCompany = () => {
+    setSelectedCompany(null);
+    setIsDialogOpen(true);
+  };
+
+  const handleEditCompany = (companyToEdit: Company) => {
+    setSelectedCompany(companyToEdit);
+    setIsDialogOpen(true);
+  };
+
+  const openDeleteConfirm = (companyToConfirm: Company) => {
+    setCompanyToDelete(companyToConfirm);
+    setIsAlertDialogOpen(true);
+  };
+
+  const handleDeleteCompany = async () => {
+    if (!companyToDelete || !companyToDelete.id) return;
+    try {
+        const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+        await deleteDoc(doc(db, "companies_config", companyToDelete.id));
+        toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
+        await fetchData();
+    } catch (error) {
+        toast({ title: "Error", description: "No se pudo eliminar la empresa.", variant: "destructive" });
+    } finally {
+        setIsAlertDialogOpen(false);
+        setCompanyToDelete(null);
+    }
+  };
+
+  const handleSaveCompany = async (companyData: Omit<Company, 'id'> & { id: string }) => {
+    const { db } = getFirebaseInstances(AGROMEL_DEFAULT_CONFIG);
+    try {
+        const companyDocRef = doc(db, "companies_config", companyData.id);
+        await setDoc(companyDocRef, companyData, { merge: true });
+        toast({ title: "Éxito", description: `La empresa "${companyData.name}" ha sido guardada.` });
+        await fetchData();
+    } catch (error) {
+        toast({ title: "Error", description: "No se pudo guardar la empresa.", variant: "destructive" });
+    } finally {
+        setIsDialogOpen(false);
+    }
+  };
+
+  const existingCompanyIds = companies.map(c => c.id);
+
+  if (loading) {
+      return <Loader />;
+  }
+  
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Configuración del Programa</h1>
+          <p className="text-muted-foreground">Gestiona las empresas que pueden usar la aplicación.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={handleAddCompany}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            Agregar Empresa
+          </Button>
+        </div>
+      </div>
+      <div className="rounded-lg border shadow-sm">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nombre</TableHead>
+              <TableHead>CUIT</TableHead>
+              <TableHead>ID</TableHead>
+              <TableHead><span className="sr-only">Acciones</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {companies.length > 0 ? (
+              companies.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="font-medium">{c.name}</TableCell>
+                  <TableCell>{c.cuit}</TableCell>
+                  <TableCell>{c.id}</TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
+                          <span className="sr-only">Abrir menú</span>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleEditCompany(c)}>Editar</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openDeleteConfirm(c)} className="text-destructive focus:text-destructive" disabled={c.id === 'agromel'}>
+                          Eliminar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={4} className="text-center h-48">
+                  <div className="flex flex-col items-center gap-4">
+                    <ServerCrash className="w-16 h-16 text-muted-foreground" />
+                    <h3 className="text-lg font-semibold">No se encontraron empresas</h3>
+                    <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
+                    <Button onClick={seedDatabase} loading={seeding}>Crear Configuración Inicial</Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+      
+      <CompanyFormDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        onSave={handleSaveCompany}
+        company={selectedCompany}
+        existingIds={existingCompanyIds}
+      />
+      
+      <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. Esto eliminará permanentemente la empresa "{companyToDelete?.name}".
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCompany} className="bg-destructive hover:bg-destructive/90">
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
