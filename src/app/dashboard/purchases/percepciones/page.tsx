@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -33,6 +33,8 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function PercepcionesPage() {
   const [percepciones, setPercepciones] = useState<Percepcion[]>([]);
@@ -42,8 +44,11 @@ export default function PercepcionesPage() {
   const [selectedPercepcion, setSelectedPercepcion] = useState<Percepcion | null>(null);
   const [percepcionToDelete, setPercepcionToDelete] = useState<Percepcion | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchPercepciones = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const percepcionesCollection = collection(db, "percepciones");
@@ -61,7 +66,7 @@ export default function PercepcionesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchPercepciones();
@@ -83,7 +88,8 @@ export default function PercepcionesPage() {
   };
 
   const handleDeletePercepcion = async () => {
-    if (percepcionToDelete && percepcionToDelete.id) {
+    if (percepcionToDelete && percepcionToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "percepciones", percepcionToDelete.id));
             toast({
@@ -106,6 +112,8 @@ export default function PercepcionesPage() {
   };
 
   const handleSavePercepcion = async (percepcionData: Omit<Percepcion, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedPercepcion && selectedPercepcion.id) {
         const percepcionDoc = doc(db, "percepciones", selectedPercepcion.id);
@@ -274,3 +282,5 @@ export default function PercepcionesPage() {
     </div>
   );
 }
+
+    
