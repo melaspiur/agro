@@ -371,22 +371,24 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
     checkRetencionStatus();
   }, [company]);
 
-  const finalMenuItems = [...menuItems];
-  if (!loading && isAgenteRetencion) {
-    const comprasMenu = finalMenuItems.find(item => item.label === "Compras");
-    if (comprasMenu) {
-      comprasMenu.subItems.push({
-        label: "Retenciones IIBB",
-        icon: FileDigit,
-        href: "/dashboard/purchases/retenciones-iibb",
-        subItems: [
-          { href: "/dashboard/purchases/tablas-arba", label: "Configuración IIBB" },
-          { href: "/dashboard/purchases/retenciones-iibb/comprobante", label: "Comprobante de Retención" },
-          { href: "/dashboard/purchases/retenciones-iibb/presentacion-arba", label: "Presentación ARBA" },
-        ],
-      });
+  const finalMenuItems = menuItems.map(item => {
+    if (item.label === "Compras") {
+        const newSubItems = item.subItems.filter(sub => sub.label !== 'Tablas de Arca');
+        if (!loading && isAgenteRetencion) {
+            newSubItems.push({
+                label: "Retenciones IIBB",
+                href: "/dashboard/purchases/retenciones-iibb",
+                subItems: [
+                  { href: "/dashboard/purchases/tablas-arba", label: "Configuración IIBB" },
+                  { href: "/dashboard/purchases/retenciones-iibb/comprobante", label: "Comprobante de Retención" },
+                  { href: "/dashboard/purchases/retenciones-iibb/presentacion-arba", label: "Presentación ARBA" },
+                ],
+            });
+        }
+        return { ...item, subItems: newSubItems };
     }
-  }
+    return item;
+});
 
 
   if (isMobile) {
