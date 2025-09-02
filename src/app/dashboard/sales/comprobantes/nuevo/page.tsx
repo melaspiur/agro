@@ -6,7 +6,8 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, addDoc, writeBatch, doc, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -79,6 +80,7 @@ const comprobanteSchemaBase = z.object({
 
 export default function ComprobanteVentaPage() {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [comprobantesAfip, setComprobantesAfip] = useState<ComprobanteAfip[]>([]);
   const [cuentas, setCuentas] = useState<Account[]>([]);
@@ -128,6 +130,8 @@ export default function ComprobanteVentaPage() {
   type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       setLoading(true);
       const [
@@ -186,7 +190,7 @@ export default function ComprobanteVentaPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchData();
@@ -236,6 +240,8 @@ export default function ComprobanteVentaPage() {
 
 
   async function onSubmit(data: ComprobanteFormData) {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setIsSaving(true);
     try {
         const batch = writeBatch(db);
@@ -521,7 +527,7 @@ export default function ComprobanteVentaPage() {
                                                             field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);
                                                         }}
                                                         placeholder="Buscar cuenta..."
-                                                        notfoundtext="No se encontró la cuenta."
+                                                        notfoundtext="No encontrada."
                                                         disabled={loading}
                                                     />
                                                     <FormMessage/>
@@ -571,7 +577,7 @@ export default function ComprobanteVentaPage() {
                                                             field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);
                                                         }}
                                                         placeholder="Buscar almacén..."
-                                                        notfoundtext="No se encontró el almacén."
+                                                        notfoundtext="No encontrado."
                                                         disabled={loading}
                                                     />
                                                    </FormItem>
@@ -659,7 +665,7 @@ export default function ComprobanteVentaPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <Card>
                     <CardHeader>
-                        <CardTitle>Retenciones</CardTitle>
+                        <CardTitle>Retenciones Sufridas</CardTitle>
                     </CardHeader>
                     <CardContent>
                          <Table>
@@ -729,23 +735,23 @@ export default function ComprobanteVentaPage() {
                     <CardContent className="space-y-4">
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total Gravado:</FormLabel>
-                            <span>${totalGravado.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span>${totalGravado.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total Exento:</FormLabel>
-                            <span>${totalExento.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span>${totalExento.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-medium">
                             <FormLabel>Total IVA:</FormLabel>
-                            <span>${totalIva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span>${totalIva.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-medium text-destructive">
                             <FormLabel>Total Retenciones:</FormLabel>
-                            <span>-${totalRetenciones.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span>-${totalRetenciones.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex justify-between items-center font-bold text-lg border-t pt-4 mt-4">
                             <FormLabel>TOTAL:</FormLabel>
-                            <span>${totalComprobante.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span>${totalComprobante.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                     </CardContent>
                      <CardFooter>
@@ -753,6 +759,7 @@ export default function ComprobanteVentaPage() {
                     </CardFooter>
                 </Card>
             </div>
+             <FormMessage className="text-center" />
         </form>
       </Form>
     </div>
