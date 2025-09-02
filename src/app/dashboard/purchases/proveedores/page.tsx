@@ -12,7 +12,8 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 import {
   Table,
   TableHeader,
@@ -49,8 +50,11 @@ export default function ProveedoresPage() {
   const [selectedProveedor, setSelectedProveedor] = useState<Proveedor | null>(null);
   const [proveedorToDelete, setProveedorToDelete] = useState<Proveedor | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const [provSnap, retSnap] = await Promise.all([
@@ -73,10 +77,11 @@ export default function ProveedoresPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const seedDatabase = useCallback(async () => {
-    if (seeding) return;
+    if (seeding || !company) return;
+    const { db } = getFirebaseInstances(company);
     setSeeding(true);
   
     try {
@@ -107,11 +112,13 @@ export default function ProveedoresPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchData, toast]);
+  }, [seeding, company, fetchData, toast]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (company) {
+      fetchData();
+    }
+  }, [company, fetchData]);
 
   const handleAddProveedor = () => {
     setSelectedProveedor(null);
@@ -129,7 +136,8 @@ export default function ProveedoresPage() {
   };
 
   const handleDeleteProveedor = async () => {
-    if (proveedorToDelete && proveedorToDelete.id) {
+    if (proveedorToDelete && proveedorToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "proveedores", proveedorToDelete.id));
             toast({
@@ -152,6 +160,8 @@ export default function ProveedoresPage() {
   };
 
   const handleSaveProveedor = async (proveedorData: Omit<Proveedor, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedProveedor && selectedProveedor.id) {
         const proveedorDoc = doc(db, "proveedores", selectedProveedor.id);
@@ -344,3 +354,5 @@ export default function ProveedoresPage() {
     </div>
   );
 }
+
+    
