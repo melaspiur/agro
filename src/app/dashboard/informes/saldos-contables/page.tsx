@@ -24,6 +24,7 @@ import { FileDown, FileText } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 type ReportData = {
     cuentaCodigo: string;
@@ -102,12 +103,11 @@ export default function SaldosContablesPage() {
                  return;
             }
             
-            const detailQuery = query(collection(db, detailCollectionName), where(mainIdField, 'in', mainIds));
-            const detailSnapshot = await getDocs(detailQuery);
+            const detailSnapshotDocs = await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db);
 
             const saldos: Record<string, Omit<ReportData, 'cuentaCodigo'>> = {};
 
-            detailSnapshot.forEach(doc => {
+            detailSnapshotDocs.forEach(doc => {
                 const detalle = doc.data();
                 const cuentaCodigo = detalle.cuentaCodigo;
                 
@@ -360,5 +360,3 @@ export default function SaldosContablesPage() {
     </div>
   );
 }
-
-    
