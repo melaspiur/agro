@@ -13,6 +13,7 @@ import {
   Settings,
   BookCopy,
   LandPlot,
+  FileDigit,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -31,6 +32,10 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { useEffect, useState } from "react";
 
 const menuItems = [
   {
@@ -150,6 +155,7 @@ const menuItems = [
         ],
       },
     ],
+    // Conditional sub-item will be added dynamically below
   },
   {
     label: "Ventas",
@@ -349,11 +355,53 @@ const renderMenuItems = (items: any[], pathname: string) => {
 
 export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname();
+  const { company } = useCompany();
+  const [isAgenteRetencion, setIsAgenteRetencion] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function checkRetencionStatus() {
+      if (!company) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const { db } = getFirebaseInstances(company);
+        const configDocRef = doc(db, "configuracion", "retencionesConfig");
+        const docSnap = await getDoc(configDocRef);
+        if (docSnap.exists()) {
+          setIsAgenteRetencion(docSnap.data().obligadoARetenerIIBB || false);
+        }
+      } catch (error) {
+        console.error("Error fetching retencion config:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+    checkRetencionStatus();
+  }, [company]);
+
+  const finalMenuItems = [...menuItems];
+  if (!loading && isAgenteRetencion) {
+    const comprasMenu = finalMenuItems.find(item => item.label === "Compras");
+    if (comprasMenu) {
+      comprasMenu.subItems.push({
+        label: "Retenciones IIBB",
+        icon: FileDigit,
+        href: "/dashboard/purchases/retenciones-iibb",
+        subItems: [
+          { href: "/dashboard/purchases/retenciones-iibb/comprobante", label: "Comprobante de Retención" },
+          { href: "/dashboard/purchases/retenciones-iibb/presentacion-arba", label: "Presentación ARBA" },
+        ],
+      });
+    }
+  }
+
 
   if (isMobile) {
     return (
       <nav className="grid items-start px-2 text-sm font-medium lg:px-4 mt-4">
-        {menuItems.map((item) => {
+        {finalMenuItems.map((item) => {
           if (item.subItems && item.subItems.length > 0) {
             return (
               <Collapsible key={item.href} defaultOpen={pathname.startsWith(item.href)}>
@@ -398,7 +446,7 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
   // Desktop navigation is a horizontal menubar
   return (
     <Menubar className="border-none shadow-none bg-transparent p-0">
-      {renderMenuItems(menuItems, pathname)}
+      {renderMenuItems(finalMenuItems, pathname)}
     </Menubar>
   );
 }
