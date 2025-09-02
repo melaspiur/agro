@@ -84,7 +84,15 @@ const menuItems = [
       { href: "/dashboard/accounting/asientos", label: "Asientos" },
       { href: "/dashboard/accounting/mayor", label: "Mayor" },
       { href: "/dashboard/accounting/balance", label: "Balance" },
-      { href: "/dashboard/accounting/varios", label: "Varios" },
+      {
+        label: "Tablas Contables",
+        href: "/dashboard/accounting/tablas-contables",
+        subItems: [
+           { href: "/dashboard/accounting/tablas-contables/percepciones-compra", label: "Percepciones Compra" },
+           { href: "/dashboard/accounting/tablas-contables/retenciones-pago", label: "Retenciones de Pago" },
+           { href: "/dashboard/accounting/tablas-contables/retenciones-venta", label: "Retenciones de Venta" },
+        ]
+      }
     ],
   },
   {
@@ -118,8 +126,6 @@ const menuItems = [
         href: "/dashboard/purchases/cuenta-corriente",
         label: "Cuenta Corriente",
       },
-      { href: "/dashboard/purchases/percepciones", label: "Percepciones" },
-      { href: "/dashboard/purchases/retenciones", label: "Retenciones de Pago" },
       {
         label: "Tablas de Arca",
         subItems: [
@@ -173,10 +179,6 @@ const menuItems = [
       {
         href: "/dashboard/sales/cuentas-corrientes",
         label: "Cuentas Corrientes",
-      },
-      {
-        href: "/dashboard/sales/retenciones",
-        label: "Retenciones Sufridas",
       },
     ],
   },
