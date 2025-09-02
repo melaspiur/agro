@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { collection, getDocs, query, where, Timestamp, getDoc } from "firebase/firestore";
+import { collection, getDocs, query, where, Timestamp, getDoc, doc } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { format } from "date-fns";
@@ -17,6 +17,8 @@ import jsPDF from "jspdf";
 import "jspdf-autotable";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
+import { fetchDocsInBatches } from "@/lib/utils";
+
 
 type ReciboPago = {
     id: string;
@@ -29,6 +31,7 @@ type ReciboPago = {
 type RetencionPago = {
     pagoId: string;
     importe: number;
+    retencionId: string;
 };
 
 type DatosEmpresa = {
@@ -54,15 +57,42 @@ export default function ComprobanteRetencionPage() {
         setLoading(true);
         const { db } = getFirebaseInstances(company);
         try {
-            const [provSnap, empresaSnap] = await Promise.all([
-                getDocs(collection(db, "proveedores")),
-                getDoc(doc(db, "configuracion", "datosEmpresa"))
+            // First, find all payment IDs that have an IIBB retention
+            const retencionesQuery = query(collection(db, "RetencionPago"), where("retencionId", "==", "iibb"));
+            const retencionesSnap = await getDocs(retencionesQuery);
+            const pagoIdsConRetencion = [...new Set(retencionesSnap.docs.map(d => (d.data() as RetencionPago).pagoId))];
+            
+            if (pagoIdsConRetencion.length === 0) {
+                setProveedores([]);
+                setLoading(false);
+                return;
+            }
+            
+            // Now, find the receipts corresponding to those payments
+            const recibosConRetencionDocs = await fetchDocsInBatches(pagoIdsConRetencion, "ReciboPago", doc.id, db);
+            const proveedorIdsConRetencion = [...new Set(recibosConRetencionDocs.map(d => (d.data() as ReciboPago).proveedorId))];
+
+            if (proveedorIdsConRetencion.length === 0) {
+                 setProveedores([]);
+                 setLoading(false);
+                 return;
+            }
+            
+            // Fetch the provider details for those with retentions
+            const [proveedoresConRetencionDocs, empresaSnap] = await Promise.all([
+                 fetchDocsInBatches(proveedorIdsConRetencion, "proveedores", doc.id, db),
+                 getDoc(doc(db, "configuracion", "datosEmpresa"))
             ]);
-            setProveedores(provSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Proveedor)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
+            
+            const proveedoresList = proveedoresConRetencionDocs.map(d => ({ id: d.id, ...d.data() } as Proveedor)).sort((a,b) => a.nombre.localeCompare(b.nombre));
+
+            setProveedores(proveedoresList);
+
             if (empresaSnap.exists()) {
                 setDatosEmpresa(empresaSnap.data() as DatosEmpresa);
             }
         } catch (error) {
+            console.error("Error fetching data:", error);
             toast({ title: "Error", description: "No se pudieron cargar los datos iniciales.", variant: "destructive" });
         } finally {
             setLoading(false);
@@ -154,7 +184,7 @@ export default function ComprobanteRetencionPage() {
                         value={selectedProveedor?.id || ""}
                         onChange={(id) => handleProveedorSelect(id)}
                         placeholder="Buscar proveedor..."
-                        notfoundtext="No se encontró el proveedor."
+                        notfoundtext="No se encontraron proveedores con retenciones de IIBB."
                         disabled={loading}
                     />
                 </CardContent>
