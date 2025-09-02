@@ -78,7 +78,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
-  const [retencionesConfig, setRetencionesConfig] = useState({ obligado: false, alicuotaNoEmpadronado: 7 });
+  const [retencionesConfig, setRetencionesConfig] = useState({ obligado: false, alicuotaNoEmpadronado: 7, cuentaContableIIBB: "" });
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
 
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
@@ -133,7 +133,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
         if (configSnap.exists()) {
           const data = configSnap.data();
-          setRetencionesConfig({ obligado: data.obligadoARetenerIIBB || false, alicuotaNoEmpadronado: data.alicuotaNoEmpadronado ?? 7 });
+          setRetencionesConfig({ 
+              obligado: data.obligadoARetenerIIBB || false, 
+              alicuotaNoEmpadronado: data.alicuotaNoEmpadronado ?? 7,
+              cuentaContableIIBB: data.cuentaContableIIBB || "",
+            });
         }
         if (!ejSnap.empty) {
             const ejData = ejSnap.docs[0].data();
@@ -292,6 +296,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         batch.set(reciboPagoRef, {
             proveedorId: proveedor.id,
             proveedorNombre: proveedor.nombre,
+            proveedorCuit: proveedor.cuit,
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
@@ -324,6 +329,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 pagoId: reciboPagoRef.id,
                 retencionId: "iibb", // Special ID for IIBB
                 retencionNombre: `Retención IIBB ${proveedor.retencionIIBB}%`,
+                cuentaContable: retencionesConfig.cuentaContableIIBB || "",
                 importe: retencionIIBB,
             });
         }

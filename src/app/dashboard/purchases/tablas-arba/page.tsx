@@ -16,6 +16,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Proveedor } from "@/components/proveedor-form-dialog";
 import { CurrencyInput } from "@/components/currency-input";
 import { useCompany } from "@/context/company-context";
+import { Combobox } from "@/components/ui/combobox";
+import { Account } from "@/components/account-form-dialog";
 
 
 const CONFIG_DOC_ID = "retencionesConfig";
@@ -26,6 +28,9 @@ export default function TablasArbaPage() {
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [agenteRetencion, setAgenteRetencion] = useState(false);
   const [alicuotaNoEmpadronado, setAlicuotaNoEmpadronado] = useState(7);
+  const [cuentaContableIIBB, setCuentaContableIIBB] = useState<string | undefined>(undefined);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const { toast } = useToast();
   const { company } = useCompany();
@@ -35,14 +40,24 @@ export default function TablasArbaPage() {
     const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
-      const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
-      const docSnap = await getDoc(configDocRef);
+      const [configSnap, accountsSnap] = await Promise.all([
+        getDoc(doc(db, "configuracion", CONFIG_DOC_ID)),
+        getDocs(collection(db, "accounts"))
+      ]);
 
-      if (docSnap.exists()) {
-        const data = docSnap.data();
+      if (configSnap.exists()) {
+        const data = configSnap.data();
         setAgenteRetencion(data.obligadoARetenerIIBB || false);
         setAlicuotaNoEmpadronado(data.alicuotaNoEmpadronado ?? 7);
+        setCuentaContableIIBB(data.cuentaContableIIBB);
       }
+      
+      const accountsList = accountsSnap.docs
+        .map(doc => ({ id: doc.id, ...doc.data() } as Account))
+        .filter(acc => acc.codigo.startsWith('102010'))
+        .sort((a, b) => a.codigo.localeCompare(b.codigo));
+      setAccounts(accountsList);
+
     } catch (error) {
       console.error("Error fetching config: ", error);
       toast({
@@ -52,6 +67,7 @@ export default function TablasArbaPage() {
       });
     } finally {
       setLoading(false);
+      setLoadingAccounts(false);
     }
   }, [company, toast]);
 
@@ -68,6 +84,7 @@ export default function TablasArbaPage() {
       await setDoc(configDocRef, {
         obligadoARetenerIIBB: agenteRetencion,
         alicuotaNoEmpadronado: alicuotaNoEmpadronado,
+        cuentaContableIIBB: cuentaContableIIBB,
       }, { merge: true });
 
       toast({
@@ -206,6 +223,17 @@ export default function TablasArbaPage() {
                      <p className="text-sm text-muted-foreground">
                         Esta alícuota se aplicará a los proveedores no encontrados en el padrón de ARBA.
                     </p>
+                </div>
+                 <div className="space-y-2">
+                    <Label htmlFor="cuenta-iibb">Cuenta Contable para Retención IIBB</Label>
+                    <Combobox
+                        options={accounts.map(a => ({ value: a.codigo, label: `${a.codigo} - ${a.nombre}`}))}
+                        value={cuentaContableIIBB}
+                        onChange={setCuentaContableIIBB}
+                        placeholder={loadingAccounts ? "Cargando..." : "Seleccionar cuenta..."}
+                        notfoundtext="No se encontraron cuentas."
+                        disabled={loadingAccounts}
+                    />
                 </div>
             </CardContent>
             <CardFooter>
