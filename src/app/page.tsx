@@ -97,6 +97,7 @@ export default function SelectCompanyPage() {
             <Logo />
         </div>
         {renderContent()}
+        <p className="mt-4 text-center text-sm text-muted-foreground">AgroEjemplo 20222222223</p>
       </div>
     </div>
   );
