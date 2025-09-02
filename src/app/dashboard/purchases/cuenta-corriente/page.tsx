@@ -1,8 +1,8 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Combobox } from "@/components/ui/combobox";
@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 type ComprobanteCompra = {
   id: string;
@@ -42,8 +44,12 @@ export default function CuentaCorrienteProveedoresPage() {
   const [loading, setLoading] = useState(true);
   const [loadingTransactions, setLoadingTransactions] = useState(false);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchProveedores = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     try {
       const provSnap = await getDocs(collection(db, "proveedores"));
@@ -54,18 +60,21 @@ export default function CuentaCorrienteProveedoresPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
-    fetchProveedores();
-  }, [fetchProveedores]);
+    if(company) {
+      fetchProveedores();
+    }
+  }, [company, fetchProveedores]);
 
   const handleProveedorSelect = useCallback(async (proveedorId: string) => {
-    if (!proveedorId) {
+    if (!proveedorId || !company) {
       setTransacciones([]);
       setSelectedProveedorId(null);
       return;
     }
+    const { db } = getFirebaseInstances(company);
     
     setSelectedProveedorId(proveedorId);
     setLoadingTransactions(true);
@@ -115,7 +124,7 @@ export default function CuentaCorrienteProveedoresPage() {
     } finally {
       setLoadingTransactions(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const saldoFinal = transacciones.length > 0 ? transacciones[transacciones.length - 1].saldo : 0;
 
