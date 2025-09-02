@@ -171,9 +171,9 @@ export default function TablasArbaPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Tablas de ARBA</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Configuración de Retenciones IIBB</h1>
       <p className="text-muted-foreground">
-        Configura la retención de Ingresos Brutos y actualiza las alícuotas desde el padrón de ARBA.
+        Activa la retención y actualiza las alícuotas desde el padrón de ARBA.
       </p>
 
       <div className="grid gap-6 md:grid-cols-2">

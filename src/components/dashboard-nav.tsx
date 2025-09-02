@@ -144,16 +144,6 @@ const menuItems = [
           },
         ],
       },
-       {
-        label: "Tablas de Arba",
-        href: "/dashboard/purchases/tablas-arba",
-        subItems: [
-          {
-            href: "/dashboard/purchases/tablas-arba",
-            label: "Configuración IIBB",
-          },
-        ],
-      },
     ],
     // Conditional sub-item will be added dynamically below
   },
@@ -390,6 +380,7 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
         icon: FileDigit,
         href: "/dashboard/purchases/retenciones-iibb",
         subItems: [
+          { href: "/dashboard/purchases/tablas-arba", label: "Configuración IIBB" },
           { href: "/dashboard/purchases/retenciones-iibb/comprobante", label: "Comprobante de Retención" },
           { href: "/dashboard/purchases/retenciones-iibb/presentacion-arba", label: "Presentación ARBA" },
         ],
