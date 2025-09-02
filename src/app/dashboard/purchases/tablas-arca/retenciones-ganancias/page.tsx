@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -37,6 +37,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialRetencionesGanancias } from "@/lib/seed-data-retenciones-ganancias";
+import { useCompany } from "@/context/company-context";
 
 export default function RetencionesGananciasPage() {
   const [retenciones, setRetenciones] = useState<RetencionGanancias[]>([]);
@@ -47,8 +48,11 @@ export default function RetencionesGananciasPage() {
   const [selectedRetencion, setSelectedRetencion] = useState<RetencionGanancias | null>(null);
   const [retencionToDelete, setRetencionToDelete] = useState<RetencionGanancias | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchRetenciones = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const retencionesCollection = collection(db, "retencionesGanancias");
@@ -66,10 +70,11 @@ export default function RetencionesGananciasPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const seedDatabase = useCallback(async () => {
-    if (seeding) return;
+    if (seeding || !company) return;
+    const { db } = getFirebaseInstances(company);
     setSeeding(true);
   
     try {
@@ -100,7 +105,7 @@ export default function RetencionesGananciasPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchRetenciones, toast]);
+  }, [seeding, company, fetchRetenciones, toast]);
 
   useEffect(() => {
     fetchRetenciones();
@@ -122,7 +127,8 @@ export default function RetencionesGananciasPage() {
   };
 
   const handleDeleteRetencion = async () => {
-    if (retencionToDelete && retencionToDelete.id) {
+    if (retencionToDelete && retencionToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "retencionesGanancias", retencionToDelete.id));
             toast({
@@ -145,6 +151,8 @@ export default function RetencionesGananciasPage() {
   };
 
   const handleSaveRetencion = async (retencionData: Omit<RetencionGanancias, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedRetencion && selectedRetencion.id) {
         const retencionDoc = doc(db, "retencionesGanancias", selectedRetencion.id);

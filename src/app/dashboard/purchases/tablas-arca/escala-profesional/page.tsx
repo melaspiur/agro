@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -37,6 +37,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialEscalaProfesional } from "@/lib/seed-data-escala-profesional";
+import { useCompany } from "@/context/company-context";
 
 export default function EscalaProfesionalPage() {
   const [escalas, setEscalas] = useState<EscalaProfesional[]>([]);
@@ -47,8 +48,11 @@ export default function EscalaProfesionalPage() {
   const [selectedEscala, setSelectedEscala] = useState<EscalaProfesional | null>(null);
   const [escalaToDelete, setEscalaToDelete] = useState<EscalaProfesional | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchEscalas = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const escalasCollection = collection(db, "escalaProfesional");
@@ -66,10 +70,11 @@ export default function EscalaProfesionalPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const seedDatabase = useCallback(async () => {
-    if (seeding) return;
+    if (seeding || !company) return;
+    const { db } = getFirebaseInstances(company);
     setSeeding(true);
   
     try {
@@ -100,7 +105,7 @@ export default function EscalaProfesionalPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchEscalas, toast]);
+  }, [seeding, company, fetchEscalas, toast]);
 
   useEffect(() => {
     fetchEscalas();
@@ -122,7 +127,8 @@ export default function EscalaProfesionalPage() {
   };
 
   const handleDeleteEscala = async () => {
-    if (escalaToDelete && escalaToDelete.id) {
+    if (escalaToDelete && escalaToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "escalaProfesional", escalaToDelete.id));
             toast({
@@ -145,6 +151,8 @@ export default function EscalaProfesionalPage() {
   };
 
   const handleSaveEscala = async (escalaData: Omit<EscalaProfesional, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedEscala && selectedEscala.id) {
         const escalaDoc = doc(db, "escalaProfesional", selectedEscala.id);

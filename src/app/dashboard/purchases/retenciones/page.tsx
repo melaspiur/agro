@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,7 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -33,6 +34,7 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useCompany } from "@/context/company-context";
 
 export default function RetencionesPage() {
   const [retenciones, setRetenciones] = useState<Retencion[]>([]);
@@ -42,8 +44,11 @@ export default function RetencionesPage() {
   const [selectedRetencion, setSelectedRetencion] = useState<Retencion | null>(null);
   const [retencionToDelete, setRetencionToDelete] = useState<Retencion | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchRetenciones = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const retencionesCollection = collection(db, "retenciones");
@@ -61,7 +66,7 @@ export default function RetencionesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchRetenciones();
@@ -83,7 +88,8 @@ export default function RetencionesPage() {
   };
 
   const handleDeleteRetencion = async () => {
-    if (retencionToDelete && retencionToDelete.id) {
+    if (retencionToDelete && retencionToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "retenciones", retencionToDelete.id));
             toast({
@@ -106,6 +112,8 @@ export default function RetencionesPage() {
   };
 
   const handleSaveRetencion = async (retencionData: Omit<Retencion, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedRetencion && selectedRetencion.id) {
         const retencionDoc = doc(db, "retenciones", selectedRetencion.id);
