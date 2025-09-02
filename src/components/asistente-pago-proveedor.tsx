@@ -1,0 +1,400 @@
+
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useToast } from "@/hooks/use-toast";
+import Loader from "@/components/loader";
+import { format, parse } from "date-fns";
+import { CurrencyInput } from "./currency-input";
+import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CalendarIcon, FileText, PlusCircle, Trash2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Input } from "./ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Combobox } from "./ui/combobox";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+
+import type { Proveedor } from "@/components/proveedor-form-dialog";
+import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
+import type { Retencion } from "@/components/retencion-form-dialog";
+import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+
+// Types
+type FacturaPendiente = {
+  id: string;
+  numero: string;
+  fecha: Timestamp;
+  totalComprobante: number;
+  totalGravado: number;
+  Aplicacion: number;
+};
+
+// Zod Schemas
+const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
+const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
+
+const detallePagoSchema = z.object({
+  cuenta: medioFinancieroSchemaRef,
+  importe: z.coerce.number().positive("El importe debe ser mayor a 0."),
+  chequeTerceros: z.string().optional(),
+  chequePropio: z.string().optional(),
+  banco: z.string().optional(),
+  descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
+});
+
+const pagoSchemaBase = z.object({
+  fecha: z.date({ required_error: "La fecha es requerida" }),
+  descripcionGeneral: z.string().max(50, "Máximo 50 caracteres.").optional(),
+  detalles: z.array(detallePagoSchema).min(1, "Debe haber al menos un instrumento de pago"),
+});
+
+// Main Component
+interface AsistentePagoProveedorProps {
+  proveedorId: string;
+  onFinish: () => void;
+}
+
+export function AsistentePagoProveedor({ proveedorId, onFinish, key }: AsistentePagoProveedorProps) {
+  const { toast } = useToast();
+  const { company } = useCompany();
+  const [proveedor, setProveedor] = useState<Proveedor | null>(null);
+  const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
+  const [retencionesConfig, setRetencionesConfig] = useState({ obligado: false, alicuotaNoEmpadronado: 7 });
+  const [ultimoRecibo, setUltimoRecibo] = useState(0);
+
+  const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
+  
+  const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
+  
+  // Form setup
+  const pagoSchema = useMemo(() => {
+    return pagoSchemaBase.refine(
+      (data) => {
+        if (!activeEjercicio) return false;
+        return data.fecha >= activeEjercicio.fechaInicio && data.fecha <= activeEjercicio.fechaCierre;
+      }, { message: `La fecha debe estar entre ${activeEjercicio ? format(activeEjercicio.fechaInicio, 'dd/MM/yyyy') : ''} y ${activeEjercicio ? format(activeEjercicio.fechaCierre, 'dd/MM/yyyy') : ''}.`, path: ["fecha"] }
+    );
+  }, [activeEjercicio]);
+
+  const form = useForm<z.infer<typeof pagoSchema>>({
+    resolver: zodResolver(pagoSchema),
+    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }] },
+    mode: "onChange"
+  });
+
+  const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
+
+  const fetchData = useCallback(async () => {
+    if (!company || !proveedorId) return;
+    const { db } = getFirebaseInstances(company);
+
+    setLoading(true);
+    try {
+        const [provSnap, facturasSnap, configSnap, ejSnap, mediosSnap] = await Promise.all([
+            getDoc(doc(db, "proveedores", proveedorId)),
+            getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
+            getDoc(doc(db, "configuracion", "retencionesConfig")),
+            getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
+            getDocs(collection(db, "mediosFinancieros")),
+            getDoc(doc(db, "configuracion", "numeracion")),
+        ]);
+        
+        if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
+        
+        const facturasList: FacturaPendiente[] = [];
+        facturasSnap.forEach(doc => {
+            const data = doc.data() as Omit<FacturaPendiente, 'id'>;
+            if (data.totalComprobante > (data.Aplicacion || 0)) {
+                facturasList.push({ id: doc.id, ...data });
+            }
+        });
+        setFacturas(facturasList.sort((a,b) => a.fecha.toMillis() - b.fecha.toMillis()));
+
+        if (configSnap.exists()) {
+          const data = configSnap.data();
+          setRetencionesConfig({ obligado: data.obligadoARetenerIIBB || false, alicuotaNoEmpadronado: data.alicuotaNoEmpadronado ?? 7 });
+        }
+        if (!ejSnap.empty) {
+            const ejData = ejSnap.docs[0].data();
+            setActiveEjercicio({ ...ejData, fechaInicio: ejData.fechaInicio.toDate(), fechaCierre: ejData.fechaCierre.toDate() } as Ejercicio);
+        }
+
+        const numConfigSnap = await getDoc(doc(db, "configuracion", "numeracion"));
+        if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
+        
+        setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
+
+    } catch (error) {
+      console.error("Error fetching data: ", error);
+      toast({ title: "Error", description: "No se pudieron cargar los datos necesarios.", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [proveedorId, company, toast]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  // Calculations
+  const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
+
+  const retencionIIBB = useMemo(() => {
+    if (!retencionesConfig.obligado || !proveedor?.retencionIIBB || totalAPagar === 0) {
+      return 0;
+    }
+    const baseImponible = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
+      const factura = facturas.find(f => f.id === id);
+      if (!factura || factura.totalComprobante === 0) return sum;
+      const proporcion = monto / factura.totalComprobante;
+      return sum + (factura.totalGravado * proporcion);
+    }, 0);
+    return baseImponible * (proveedor.retencionIIBB / 100);
+  }, [selectedFacturas, facturas, proveedor, retencionesConfig.obligado, totalAPagar]);
+
+  const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
+  const netoAPagar = totalAPagar - retencionIIBB;
+
+  useEffect(() => {
+      if (Math.abs(totalInstrumentos - netoAPagar) > 0.01) {
+          form.setValue("detalles.0.importe", netoAPagar > 0 ? netoAPagar : 0);
+      }
+  }, [netoAPagar, totalInstrumentos, form]);
+
+
+  const handleFacturaSelect = (id: string, checked: boolean) => {
+    const factura = facturas.find(f => f.id === id);
+    if (!factura) return;
+    
+    setSelectedFacturas(prev => {
+      const newSelected = { ...prev };
+      if (checked) {
+        newSelected[id] = { monto: factura.totalComprobante - (factura.Aplicacion || 0) };
+      } else {
+        delete newSelected[id];
+      }
+      return newSelected;
+    });
+  };
+
+  const handleFacturaAmountChange = (id: string, newAmount: number) => {
+    const factura = facturas.find(f => f.id === id);
+    if (!factura) return;
+    const maxAmount = factura.totalComprobante - (factura.Aplicacion || 0);
+    const finalAmount = Math.min(Math.max(0, newAmount), maxAmount);
+
+    setSelectedFacturas(prev => ({
+      ...prev,
+      [id]: { ...prev[id], monto: finalAmount }
+    }));
+  };
+
+  const generarPDFRetencion = () => {
+    const doc = new jsPDF();
+    doc.text("Certificado de Retención", 14, 20);
+    // Add more details here
+    doc.save(`retencion-iibb-${proveedor?.cuit}.pdf`);
+  };
+
+  async function onSubmit(data: z.infer<typeof pagoSchema>) {
+    if (!company || !proveedor) return;
+    const { db } = getFirebaseInstances(company);
+    setIsSaving(true);
+
+    const nuevoNumeroRecibo = ultimoRecibo + 1;
+    
+    try {
+        const batch = writeBatch(db);
+        
+        // 1. Create ReciboPago
+        const reciboPagoRef = doc(collection(db, "ReciboPago"));
+        batch.set(reciboPagoRef, {
+            proveedorId: proveedor.id,
+            proveedorNombre: proveedor.nombre,
+            numero: nuevoNumeroRecibo,
+            fecha: Timestamp.fromDate(data.fecha),
+            descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
+            total: totalAPagar,
+            Aplicacion: totalAPagar,
+            createdAt: Timestamp.now(),
+        });
+
+        // 2. Create DetallePago
+        data.detalles.forEach(detalle => {
+            if (detalle.importe > 0) {
+                const detalleRef = doc(collection(db, "DetallePago"));
+                batch.set(detalleRef, {
+                    pagoId: reciboPagoRef.id,
+                    cuentaId: detalle.cuenta?.id || null,
+                    cuentaNombre: detalle.cuenta?.nombre || '',
+                    importe: detalle.importe,
+                    chequeTerceros: detalle.chequeTerceros || "",
+                    chequePropio: detalle.chequePropio || "",
+                    banco: detalle.banco || "",
+                    descripcion: detalle.descripcion || "",
+                });
+            }
+        });
+        
+        // 3. Create RetencionPago if applicable
+        if (retencionIIBB > 0) {
+            const retencionRef = doc(collection(db, "RetencionPago"));
+            batch.set(retencionRef, {
+                pagoId: reciboPagoRef.id,
+                retencionId: "iibb", // Special ID for IIBB
+                retencionNombre: `Retención IIBB ${proveedor.retencionIIBB}%`,
+                importe: retencionIIBB,
+            });
+        }
+        
+        // 4. Update Facturas and create Aplicaciones
+        Object.entries(selectedFacturas).forEach(([facturaId, { monto }]) => {
+            const factura = facturas.find(f => f.id === facturaId)!;
+            const facturaRef = doc(db, "ComprobanteCompra", facturaId);
+            batch.update(facturaRef, { Aplicacion: (factura.Aplicacion || 0) + monto });
+
+            const aplicacionRef = doc(collection(db, "aplicacionesPago"));
+            batch.set(aplicacionRef, {
+                fecha: Timestamp.fromDate(data.fecha),
+                reciboId: reciboPagoRef.id,
+                facturaId: facturaId,
+                monto: monto,
+                proveedorId: proveedorId,
+            });
+        });
+
+        // 5. Update last receipt number
+        const configRef = doc(db, "configuracion", "numeracion");
+        batch.update(configRef, { ultimoReciboCompra: nuevoNumeroRecibo });
+        
+        await batch.commit();
+
+        toast({ title: "Éxito", description: `El pago N° ${nuevoNumeroRecibo} ha sido guardado.` });
+        onFinish();
+
+    } catch (error) {
+        console.error("Error saving payment:", error);
+        toast({ title: "Error al Guardar", description: "No se pudo guardar el pago.", variant: "destructive" });
+    } finally {
+        setIsSaving(false);
+    }
+  }
+
+
+  if (loading) return <Loader />;
+
+  return (
+    <div className="flex flex-1 flex-col gap-4 mt-4">
+        <Form {...form}>
+         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            {/* Facturas */}
+            <Card>
+                <CardHeader><CardTitle>1. Seleccionar Facturas a Pagar</CardTitle></CardHeader>
+                <CardContent>
+                    <Table>
+                        <TableHeader><TableRow>
+                            <TableHead className="w-[50px]">Pagar</TableHead>
+                            <TableHead className="w-[180px]">Monto a Pagar</TableHead>
+                            <TableHead>Pendiente</TableHead>
+                            <TableHead>Fecha</TableHead>
+                            <TableHead>Número</TableHead>
+                            <TableHead>Total</TableHead>
+                        </TableRow></TableHeader>
+                        <TableBody>
+                            {facturas.length > 0 ? facturas.map(f => (
+                                <TableRow key={f.id}>
+                                <TableCell><Checkbox checked={!!selectedFacturas[f.id]} onCheckedChange={(checked) => handleFacturaSelect(f.id, !!checked)} /></TableCell>
+                                <TableCell><CurrencyInput value={selectedFacturas[f.id]?.monto || 0} onChange={(val) => handleFacturaAmountChange(f.id, val)} disabled={!selectedFacturas[f.id]} /></TableCell>
+                                <TableCell>{(f.totalComprobante - (f.Aplicacion || 0)).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
+                                <TableCell>{format(f.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
+                                <TableCell>{f.numero}</TableCell>
+                                <TableCell>{f.totalComprobante.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell>
+                                </TableRow>
+                            )) : <TableRow><TableCell colSpan={6} className="h-24 text-center">No hay facturas pendientes.</TableCell></TableRow>}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+
+            {/* Retenciones y Pagos */}
+            {totalAPagar > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <Card>
+                        <CardHeader><CardTitle>2. Retenciones y Forma de Pago</CardTitle></CardHeader>
+                        <CardContent className="space-y-6">
+                            {/* Retencion */}
+                            {retencionIIBB > 0 && (
+                                <div className="space-y-2">
+                                <Label>Retención IIBB ({proveedor?.retencionIIBB}%)</Label>
+                                <div className="flex items-center gap-2">
+                                <Input value={retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
+                                <Button type="button" variant="outline" size="icon" onClick={generarPDFRetencion}><FileText /></Button>
+                                </div>
+                                </div>
+                            )}
+
+                            {/* Pago */}
+                            <div className="space-y-2">
+                                <Label>Instrumentos de Pago</Label>
+                                <Table>
+                                    <TableHeader><TableRow><TableHead>Cuenta</TableHead><TableHead>Importe</TableHead><TableHead><span className="sr-only">Del</span></TableHead></TableRow></TableHeader>
+                                    <TableBody>
+                                    {detalleFields.map((field, index) => (
+                                        <TableRow key={field.id}>
+                                            <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : undefined); }} placeholder="Medio..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                                            <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
+                                            <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+                                        </TableRow>
+                                    ))}
+                                    </TableBody>
+                                </Table>
+                                 <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => appendDetalle({ importe: 0 })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar</Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Resumen y Submit */}
+                    <Card>
+                         <CardHeader><CardTitle>3. Resumen del Recibo</CardTitle></CardHeader>
+                         <CardContent className="space-y-4 text-lg">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha del Pago</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
+                                <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
+                            </div>
+                            <div className="flex justify-between items-center font-medium"><FormLabel className="text-sm">Total Facturas:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención IIBB:</FormLabel><span>- {retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{netoAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            
+                            <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
+                                "text-destructive": Math.abs(totalInstrumentos - netoAPagar) > 0.01,
+                                "text-green-600": Math.abs(totalInstrumentos - netoAPagar) < 0.01,
+                            })}>
+                                <FormLabel>Total Instrumentos:</FormLabel><span>{totalInstrumentos.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                            </div>
+                         </CardContent>
+                         <CardFooter>
+                            <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio || Math.abs(totalInstrumentos - netoAPagar) > 0.01} className="w-full">Confirmar y Guardar Pago</Button>
+                        </CardFooter>
+                    </Card>
+                </div>
+            )}
+         </form>
+        </Form>
+    </div>
+  )
+}
