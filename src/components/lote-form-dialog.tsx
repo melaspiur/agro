@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -5,7 +6,6 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Campo } from "@/components/campo-form-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -26,15 +26,10 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "./ui/combobox";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 const loteSchema = z.object({
   codigo: z.coerce
@@ -60,10 +55,13 @@ interface LoteFormDialogProps {
 
 export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes }: LoteFormDialogProps) {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [campos, setCampos] = useState<Campo[]>([]);
   const [loadingCampos, setLoadingCampos] = useState(true);
 
   const fetchCampos = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoadingCampos(true);
     try {
       const camposCollection = collection(db, "campos");
@@ -74,7 +72,7 @@ export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes
     } finally {
       setLoadingCampos(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     if (open) {
@@ -182,3 +180,5 @@ export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes
     </Dialog>
   );
 }
+
+    

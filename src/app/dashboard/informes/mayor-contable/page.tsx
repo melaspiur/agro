@@ -6,7 +6,6 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -26,6 +25,8 @@ import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Account } from "@/components/account-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 type ReportData = {
     fecha: Date;
@@ -58,6 +59,7 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function MayorContablePage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
@@ -75,6 +77,8 @@ export default function MayorContablePage() {
     });
 
     const fetchCuentas = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         try {
             const querySnapshot = await getDocs(collection(db, "accounts"));
             const cuentasList = querySnapshot.docs
@@ -87,13 +91,16 @@ export default function MayorContablePage() {
         } finally {
             setLoadingCuentas(false);
         }
-    }, [toast]);
+    }, [company, toast]);
 
     useEffect(() => {
         fetchCuentas();
     }, [fetchCuentas]);
 
     const onSubmit = async (data: FormData) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         setLoading(true);
         setShowReport(true);
         setReportData([]);
@@ -117,7 +124,7 @@ export default function MayorContablePage() {
 
             const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
             
-            const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName);
+            const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName, 'id', db);
             const mainDocsMap = new Map<string, DocumentData>();
             mainDocs.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
 
@@ -375,3 +382,6 @@ export default function MayorContablePage() {
   );
 }
 
+
+
+    

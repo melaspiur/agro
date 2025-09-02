@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useMemo } from "react";
@@ -5,7 +6,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, DocumentData } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -22,6 +22,8 @@ import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 type ReportData = {
     cuentaCodigo: string;
@@ -52,6 +54,7 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function SaldosContablesPage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
@@ -66,6 +69,9 @@ export default function SaldosContablesPage() {
     });
 
     const onSubmit = async (data: FormData) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         setLoading(true);
         setShowReport(true);
         setReportData([]);
@@ -354,3 +360,5 @@ export default function SaldosContablesPage() {
     </div>
   );
 }
+
+    

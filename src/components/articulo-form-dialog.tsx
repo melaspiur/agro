@@ -6,7 +6,6 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Account } from "@/components/account-form-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +34,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 const articuloSchema = z.object({
   codigo: z.string()
@@ -59,10 +60,14 @@ interface ArticuloFormDialogProps {
 
 export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: ArticuloFormDialogProps) {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
 
   const fetchAccounts = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");
@@ -81,7 +86,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
     } finally {
       setLoadingAccounts(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     if (open) {
@@ -185,3 +190,4 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
   );
 }
 
+    

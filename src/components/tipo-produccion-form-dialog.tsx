@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -126,3 +127,5 @@ export function TipoProduccionFormDialog({ open, onOpenChange, onSave, tipo, exi
     </Dialog>
   );
 }
+
+    

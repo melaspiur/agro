@@ -1,10 +1,10 @@
+
 "use client";
 
 import React, { useState, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -20,6 +20,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { Cliente } from "@/components/cliente-form-dialog";
 import { FileDown, FileText } from "lucide-react";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 type BalanceData = {
     id: string;
@@ -38,6 +40,7 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function SaldosCuentaCorrientePage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [reportData, setReportData] = useState<BalanceData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
@@ -49,6 +52,9 @@ export default function SaldosCuentaCorrientePage() {
     });
 
     const onSubmit = useCallback(async (data: FormData) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         setLoading(true);
         setShowReport(true);
         setReportData([]);
@@ -119,7 +125,7 @@ export default function SaldosCuentaCorrientePage() {
         } finally {
             setLoading(false);
         }
-    }, [toast]);
+    }, [company, toast]);
     
     const formatCurrency = (value: number) => {
         return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
@@ -273,3 +279,5 @@ export default function SaldosCuentaCorrientePage() {
     </div>
   );
 }
+
+    

@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -33,6 +33,8 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 
 export default function AlmacenesPage() {
@@ -43,8 +45,11 @@ export default function AlmacenesPage() {
   const [selectedAlmacen, setSelectedAlmacen] = useState<Almacen | null>(null);
   const [almacenToDelete, setAlmacenToDelete] = useState<Almacen | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchAlmacenes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const almacenesCollection = collection(db, "almacenes");
@@ -62,7 +67,7 @@ export default function AlmacenesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchAlmacenes();
@@ -84,7 +89,8 @@ export default function AlmacenesPage() {
   };
 
   const handleDeleteAlmacen = async () => {
-    if (almacenToDelete && almacenToDelete.id) {
+    if (almacenToDelete && almacenToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "almacenes", almacenToDelete.id));
             toast({
@@ -107,6 +113,8 @@ export default function AlmacenesPage() {
   };
 
   const handleSaveAlmacen = async (almacenData: Omit<Almacen, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedAlmacen && selectedAlmacen.id) {
         const almacenDoc = doc(db, "almacenes", selectedAlmacen.id);
@@ -270,3 +278,5 @@ export default function AlmacenesPage() {
     </div>
   );
 }
+
+    
