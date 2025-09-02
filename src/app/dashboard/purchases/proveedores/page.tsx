@@ -29,7 +29,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Search } from "lucide-react";
 import { ProveedorFormDialog, Proveedor } from "@/components/proveedor-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -39,6 +39,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialProveedores } from "@/lib/seed-data-proveedores";
 import { RetencionGanancias } from "@/components/retencion-ganancias-form-dialog";
+import { Input } from "@/components/ui/input";
 
 export default function ProveedoresPage() {
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -49,6 +50,7 @@ export default function ProveedoresPage() {
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedProveedor, setSelectedProveedor] = useState<Proveedor | null>(null);
   const [proveedorToDelete, setProveedorToDelete] = useState<Proveedor | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
   const { company } = useCompany();
 
@@ -200,7 +202,7 @@ export default function ProveedoresPage() {
     doc.text("Listado de Proveedores", 14, 16);
     (doc as any).autoTable({
       head: [['CUIT', 'Nombre', 'Ret. IIBB (%)', 'Ret. Ganancias', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
-      body: sortedProveedores.map(p => [
+      body: filteredProveedores.map(p => [
         p.cuit,
         p.nombre,
         p.retencionIIBB || '0',
@@ -218,7 +220,7 @@ export default function ProveedoresPage() {
 
   const handleExportExcel = () => {
     const worksheet = XLSX.utils.json_to_sheet(
-      sortedProveedores.map(p => ({
+      filteredProveedores.map(p => ({
         'CUIT': p.cuit,
         'Nombre': p.nombre,
         'Ret. IIBB (%)': p.retencionIIBB || 0,
@@ -235,7 +237,12 @@ export default function ProveedoresPage() {
     XLSX.writeFile(workbook, 'listado-proveedores.xlsx');
   };
 
-  const sortedProveedores = [...proveedores].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const filteredProveedores = proveedores
+    .filter(proveedor => 
+      proveedor.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      proveedor.cuit.includes(searchTerm)
+    )
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -258,6 +265,17 @@ export default function ProveedoresPage() {
                 Agregar Proveedor
             </Button>
         </div>
+      </div>
+
+       <div className="relative">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          type="search"
+          placeholder="Buscar por nombre o CUIT..."
+          className="pl-8"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
       </div>
 
       <div className="rounded-lg border shadow-sm">
@@ -283,8 +301,8 @@ export default function ProveedoresPage() {
                         </div>
                     </TableCell>
                 </TableRow>
-            ) : sortedProveedores.length > 0 ? (
-              sortedProveedores.map((proveedor) => (
+            ) : filteredProveedores.length > 0 ? (
+              filteredProveedores.map((proveedor) => (
                 <TableRow key={proveedor.id}>
                   <TableCell className="font-medium">{proveedor.cuit}</TableCell>
                   <TableCell>{proveedor.nombre}</TableCell>
@@ -317,10 +335,12 @@ export default function ProveedoresPage() {
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron proveedores</h3>
-                            <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                            <Button onClick={seedDatabase} loading={seeding}>
-                                Cargar Proveedores Iniciales
-                            </Button>
+                            <p className="text-muted-foreground">{searchTerm ? "Intente con otros términos de búsqueda." : "La base de datos parece estar vacía."}</p>
+                            {!searchTerm && (
+                                <Button onClick={seedDatabase} loading={seeding}>
+                                    Cargar Proveedores Iniciales
+                                </Button>
+                            )}
                         </div>
                     </TableCell>
                 </TableRow>
