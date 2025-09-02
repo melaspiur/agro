@@ -5,7 +5,7 @@ import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
+import { collection, getDocs, query, where, DocumentData, Timestamp, documentId } from "firebase/firestore";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -102,7 +102,7 @@ export default function MayorContablePage() {
         let allMovements: Omit<ReportData, 'saldo'>[] = [];
 
         try {
-            // 1. Fetch from Compras/Ventas
+            // Fetch from Compras/Ventas
             const detailCollections = ['DetalleCompra', 'DetalleVenta'];
             for (const detailCollectionName of detailCollections) {
                 const q = query(collection(db, detailCollectionName), where("cuentaCodigo", "==", data.cuentaContableId));
@@ -114,7 +114,9 @@ export default function MayorContablePage() {
                     const terceroNombreField = detailCollectionName === 'DetalleCompra' ? 'proveedorNombre' : 'clienteNombre';
 
                     const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
-                    const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName, 'id', db);
+                    
+                    const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName, documentId(), db);
+                    
                     const mainDocsMap = new Map(mainDocs.map(doc => [doc.id, doc.data()]));
 
                     detailSnapshot.forEach(doc => {
@@ -136,30 +138,7 @@ export default function MayorContablePage() {
                 }
             }
 
-            // 2. Fetch from MovimientoCostoOP
-            const opQuery = query(collection(db, "MovimientoCostoOP"), where("cuentaCodigo", "==", data.cuentaContableId));
-            const opSnapshot = await getDocs(opQuery);
-            if(!opSnapshot.empty) {
-                 const opIds = [...new Set(opSnapshot.docs.map(doc => doc.data().ordenProduccionId))];
-                 const opDocs = await fetchDocsInBatches(opIds, "ordenesProduccion", "id", db);
-                 const opMap = new Map(opDocs.map(doc => [doc.id, doc.data()]));
-
-                 opSnapshot.forEach(doc => {
-                     const mov = doc.data();
-                     const op = opMap.get(mov.ordenProduccionId);
-                     const costo = (mov.cantidad || 0) * (mov.costoUnitario || 0);
-                     allMovements.push({
-                         fecha: mov.fecha.toDate(),
-                         comprobanteNumero: `OP-${op?.numero || mov.ordenProduccionId.slice(0,4)}`,
-                         terceroNombre: op?.descripcion || mov.concepto || 'Costo de Producción',
-                         totalGravado: costo,
-                         totalExento: 0,
-                         totalLinea: costo,
-                     });
-                 });
-            }
-
-            // 3. Filter by period if necessary
+            // Filter by period if necessary
             const periodFilteredMovements = data.todosLosPeriodos
                 ? allMovements
                 : allMovements.filter(mov => {
@@ -169,7 +148,7 @@ export default function MayorContablePage() {
                 });
 
 
-            // 4. Sort and calculate balance
+            // Sort and calculate balance
             const sortedData = periodFilteredMovements.sort((a,b) => a.fecha.getTime() - b.fecha.getTime());
 
             let saldoAcumulado = 0;
@@ -389,6 +368,3 @@ export default function MayorContablePage() {
     </div>
   );
 }
-
-
-    
