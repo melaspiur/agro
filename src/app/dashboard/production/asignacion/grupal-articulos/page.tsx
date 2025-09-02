@@ -28,11 +28,12 @@ import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import type { OrdenProduccion } from "@/components/orden-produccion-form-dialog";
+import type { Account } from "@/components/account-form-dialog";
 
 
 // Zod Schemas
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).nullable();
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).nullable();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).nullable();
 
 const detalleSchema = z.object({
   almacen: almacenSchemaRef.refine(val => val !== null, "Requerido"),
@@ -56,6 +57,7 @@ export default function AsignacionGrupalArticulosPage() {
     const [isSaving, setIsSaving] = useState(false);
     
     const [articulos, setArticulos] = useState<Articulo[]>([]);
+    const [cuentas, setCuentas] = useState<Account[]>([]);
     const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
     const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
     const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
@@ -106,14 +108,16 @@ export default function AsignacionGrupalArticulosPage() {
         const { db } = getFirebaseInstances(company);
 
         try {
-            const [articulosSnap, almacenesSnap, opSnap, ejSnap] = await Promise.all([
+            const [articulosSnap, almacenesSnap, opSnap, ejSnap, cuentasSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
                 getDocs(collection(db, "almacenes")),
                 getDocs(query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"))),
                 getDocs(collection(db, "ejercicios")),
+                getDocs(collection(db, "accounts")),
             ]);
 
             setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
+            setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)));
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
             setOrdenes(opSnap.docs.map(doc => ({ 
                 id: doc.id, 
@@ -153,6 +157,7 @@ export default function AsignacionGrupalArticulosPage() {
             
             data.detalles.forEach(detalle => {
                 const movRef = doc(collection(db, "MovimientoCostoOP"));
+                const cuentaContable = cuentas.find(c => c.codigo === detalle.articulo?.cuentaContable);
                 
                 batch.set(movRef, {
                     ordenProduccionId: data.ordenProduccionId,
@@ -161,6 +166,7 @@ export default function AsignacionGrupalArticulosPage() {
                     comprobanteId: null,
                     articuloId: detalle.articulo?.id || null,
                     articuloNombre: detalle.articulo?.nombre || '',
+                    cuentaCodigo: cuentaContable?.codigo || '',
                     cantidad: detalle.cantidad,
                     costoUnitario: detalle.precio,
                 });
@@ -215,7 +221,7 @@ export default function AsignacionGrupalArticulosPage() {
                                 {fields.map((field, index) => (
                                     <TableRow key={field.id}>
                                         <TableCell><Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field: f }) => (<Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={f.value?.id} onChange={(id) => { const s = almacenes.find(a => a.id === id); f.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : null);}} placeholder="Almacén..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
-                                        <TableCell><Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: f }) => (<Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={f.value?.id} onChange={(id) => { const s = articulos.find(a => a.id === id); f.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : null);}} placeholder="Artículo..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                                        <TableCell><Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: f }) => (<Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={f.value?.id} onChange={(id) => { const s = articulos.find(a => a.id === id); f.onChange(s || null);}} placeholder="Artículo..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.precio`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...field} value={f.value ?? ''} /> } /></TableCell>
@@ -244,3 +250,5 @@ export default function AsignacionGrupalArticulosPage() {
         </div>
     );
 }
+
+    

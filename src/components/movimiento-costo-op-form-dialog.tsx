@@ -42,6 +42,7 @@ const movimientoCostoOPSchema = z.object({
   articuloId: z.string().nullable(),
   articuloNombre: z.string(),
   comprobanteId: z.string().nullable(),
+  cuentaCodigo: z.string().optional(),
 });
 
 export type MovimientoCostoOP = z.infer<typeof movimientoCostoOPSchema> & { id?: string };
@@ -116,3 +117,5 @@ export function MovimientoCostoOPFormDialog({ open, onOpenChange, onSave, movimi
     </Dialog>
   );
 }
+
+    

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -5,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { Timestamp } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ import { Combobox } from "./ui/combobox";
 import type { Campo } from "./campo-form-dialog";
 import type { Lote } from "./lote-form-dialog";
 import type { TipoProduccion } from "./tipo-produccion-form-dialog";
+import { useCompany } from "@/context/company-context";
 
 const ordenProduccionSchema = z.object({
   numero: z.coerce
@@ -77,11 +79,14 @@ interface OrdenProduccionFormDialogProps {
 
 export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, existingNumbers }: OrdenProduccionFormDialogProps) {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [lotes, setLotes] = useState<Lote[]>([]);
   const [tipos, setTipos] = useState<TipoProduccion[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const [lotesSnap, tiposSnap, camposSnap] = await Promise.all([
@@ -108,7 +113,7 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     if (open) {

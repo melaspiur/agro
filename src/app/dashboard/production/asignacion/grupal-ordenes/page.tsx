@@ -27,10 +27,11 @@ import Loader from "@/components/loader";
 import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+import { Account } from "@/components/account-form-dialog";
 
 
 // Zod Schemas
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).nullable();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).nullable();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).nullable();
 
 const asignacionOPSchema = z.object({
@@ -58,6 +59,7 @@ export default function AsignacionGrupalOrdenesPage() {
     const [isFetchingPrice, setIsFetchingPrice] = useState(false);
 
     const [articulos, setArticulos] = useState<Articulo[]>([]);
+    const [cuentas, setCuentas] = useState<Account[]>([]);
     const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
     const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
     const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
@@ -108,14 +110,16 @@ export default function AsignacionGrupalOrdenesPage() {
         const { db } = getFirebaseInstances(company);
 
         try {
-            const [articulosSnap, almacenesSnap, ejSnap] = await Promise.all([
+            const [articulosSnap, almacenesSnap, ejSnap, cuentasSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
                 getDocs(collection(db, "almacenes")),
                 getDocs(collection(db, "ejercicios")),
+                getDocs(collection(db, "accounts")),
             ]);
 
             setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
+            setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)));
 
             const ejerciciosList = ejSnap.docs.map(d => ({ id: d.id, ...d.data(), fechaInicio: d.data().fechaInicio.toDate(), fechaCierre: d.data().fechaCierre.toDate() } as Ejercicio));
             const active = ejerciciosList.find(e => e.activado);
@@ -140,7 +144,7 @@ export default function AsignacionGrupalOrdenesPage() {
         const { db } = getFirebaseInstances(company);
         
         const selectedArticulo = articulos.find(a => a.id === articuloId) || null;
-        form.setValue("articulo", selectedArticulo ? {id: selectedArticulo.id!, nombre: selectedArticulo.nombre, codigo: selectedArticulo.codigo } : null, { shouldValidate: true });
+        form.setValue("articulo", selectedArticulo, { shouldValidate: true });
         
         if (!selectedArticulo) {
             form.setValue("precio", 0);
@@ -197,7 +201,7 @@ export default function AsignacionGrupalOrdenesPage() {
         setIsSaving(true);
         try {
             const batch = writeBatch(db);
-            const totalCosto = data.cantidad * data.precio;
+            const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
             
             data.asignacionesOP.forEach(asignacion => {
                 if (asignacion.porcentaje > 0) {
@@ -210,6 +214,7 @@ export default function AsignacionGrupalOrdenesPage() {
                         comprobanteId: null,
                         articuloId: data.articulo?.id || null,
                         articuloNombre: data.articulo?.nombre || '',
+                        cuentaCodigo: cuentaContable?.codigo || '',
                         cantidad: data.cantidad * (asignacion.porcentaje / 100),
                         costoUnitario: data.precio,
                     });
@@ -254,7 +259,7 @@ export default function AsignacionGrupalOrdenesPage() {
                             <FormField control={form.control} name="articulo" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={handleArticuloChange} placeholder="Seleccione..." notfoundtext="No encontrado" disabled={loading} /><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="precio" render={({ field }) => (<FormItem><FormLabel>Precio Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
-                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                         </div>
                     </CardContent>
                     <CardFooter className="flex-col items-start gap-4">
@@ -287,3 +292,5 @@ export default function AsignacionGrupalOrdenesPage() {
         </>
     );
 }
+
+    

@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
@@ -14,8 +14,6 @@ import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { PeriodoInput } from "@/components/periodo-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
@@ -39,9 +37,6 @@ type ReportData = {
 }
 
 const formSchema = z.object({
-  tipo: z.enum(["compras", "ventas"], {
-    required_error: "Debes seleccionar un tipo de informe.",
-  }),
   periodo: z.string(),
   todosLosPeriodos: z.boolean().default(false),
   cuentaContableId: z.string().min(1, "Debes seleccionar una cuenta contable."),
@@ -69,7 +64,6 @@ export default function MayorContablePage() {
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
         defaultValues: {
-            tipo: "compras",
             periodo: format(new Date(), "MM/yyyy"),
             cuentaContableId: "",
             todosLosPeriodos: false,
@@ -104,53 +98,79 @@ export default function MayorContablePage() {
         setLoading(true);
         setShowReport(true);
         setReportData([]);
+        
+        let allMovements: Omit<ReportData, 'saldo'>[] = [];
+
         try {
-            const mainCollectionName = data.tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
-            const detailCollectionName = data.tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
-            const mainIdField = data.tipo === 'compras' ? 'compraId' : 'ventaId';
-            const terceroNombreField = data.tipo === 'compras' ? 'proveedorNombre' : 'clienteNombre';
-
-            const detailQuery = query(
-                collection(db, detailCollectionName),
-                where("cuentaCodigo", "==", data.cuentaContableId)
-            );
-            const detailSnapshot = await getDocs(detailQuery);
-
-            if (detailSnapshot.empty) {
-                toast({ title: "Sin resultados", description: "No hay movimientos para esta cuenta." });
-                setLoading(false);
-                return;
-            }
-
-            const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
-            
-            const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName, 'id', db);
-            const mainDocsMap = new Map<string, DocumentData>();
-            mainDocs.forEach(doc => mainDocsMap.set(doc.id, doc.data()));
-
-            const dataListUnordered: Omit<ReportData, 'saldo'>[] = [];
-
-            detailSnapshot.forEach(doc => {
-                const detalle = doc.data();
-                const mainDoc = mainDocsMap.get(detalle[mainIdField]);
+            // 1. Fetch from Compras/Ventas
+            const detailCollections = ['DetalleCompra', 'DetalleVenta'];
+            for (const detailCollectionName of detailCollections) {
+                const q = query(collection(db, detailCollectionName), where("cuentaCodigo", "==", data.cuentaContableId));
+                const detailSnapshot = await getDocs(q);
                 
-                // Only filter by period if 'todosLosPeriodos' is false
-                if (mainDoc && (data.todosLosPeriodos || mainDoc.periodo === data.periodo)) {
-                    const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
-                    const exento = detalle.exento || 0;
-                    
-                    dataListUnordered.push({
-                        fecha: mainDoc.fecha.toDate(),
-                        comprobanteNumero: mainDoc.numero,
-                        terceroNombre: mainDoc[terceroNombreField],
-                        totalGravado: gravado,
-                        totalExento: exento,
-                        totalLinea: gravado + exento,
+                if (!detailSnapshot.empty) {
+                    const mainIdField = detailCollectionName === 'DetalleCompra' ? 'compraId' : 'ventaId';
+                    const mainCollectionName = detailCollectionName === 'DetalleCompra' ? 'ComprobanteCompra' : 'ComprobanteVenta';
+                    const terceroNombreField = detailCollectionName === 'DetalleCompra' ? 'proveedorNombre' : 'clienteNombre';
+
+                    const mainIds = [...new Set(detailSnapshot.docs.map(doc => doc.data()[mainIdField]))];
+                    const mainDocs = await fetchDocsInBatches(mainIds, mainCollectionName, 'id', db);
+                    const mainDocsMap = new Map(mainDocs.map(doc => [doc.id, doc.data()]));
+
+                    detailSnapshot.forEach(doc => {
+                        const detalle = doc.data();
+                        const mainDoc = mainDocsMap.get(detalle[mainIdField]);
+                        if (mainDoc) {
+                             const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
+                             const exento = detalle.exento || 0;
+                             allMovements.push({
+                                fecha: mainDoc.fecha.toDate(),
+                                comprobanteNumero: mainDoc.numero,
+                                terceroNombre: mainDoc[terceroNombreField],
+                                totalGravado: gravado,
+                                totalExento: exento,
+                                totalLinea: gravado + exento,
+                            });
+                        }
                     });
                 }
-            });
+            }
 
-            const sortedData = dataListUnordered.sort((a,b) => a.fecha.getTime() - b.fecha.getTime());
+            // 2. Fetch from MovimientoCostoOP
+            const opQuery = query(collection(db, "MovimientoCostoOP"), where("cuentaCodigo", "==", data.cuentaContableId));
+            const opSnapshot = await getDocs(opQuery);
+            if(!opSnapshot.empty) {
+                 const opIds = [...new Set(opSnapshot.docs.map(doc => doc.data().ordenProduccionId))];
+                 const opDocs = await fetchDocsInBatches(opIds, "ordenesProduccion", "id", db);
+                 const opMap = new Map(opDocs.map(doc => [doc.id, doc.data()]));
+
+                 opSnapshot.forEach(doc => {
+                     const mov = doc.data();
+                     const op = opMap.get(mov.ordenProduccionId);
+                     const costo = (mov.cantidad || 0) * (mov.costoUnitario || 0);
+                     allMovements.push({
+                         fecha: mov.fecha.toDate(),
+                         comprobanteNumero: `OP-${op?.numero || mov.ordenProduccionId.slice(0,4)}`,
+                         terceroNombre: op?.descripcion || mov.concepto || 'Costo de Producción',
+                         totalGravado: costo,
+                         totalExento: 0,
+                         totalLinea: costo,
+                     });
+                 });
+            }
+
+            // 3. Filter by period if necessary
+            const periodFilteredMovements = data.todosLosPeriodos
+                ? allMovements
+                : allMovements.filter(mov => {
+                    const month = String(mov.fecha.getMonth() + 1).padStart(2, '0');
+                    const year = mov.fecha.getFullYear();
+                    return `${month}/${year}` === data.periodo;
+                });
+
+
+            // 4. Sort and calculate balance
+            const sortedData = periodFilteredMovements.sort((a,b) => a.fecha.getTime() - b.fecha.getTime());
 
             let saldoAcumulado = 0;
             const finalList = sortedData.map(item => {
@@ -184,11 +204,11 @@ export default function MayorContablePage() {
     }
     
     const handleExportPDF = () => {
-        const { tipo, periodo, cuentaContableId, todosLosPeriodos } = form.getValues();
+        const { periodo, cuentaContableId, todosLosPeriodos } = form.getValues();
         const cuentaNombre = cuentas.find(c => c.value === cuentaContableId)?.label || cuentaContableId;
         const doc = new jsPDF();
         doc.text(`Mayor Contable - ${cuentaNombre}`, 14, 16);
-        doc.text(`Tipo: ${tipo === 'compras' ? 'Compras' : 'Ventas'} - Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 22);
+        doc.text(`Período ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 22);
         
         const body = reportData.map(item => [
                 format(item.fecha, 'dd/MM/yyyy'),
@@ -209,11 +229,11 @@ export default function MayorContablePage() {
             footStyles: { fillColor: [244, 244, 244], textColor: 0, fontStyle: 'bold' },
         });
 
-        doc.save(`mayor-contable-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
+        doc.save(`mayor-contable-${cuentaContableId}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.pdf`);
     };
 
     const handleExportExcel = () => {
-        const { tipo, periodo, todosLosPeriodos } = form.getValues();
+        const { periodo, todosLosPeriodos, cuentaContableId } = form.getValues();
         const dataToExport = reportData.map(item => ({
             'Fecha': format(item.fecha, 'dd/MM/yyyy'),
             'Comprobante': item.comprobanteNumero,
@@ -229,13 +249,13 @@ export default function MayorContablePage() {
             'Gravado': totals.totalGravado,
             'Exento': totals.totalExento,
             'Total': totals.totalLinea,
-            'Saldo': 0, // Saldo total no tiene sentido aquí, pero la columna debe estar
+            'Saldo': 0,
         });
         
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, 'Mayor Contable');
-        XLSX.writeFile(workbook, `mayor-contable-${tipo}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.xlsx`);
+        XLSX.writeFile(workbook, `mayor-contable-${cuentaContableId}-${todosLosPeriodos ? 'todos' : periodo.replace('/', '-')}.xlsx`);
     };
 
     const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
@@ -250,19 +270,7 @@ export default function MayorContablePage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
-                    <FormField
-                        control={form.control}
-                        name="tipo"
-                        render={({ field }) => (
-                            <FormItem className="space-y-3"><FormLabel>Tipo de Movimiento</FormLabel><FormControl>
-                                <RadioGroup onValueChange={field.onChange} defaultValue={field.value} className="flex space-x-4">
-                                <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="compras" /></FormControl><FormLabel className="font-normal">Compras</FormLabel></FormItem>
-                                <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="ventas" /></FormControl><FormLabel className="font-normal">Ventas</FormLabel></FormItem>
-                                </RadioGroup>
-                            </FormControl><FormMessage /></FormItem>
-                        )}
-                    />
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-end">
                     <FormField
                         control={form.control}
                         name="cuentaContableId"
@@ -381,7 +389,6 @@ export default function MayorContablePage() {
     </div>
   );
 }
-
 
 
     

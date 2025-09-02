@@ -27,10 +27,11 @@ import type { Articulo } from "@/components/articulo-form-dialog";
 import type { Almacen } from "@/components/almacen-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import type { OrdenProduccion } from "@/components/orden-produccion-form-dialog";
+import { Account } from "@/components/account-form-dialog";
 
 
 // Zod Schemas
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).nullable();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).nullable();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).nullable();
 const ordenProduccionSchemaRef = z.object({ 
     id: z.string(), 
@@ -58,6 +59,7 @@ export default function AsignacionIndividualPage() {
     const [isFetchingPrice, setIsFetchingPrice] = useState(false);
 
     const [articulos, setArticulos] = useState<Articulo[]>([]);
+    const [cuentas, setCuentas] = useState<Account[]>([]);
     const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
     const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
     const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
@@ -106,14 +108,16 @@ export default function AsignacionIndividualPage() {
         const { db } = getFirebaseInstances(company);
 
         try {
-            const [articulosSnap, almacenesSnap, opSnap, ejSnap] = await Promise.all([
+            const [articulosSnap, almacenesSnap, opSnap, ejSnap, cuentasSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
                 getDocs(collection(db, "almacenes")),
                 getDocs(query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"))),
                 getDocs(collection(db, "ejercicios")),
+                 getDocs(collection(db, "accounts")),
             ]);
 
             setArticulos(articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo)).sort((a,b) => a.nombre.localeCompare(b.nombre)));
+            setCuentas(cuentasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)));
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
             
             setOrdenes(opSnap.docs.map(doc => {
@@ -150,7 +154,7 @@ export default function AsignacionIndividualPage() {
         const { db } = getFirebaseInstances(company);
 
         const selectedArticulo = articulos.find(a => a.id === articuloId) || null;
-        form.setValue("articulo", selectedArticulo ? {id: selectedArticulo.id!, nombre: selectedArticulo.nombre, codigo: selectedArticulo.codigo } : null, { shouldValidate: true });
+        form.setValue("articulo", selectedArticulo, { shouldValidate: true });
         
         if (!selectedArticulo) {
             form.setValue("precio", 0);
@@ -208,13 +212,16 @@ export default function AsignacionIndividualPage() {
         
         setIsSaving(true);
         try {
+            const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
+            
             await addDoc(collection(db, "MovimientoCostoOP"), {
                 ordenProduccionId: data.ordenProduccion!.id,
                 fecha: Timestamp.fromDate(data.fecha),
                 concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
-                comprobanteId: null, // No viene de una factura directa
+                comprobanteId: null,
                 articuloId: data.articulo?.id || null,
                 articuloNombre: data.articulo?.nombre || '',
+                cuentaCodigo: cuentaContable?.codigo || '',
                 cantidad: data.cantidad,
                 costoUnitario: data.precio,
             });
@@ -249,7 +256,7 @@ export default function AsignacionIndividualPage() {
                             <FormField control={form.control} name="articulo" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={handleArticuloChange} placeholder="Seleccione..." notfoundtext="No encontrado" disabled={loading} /><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="precio" render={({ field }) => (<FormItem><FormLabel>Precio Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
-                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                         </div>
                     </CardContent>
                     <CardFooter className="flex-col items-start gap-4">
@@ -279,3 +286,5 @@ export default function AsignacionIndividualPage() {
         </div>
     );
 }
+
+    
