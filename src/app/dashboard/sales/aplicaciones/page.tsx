@@ -3,21 +3,26 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import type { Cliente } from "@/components/cliente-form-dialog";
 import { AsistenteAplicacionCobranza } from "@/components/asistente-aplicacion-cobranza";
 import Loader from "@/components/loader";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function AplicacionesPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [selectedClienteId, setSelectedClienteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchClientes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     try {
       const cliSnap = await getDocs(collection(db, "clientes"));
@@ -28,11 +33,13 @@ export default function AplicacionesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
-    fetchClientes();
-  }, [fetchClientes]);
+    if (company) {
+        fetchClientes();
+    }
+  }, [company, fetchClientes]);
 
   const handleFinish = () => {
     // This is a bit of a trick to force the assistant to re-fetch data
