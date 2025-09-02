@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Combobox } from "./ui/combobox";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import { Label } from "@/components/ui/label";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
