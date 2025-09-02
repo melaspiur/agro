@@ -134,7 +134,7 @@ export default function MayorContablePage() {
                 const detalle = doc.data();
                 const mainDoc = mainDocsMap.get(detalle[mainIdField]);
                 
-                // If "todosLosPeriodos" is false, filter by period. Otherwise, include all.
+                // Only filter by period if 'todosLosPeriodos' is false
                 if (mainDoc && (data.todosLosPeriodos || mainDoc.periodo === data.periodo)) {
                     const gravado = (detalle.cantidad || 0) * (detalle.unitario || 0);
                     const exento = detalle.exento || 0;
