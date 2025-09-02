@@ -144,8 +144,8 @@ const menuItems = [
           },
         ],
       },
+      // The Retenciones IIBB menu will be added dynamically below
     ],
-    // Conditional sub-item will be added dynamically below
   },
   {
     label: "Ventas",
@@ -372,19 +372,17 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
   }, [company]);
 
   const finalMenuItems = menuItems.map(item => {
-    if (item.label === "Compras") {
-        const newSubItems = item.subItems.filter(sub => sub.label !== 'Tablas de Arca');
-        if (!loading && isAgenteRetencion) {
-            newSubItems.push({
-                label: "Retenciones IIBB",
-                href: "/dashboard/purchases/retenciones-iibb",
-                subItems: [
-                  { href: "/dashboard/purchases/tablas-arba", label: "Configuración IIBB" },
-                  { href: "/dashboard/purchases/retenciones-iibb/comprobante", label: "Comprobante de Retención" },
-                  { href: "/dashboard/purchases/retenciones-iibb/presentacion-arba", label: "Presentación ARBA" },
-                ],
-            });
-        }
+    if (item.label === "Compras" && !loading && isAgenteRetencion) {
+        const newSubItems = [...item.subItems];
+        newSubItems.push({
+            label: "Retenciones IIBB",
+            href: "/dashboard/purchases/retenciones-iibb",
+            subItems: [
+              { href: "/dashboard/purchases/tablas-arba", label: "Configuración IIBB" },
+              { href: "/dashboard/purchases/retenciones-iibb/comprobante", label: "Comprobante de Retención" },
+              { href: "/dashboard/purchases/retenciones-iibb/presentacion-arba", label: "Presentación ARBA" },
+            ],
+        });
         return { ...item, subItems: newSubItems };
     }
     return item;
