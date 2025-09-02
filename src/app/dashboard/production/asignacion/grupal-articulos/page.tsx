@@ -6,7 +6,8 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, doc, Timestamp, writeBatch, query, where } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -50,6 +51,7 @@ const asignacionGrupalSchemaBase = z.object({
 
 export default function AsignacionGrupalArticulosPage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [loading, setLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     
@@ -100,6 +102,9 @@ export default function AsignacionGrupalArticulosPage() {
     });
 
     const fetchData = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         try {
             const [articulosSnap, almacenesSnap, opSnap, ejSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
@@ -129,7 +134,7 @@ export default function AsignacionGrupalArticulosPage() {
         } finally {
             setLoading(false);
         }
-    }, [toast]);
+    }, [company, toast]);
 
     useEffect(() => {
         fetchData();
@@ -139,6 +144,9 @@ export default function AsignacionGrupalArticulosPage() {
     const totalGeneral = watchDetalles.reduce((sum, item) => sum + (item.cantidad * item.precio), 0);
 
     async function onSubmit(data: AsignacionFormData) {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         setIsSaving(true);
         try {
             const batch = writeBatch(db);
@@ -210,7 +218,7 @@ export default function AsignacionGrupalArticulosPage() {
                                         <TableCell><Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: f }) => (<Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={f.value?.id} onChange={(id) => { const s = articulos.find(a => a.id === id); f.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : null);}} placeholder="Artículo..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.precio`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
-                                        <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...f} value={f.value ?? ''} /> } /></TableCell>
+                                        <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...field} value={f.value ?? ''} /> } /></TableCell>
                                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} disabled={fields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                     </TableRow>
                                 ))}
