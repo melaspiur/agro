@@ -3,7 +3,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, query, where, getDocs, doc, writeBatch, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -41,11 +42,15 @@ export function AsistenteAplicacionCobranza({ clienteId, onFinish }: AsistenteAp
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const [selectedRecibos, setSelectedRecibos] = useState<Record<string, { monto: number }>>({});
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, boolean>>({});
 
   const fetchPendientes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     try {
       // Fetch pending receipts
@@ -84,7 +89,7 @@ export function AsistenteAplicacionCobranza({ clienteId, onFinish }: AsistenteAp
     } finally {
       setLoading(false);
     }
-  }, [clienteId, toast]);
+  }, [clienteId, company, toast]);
 
   useEffect(() => {
     fetchPendientes();
@@ -141,6 +146,9 @@ export function AsistenteAplicacionCobranza({ clienteId, onFinish }: AsistenteAp
         toast({ title: "Nada para aplicar", description: "El monto a aplicar es cero.", variant: "destructive" });
         return;
     }
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsSaving(true);
     const batch = writeBatch(db);
     let montoRestanteParaAplicar = totalAplicado;

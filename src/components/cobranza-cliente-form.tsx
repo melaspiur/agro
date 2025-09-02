@@ -6,7 +6,8 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, doc, Timestamp, getDoc, writeBatch } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -66,6 +67,7 @@ const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
 export function CobranzaClienteForm() {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [view, setView] = useState<'form' | 'asistente'>('form');
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -113,6 +115,9 @@ export function CobranzaClienteForm() {
   const { fields: retencionFields, append: appendRetencion, remove: removeRetencion } = useFieldArray({ control: form.control, name: "retenciones" });
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     try {
       const [cliSnap, mediosSnap, retSnap, ejSnap, configSnap] = await Promise.all([
         getDocs(collection(db, "clientes")),
@@ -143,7 +148,7 @@ export function CobranzaClienteForm() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchData();
@@ -157,6 +162,9 @@ export function CobranzaClienteForm() {
   const totalCobranza = totalInstrumentos + totalRetenciones;
 
   async function onSubmit(data: CobranzaFormData) {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsSaving(true);
     const nuevoNumeroRecibo = ultimoRecibo + 1;
     
