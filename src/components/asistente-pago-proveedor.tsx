@@ -66,7 +66,7 @@ interface AsistentePagoProveedorProps {
   onFinish: () => void;
 }
 
-export function AsistentePagoProveedor({ proveedorId, onFinish, key }: AsistentePagoProveedorProps) {
+export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoProveedorProps) {
   const { toast } = useToast();
   const { company } = useCompany();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
