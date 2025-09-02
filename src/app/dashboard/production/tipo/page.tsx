@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -33,6 +33,8 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function TipoProduccionPage() {
   const [tipos, setTipos] = useState<TipoProduccion[]>([]);
@@ -42,8 +44,11 @@ export default function TipoProduccionPage() {
   const [selectedTipo, setSelectedTipo] = useState<TipoProduccion | null>(null);
   const [tipoToDelete, setTipoToDelete] = useState<TipoProduccion | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchTipos = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const tiposCollection = collection(db, "tiposProduccion");
@@ -61,7 +66,7 @@ export default function TipoProduccionPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchTipos();
@@ -83,7 +88,8 @@ export default function TipoProduccionPage() {
   };
 
   const handleDeleteTipo = async () => {
-    if (tipoToDelete && tipoToDelete.id) {
+    if (tipoToDelete && tipoToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "tiposProduccion", tipoToDelete.id));
             toast({
@@ -106,6 +112,8 @@ export default function TipoProduccionPage() {
   };
 
   const handleSaveTipo = async (tipoData: Omit<TipoProduccion, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedTipo && selectedTipo.id) {
         const tipoDoc = doc(db, "tiposProduccion", selectedTipo.id);

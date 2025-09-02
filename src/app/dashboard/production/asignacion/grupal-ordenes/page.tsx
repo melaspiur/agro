@@ -6,7 +6,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, writeBatch } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -51,6 +52,7 @@ const asignacionGrupalOrdenesSchemaBase = z.object({
 
 export default function AsignacionGrupalOrdenesPage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [loading, setLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [isFetchingPrice, setIsFetchingPrice] = useState(false);
@@ -102,6 +104,9 @@ export default function AsignacionGrupalOrdenesPage() {
     });
     
     const fetchData = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         try {
             const [articulosSnap, almacenesSnap, ejSnap] = await Promise.all([
                 getDocs(collection(db, "articulos")),
@@ -124,13 +129,16 @@ export default function AsignacionGrupalOrdenesPage() {
         } finally {
             setLoading(false);
         }
-    }, [toast]);
+    }, [company, toast]);
 
     useEffect(() => {
         fetchData();
     }, [fetchData]);
 
     const handleArticuloChange = async (articuloId: string) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+        
         const selectedArticulo = articulos.find(a => a.id === articuloId) || null;
         form.setValue("articulo", selectedArticulo ? {id: selectedArticulo.id!, nombre: selectedArticulo.nombre, codigo: selectedArticulo.codigo } : null, { shouldValidate: true });
         
@@ -153,7 +161,7 @@ export default function AsignacionGrupalOrdenesPage() {
             }
 
             const compraIds = [...new Set(detalleSnap.docs.map(d => d.data().compraId))];
-            const comprasDocs = await fetchDocsInBatches(compraIds, "ComprobanteCompra");
+            const comprasDocs = await fetchDocsInBatches(compraIds, "ComprobanteCompra", 'id', db);
 
             if (comprasDocs.length === 0) {
                  form.setValue("precio", 0);
@@ -183,6 +191,9 @@ export default function AsignacionGrupalOrdenesPage() {
     const totalMovimiento = cantidad * precio;
 
     async function onSubmit(data: AsignacionFormData) {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         setIsSaving(true);
         try {
             const batch = writeBatch(db);

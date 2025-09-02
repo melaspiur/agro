@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -37,6 +37,8 @@ import { format } from "date-fns";
 import { Lote } from "@/components/lote-form-dialog";
 import { TipoProduccion } from "@/components/tipo-produccion-form-dialog";
 import { Campo } from "@/components/campo-form-dialog";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function ProductionOrdersPage() {
   const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
@@ -46,8 +48,11 @@ export default function ProductionOrdersPage() {
   const [selectedOrden, setSelectedOrden] = useState<OrdenProduccion | null>(null);
   const [ordenToDelete, setOrdenToDelete] = useState<OrdenProduccion | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const [ordenesSnap, lotesSnap, tiposSnap, camposSnap] = await Promise.all([
@@ -91,7 +96,7 @@ export default function ProductionOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchData();
@@ -113,7 +118,8 @@ export default function ProductionOrdersPage() {
   };
 
   const handleDeleteOrden = async () => {
-    if (ordenToDelete && ordenToDelete.id) {
+    if (ordenToDelete && ordenToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "ordenesProduccion", ordenToDelete.id));
             toast({
@@ -136,6 +142,8 @@ export default function ProductionOrdersPage() {
   };
 
   const handleSaveOrden = async (ordenData: Omit<OrdenProduccion, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedOrden && selectedOrden.id) {
         const ordenDoc = doc(db, "ordenesProduccion", selectedOrden.id);

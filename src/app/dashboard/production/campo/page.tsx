@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -33,6 +33,8 @@ import Loader from "@/components/loader";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function CampoPage() {
   const [campos, setCampos] = useState<Campo[]>([]);
@@ -42,8 +44,11 @@ export default function CampoPage() {
   const [selectedCampo, setSelectedCampo] = useState<Campo | null>(null);
   const [campoToDelete, setCampoToDelete] = useState<Campo | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchCampos = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const camposCollection = collection(db, "campos");
@@ -61,7 +66,7 @@ export default function CampoPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchCampos();
@@ -83,7 +88,8 @@ export default function CampoPage() {
   };
 
   const handleDeleteCampo = async () => {
-    if (campoToDelete && campoToDelete.id) {
+    if (campoToDelete && campoToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "campos", campoToDelete.id));
             toast({
@@ -106,6 +112,8 @@ export default function CampoPage() {
   };
 
   const handleSaveCampo = async (campoData: Omit<Campo, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedCampo && selectedCampo.id) {
         const campoDoc = doc(db, "campos", selectedCampo.id);

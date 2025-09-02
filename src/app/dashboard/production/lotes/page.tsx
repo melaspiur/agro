@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,7 +10,6 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -34,6 +34,8 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { Campo } from "@/components/campo-form-dialog";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function LotesPage() {
   const [lotes, setLotes] = useState<Lote[]>([]);
@@ -43,8 +45,11 @@ export default function LotesPage() {
   const [selectedLote, setSelectedLote] = useState<Lote | null>(null);
   const [loteToDelete, setLoteToDelete] = useState<Lote | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const [lotesSnap, camposSnap] = await Promise.all([
@@ -75,7 +80,7 @@ export default function LotesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchData();
@@ -97,7 +102,8 @@ export default function LotesPage() {
   };
 
   const handleDeleteLote = async () => {
-    if (loteToDelete && loteToDelete.id) {
+    if (loteToDelete && loteToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "lotes", loteToDelete.id));
             toast({
@@ -120,6 +126,8 @@ export default function LotesPage() {
   };
 
   const handleSaveLote = async (loteData: Omit<Lote, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedLote && selectedLote.id) {
         const loteDoc = doc(db, "lotes", selectedLote.id);

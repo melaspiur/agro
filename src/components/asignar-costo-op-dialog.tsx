@@ -6,7 +6,8 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -56,6 +57,7 @@ interface AsignarCostoOPDialogProps {
 
 export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAImputar, asignacionesPrevias }: AsignarCostoOPDialogProps) {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [ordenes, setOrdenes] = useState<(OrdenProduccion & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
   const montoInputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -77,6 +79,8 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
   });
   
   const fetchOrdenes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const q = query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"));
@@ -112,7 +116,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     } finally {
       setLoading(false);
     }
-  }, [toast, form, asignacionesPrevias, montoTotalAImputar]);
+  }, [toast, company, form, asignacionesPrevias, montoTotalAImputar]);
 
   useEffect(() => {
     if (open) {

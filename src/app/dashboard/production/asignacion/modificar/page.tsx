@@ -3,7 +3,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp, doc, deleteDoc, updateDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 import { format } from "date-fns";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { MovimientoCostoOP, MovimientoCostoOPFormDialog } from "@/components/mov
 
 export default function ModificarAsignacionPage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [loading, setLoading] = useState(true);
     const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
     const [selectedOP, setSelectedOP] = useState<OrdenProduccion | null>(null);
@@ -33,6 +35,8 @@ export default function ModificarAsignacionPage() {
     const [movimientoToDelete, setMovimientoToDelete] = useState<MovimientoCostoOP | null>(null);
 
     const fetchOPs = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
         try {
             const q = query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"));
             const querySnapshot = await getDocs(q);
@@ -42,13 +46,16 @@ export default function ModificarAsignacionPage() {
         } finally {
             setLoading(false);
         }
-    }, [toast]);
+    }, [company, toast]);
     
     useEffect(() => {
         fetchOPs();
     }, [fetchOPs]);
 
     const handleOPSelect = useCallback(async (opId: string) => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+
         const op = ordenes.find(o => o.id === opId);
         setSelectedOP(op || null);
         if (!op) {
@@ -66,7 +73,7 @@ export default function ModificarAsignacionPage() {
         } finally {
             setLoadingMovimientos(false);
         }
-    }, [ordenes, toast]);
+    }, [company, ordenes, toast]);
 
     const handleEdit = (movimiento: MovimientoCostoOP) => {
         setSelectedMovimiento(movimiento);
@@ -79,7 +86,8 @@ export default function ModificarAsignacionPage() {
     };
 
     const handleDelete = async () => {
-        if (movimientoToDelete && movimientoToDelete.id) {
+        if (movimientoToDelete && movimientoToDelete.id && company) {
+            const { db } = getFirebaseInstances(company);
             try {
                 await deleteDoc(doc(db, "MovimientoCostoOP", movimientoToDelete.id));
                 toast({ title: "Éxito", description: "El movimiento ha sido eliminado." });
@@ -94,7 +102,8 @@ export default function ModificarAsignacionPage() {
     };
 
     const handleSave = async (data: Omit<MovimientoCostoOP, 'id'>) => {
-        if (!selectedMovimiento || !selectedMovimiento.id) return;
+        if (!selectedMovimiento || !selectedMovimiento.id || !company) return;
+        const { db } = getFirebaseInstances(company);
         try {
             const movRef = doc(db, "MovimientoCostoOP", selectedMovimiento.id);
             await updateDoc(movRef, { ...data });
