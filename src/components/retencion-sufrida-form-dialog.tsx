@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -5,7 +6,8 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 import { Account } from "@/components/account-form-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -61,10 +63,13 @@ interface RetencionSufridaFormDialogProps {
 
 export function RetencionSufridaFormDialog({ open, onOpenChange, onSave, retencion, existingCodes }: RetencionSufridaFormDialogProps) {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
 
   const fetchAccounts = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");
@@ -84,7 +89,7 @@ export function RetencionSufridaFormDialog({ open, onOpenChange, onSave, retenci
     } finally {
       setLoadingAccounts(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     if (open) {
@@ -200,3 +205,5 @@ export function RetencionSufridaFormDialog({ open, onOpenChange, onSave, retenci
     </Dialog>
   );
 }
+
+    
