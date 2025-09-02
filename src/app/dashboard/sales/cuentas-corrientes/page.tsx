@@ -1,8 +1,8 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Combobox } from "@/components/ui/combobox";
@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import type { Cliente } from "@/components/cliente-form-dialog";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 type ComprobanteVenta = {
   id: string;
@@ -42,8 +44,12 @@ export default function CuentasCorrientesClientesPage() {
   const [loading, setLoading] = useState(true);
   const [loadingTransactions, setLoadingTransactions] = useState(false);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchClientes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     try {
       const cliSnap = await getDocs(collection(db, "clientes"));
@@ -54,18 +60,21 @@ export default function CuentasCorrientesClientesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
-    fetchClientes();
-  }, [fetchClientes]);
+    if(company) {
+      fetchClientes();
+    }
+  }, [company, fetchClientes]);
 
   const handleClienteSelect = useCallback(async (clienteId: string) => {
-    if (!clienteId) {
+    if (!clienteId || !company) {
       setTransacciones([]);
       setSelectedClienteId(null);
       return;
     }
+    const { db } = getFirebaseInstances(company);
     
     setSelectedClienteId(clienteId);
     setLoadingTransactions(true);
@@ -115,7 +124,7 @@ export default function CuentasCorrientesClientesPage() {
     } finally {
       setLoadingTransactions(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const saldoFinal = transacciones.length > 0 ? transacciones[transacciones.length - 1].saldo : 0;
 
