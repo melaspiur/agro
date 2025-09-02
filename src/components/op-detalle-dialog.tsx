@@ -3,7 +3,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 import {
   Dialog,
   DialogContent,
@@ -32,11 +33,13 @@ interface OpDetalleDialogProps {
 export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogProps) {
   const [movimientos, setMovimientos] = useState<MovimientoCostoOP[]>([]);
   const [loading, setLoading] = useState(true);
+  const { company } = useCompany();
 
   const fetchMovimientos = useCallback(async () => {
-    if (!orden.id) return;
+    if (!orden.id || !company) return;
     setLoading(true);
     try {
+      const { db } = getFirebaseInstances(company);
       const q = query(collection(db, "MovimientoCostoOP"), where("ordenProduccionId", "==", orden.id));
       const snap = await getDocs(q);
       const movs = snap.docs.map(d => ({ id: d.id, ...d.data() } as MovimientoCostoOP));
@@ -46,7 +49,7 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
     } finally {
       setLoading(false);
     }
-  }, [orden.id]);
+  }, [orden.id, company]);
 
   useEffect(() => {
     if (open) {

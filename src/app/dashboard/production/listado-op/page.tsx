@@ -2,8 +2,9 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { collection, getDocs, query, where, DocumentData } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,6 +48,7 @@ export default function ListadoOpEnCursoPage() {
   const { toast } = useToast();
   const [selectedOp, setSelectedOp] = useState<ReportData | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const { company } = useCompany();
 
   const form = useForm<FilterFormData>({
     defaultValues: {
@@ -57,6 +59,8 @@ export default function ListadoOpEnCursoPage() {
   });
 
   const fetchDependencies = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
         const [tiposSnap, ordenesSnap] = await Promise.all([
@@ -74,7 +78,7 @@ export default function ListadoOpEnCursoPage() {
     } finally {
         setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchDependencies();
@@ -85,6 +89,8 @@ export default function ListadoOpEnCursoPage() {
   };
 
   const onSubmit = async (filters: FilterFormData) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setIsSearching(true);
     setShowResults(true);
     setOrdenes([]);
@@ -123,13 +129,13 @@ export default function ListadoOpEnCursoPage() {
                 ...data,
                 loteNombre: lotesData.get(data.loteId) || "N/A",
                 tipoProduccionNombre: tiposData.get(data.tipoProduccionId) || "N/A",
-                fechaInicio: data.fechaInicio.toDate(),
-                fechaCierre: data.fechaCierre.toDate(),
+                fechaInicio: (data.fechaInicio as Timestamp).toDate(),
+                fechaCierre: (data.fechaCierre as Timestamp).toDate(),
             }
         });
       
         const opIds = ordenesList.map(op => op.id!);
-        const movsSnap = opIds.length > 0 ? await fetchDocsInBatches(opIds, "MovimientoCostoOP", "ordenProduccionId") : [];
+        const movsSnap = opIds.length > 0 ? await fetchDocsInBatches(opIds, "MovimientoCostoOP", "ordenProduccionId", db) : [];
       
         const costosMap = new Map<string, number>();
         movsSnap.forEach(doc => {
