@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -11,7 +12,6 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -36,6 +36,8 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialArticulos } from "@/lib/seed-data-articulos";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 
 export default function ArticulosPage() {
@@ -47,8 +49,11 @@ export default function ArticulosPage() {
   const [selectedArticulo, setSelectedArticulo] = useState<Articulo | null>(null);
   const [articuloToDelete, setArticuloToDelete] = useState<Articulo | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchArticulos = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const articulosCollection = collection(db, "articulos");
@@ -66,10 +71,11 @@ export default function ArticulosPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   const seedDatabase = useCallback(async () => {
-    if (seeding) return;
+    if (seeding || !company) return;
+    const { db } = getFirebaseInstances(company);
     setSeeding(true);
   
     try {
@@ -100,11 +106,13 @@ export default function ArticulosPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchArticulos, toast]);
+  }, [seeding, company, fetchArticulos, toast]);
 
   useEffect(() => {
-    fetchArticulos();
-  }, [fetchArticulos]);
+    if (company) {
+      fetchArticulos();
+    }
+  }, [company, fetchArticulos]);
 
   const handleAddArticulo = () => {
     setSelectedArticulo(null);
@@ -122,7 +130,8 @@ export default function ArticulosPage() {
   };
 
   const handleDeleteArticulo = async () => {
-    if (articuloToDelete && articuloToDelete.id) {
+    if (articuloToDelete && articuloToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "articulos", articuloToDelete.id));
             toast({
@@ -145,6 +154,8 @@ export default function ArticulosPage() {
   };
 
   const handleSaveArticulo = async (articuloData: Omit<Articulo, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedArticulo && selectedArticulo.id) {
         const articuloDoc = doc(db, "articulos", selectedArticulo.id);
@@ -315,5 +326,3 @@ export default function ArticulosPage() {
     </div>
   );
 }
-
-    
