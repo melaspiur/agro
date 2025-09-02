@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format, parse } from "date-fns";
+import { format } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -48,21 +48,12 @@ const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), 
 const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
 const detallePagoSchema = z.object({
-  cuenta: medioFinancieroSchemaRef,
+  cuenta: medioFinancieroSchemaRef.refine(val => val !== undefined, { message: "Debe seleccionar una cuenta." }),
   importe: z.coerce.number().positive("El importe debe ser mayor a 0."),
   chequeTerceros: z.string().optional(),
   chequePropio: z.string().optional(),
   banco: z.string().optional(),
   descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
-}).refine(data => {
-    // Si hay un importe, la cuenta debe estar seleccionada.
-    if (data.importe > 0) {
-        return !!data.cuenta;
-    }
-    return true;
-}, {
-    message: "Debe seleccionar una cuenta.",
-    path: ["cuenta"],
 });
 
 
@@ -82,6 +73,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const { toast } = useToast();
   const { company } = useCompany();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
+  const [datosEmpresa, setDatosEmpresa] = useState<any>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -117,16 +109,18 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     setLoading(true);
     try {
-        const [provSnap, facturasSnap, configSnap, ejSnap, mediosSnap] = await Promise.all([
+        const [provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap] = await Promise.all([
             getDoc(doc(db, "proveedores", proveedorId)),
             getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
             getDoc(doc(db, "configuracion", "retencionesConfig")),
             getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
             getDocs(collection(db, "mediosFinancieros")),
+            getDoc(doc(db, "configuracion", "datosEmpresa")),
             getDoc(doc(db, "configuracion", "numeracion")),
         ]);
         
         if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
+        if (datosEmpresaSnap.exists()) setDatosEmpresa(datosEmpresaSnap.data());
         
         const facturasList: FacturaPendiente[] = [];
         facturasSnap.forEach(doc => {
@@ -146,7 +140,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             setActiveEjercicio({ ...ejData, fechaInicio: ejData.fechaInicio.toDate(), fechaCierre: ejData.fechaCierre.toDate() } as Ejercicio);
         }
 
-        const numConfigSnap = await getDoc(doc(db, "configuracion", "numeracion"));
         if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
         
         setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
@@ -216,11 +209,72 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }));
   };
 
-  const generarPDFRetencion = () => {
+ const generarPDFRetencion = () => {
+    if (!proveedor || !datosEmpresa || retencionIIBB <= 0) return;
+
     const doc = new jsPDF();
-    doc.text("Certificado de Retención", 14, 20);
-    // Add more details here
-    doc.save(`retencion-iibb-${proveedor?.cuit}.pdf`);
+    const fechaPago = form.getValues('fecha');
+    const nuevoNumeroRecibo = ultimoRecibo + 1;
+
+    // Título
+    doc.setFontSize(16);
+    doc.text("Certificado de Retención", 105, 20, { align: 'center' });
+    doc.setFontSize(10);
+    doc.text(`Fecha: ${format(fechaPago, 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
+    doc.text(`Comprobante Nro: ${String(nuevoNumeroRecibo).padStart(8, '0')}`, 190, 25, { align: 'right' });
+
+    // Datos del Agente de Retención
+    doc.setFontSize(12);
+    doc.text("Agente de Retención", 14, 40);
+    doc.setFontSize(10);
+    doc.text(`Razón Social: ${datosEmpresa.nombre}`, 14, 48);
+    doc.text(`CUIT: ${datosEmpresa.cuit}`, 14, 53);
+    doc.text(`Domicilio: ${datosEmpresa.domicilio} - ${datosEmpresa.localidad}, ${datosEmpresa.provincia}`, 14, 58);
+
+    // Datos del Sujeto Retenido
+    doc.setFontSize(12);
+    doc.text("Sujeto Retenido", 105, 40);
+    doc.setFontSize(10);
+    doc.text(`Razón Social: ${proveedor.nombre}`, 105, 48);
+    doc.text(`CUIT: ${proveedor.cuit}`, 105, 53);
+    doc.text(`Domicilio: ${proveedor.domicilio} - ${proveedor.localidad}, ${proveedor.provincia}`, 105, 58);
+    
+    doc.setLineWidth(0.5);
+    doc.line(14, 65, 196, 65);
+
+    // Detalles de la retención
+    doc.setFontSize(10);
+    doc.text(`En nuestro carácter de Agentes de Retención de Ingresos Brutos de la Provincia de Buenos Aires, dejamos constancia que hemos retenido la suma de ${retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`, 14, 75, { maxWidth: 182 });
+
+    const facturasSeleccionadas = Object.keys(selectedFacturas).map(id => facturas.find(f => f.id === id)!);
+    
+    (doc as any).autoTable({
+        head: [['Comprobante', 'Fecha', 'Importe', 'Monto Pagado', 'Base Retención', 'Alícuota', 'Retención']],
+        body: facturasSeleccionadas.map(factura => {
+            const montoPagado = selectedFacturas[factura.id].monto;
+            const proporcion = montoPagado / factura.totalComprobante;
+            const baseImponible = factura.totalGravado * proporcion;
+            const retencionFactura = baseImponible * (proveedor.retencionIIBB || 0) / 100;
+            return [
+                `${factura.numero}`,
+                format(factura.fecha.toDate(), 'dd/MM/yyyy'),
+                factura.totalComprobante.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+                montoPagado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+                baseImponible.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+                `${proveedor.retencionIIBB || 0}%`,
+                retencionFactura.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+            ];
+        }),
+        startY: 85,
+        theme: 'grid',
+        headStyles: { fillColor: [220, 220, 220], textColor: 0, fontStyle: 'bold' }
+    });
+
+    const finalY = (doc as any).lastAutoTable.finalY;
+    doc.setFontSize(12);
+    doc.text(`TOTAL RETENIDO: ${retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`, 196, finalY + 10, { align: 'right' });
+    
+    doc.save(`retencion-iibb-${proveedor?.cuit}-${nuevoNumeroRecibo}.pdf`);
   };
 
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
