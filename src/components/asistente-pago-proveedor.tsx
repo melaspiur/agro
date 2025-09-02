@@ -54,7 +54,17 @@ const detallePagoSchema = z.object({
   chequePropio: z.string().optional(),
   banco: z.string().optional(),
   descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
+}).refine(data => {
+    // Si hay un importe, la cuenta debe estar seleccionada.
+    if (data.importe > 0) {
+        return !!data.cuenta;
+    }
+    return true;
+}, {
+    message: "Debe seleccionar una cuenta.",
+    path: ["cuenta"],
 });
+
 
 const pagoSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
@@ -358,7 +368,25 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                     <TableBody>
                                     {detalleFields.map((field, index) => (
                                         <TableRow key={field.id}>
-                                            <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : undefined); }} placeholder="Medio..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                                            <TableCell>
+                                                <Controller
+                                                    control={form.control}
+                                                    name={`detalles.${index}.cuenta`}
+                                                    render={({ field }) => (
+                                                        <FormItem>
+                                                            <Combobox
+                                                                options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))}
+                                                                value={field.value?.id}
+                                                                onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo } : undefined); }}
+                                                                placeholder="Medio..."
+                                                                notfoundtext="No encontrado"
+                                                                disabled={loading}
+                                                            />
+                                                            <FormMessage />
+                                                        </FormItem>
+                                                    )}
+                                                />
+                                            </TableCell>
                                             <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
                                             <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                         </TableRow>
