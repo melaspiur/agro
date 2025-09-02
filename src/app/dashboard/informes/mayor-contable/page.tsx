@@ -25,6 +25,7 @@ import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { PeriodoInput } from "@/components/periodo-input";
 
 type ReportData = {
     fecha: Date;
