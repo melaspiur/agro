@@ -1,8 +1,9 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,7 @@ import { FileUp, Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Proveedor } from "@/components/proveedor-form-dialog";
 import { CurrencyInput } from "@/components/currency-input";
+import { useCompany } from "@/context/company-context";
 
 
 const CONFIG_DOC_ID = "retencionesConfig";
@@ -26,8 +28,11 @@ export default function TablasArbaPage() {
   const [alicuotaNoEmpadronado, setAlicuotaNoEmpadronado] = useState(7);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchConfig = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
@@ -48,13 +53,15 @@ export default function TablasArbaPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchConfig();
   }, [fetchConfig]);
 
   const handleSave = async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setIsSaving(true);
     try {
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
@@ -90,6 +97,9 @@ export default function TablasArbaPage() {
         toast({title: "Error", description: "Por favor, seleccione un archivo primero.", variant: "destructive"});
         return;
     }
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsProcessingFile(true);
     toast({ title: "Procesando Padrón", description: "Leyendo archivo, por favor espere..." });
 
