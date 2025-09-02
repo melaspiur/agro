@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -38,6 +38,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialClientes } from "@/lib/seed-data-clientes";
 import { RetencionGanancias } from "@/components/retencion-ganancias-form-dialog";
+import { useCompany } from "@/context/company-context";
 
 export default function ClientesPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -49,8 +50,11 @@ export default function ClientesPage() {
   const [selectedCliente, setSelectedCliente] = useState<Cliente | null>(null);
   const [clienteToDelete, setClienteToDelete] = useState<Cliente | null>(null);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
         const [cliSnap, retSnap] = await Promise.all([
@@ -73,10 +77,11 @@ export default function ClientesPage() {
     } finally {
         setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
   
   const seedDatabase = useCallback(async () => {
-    if (seeding) return;
+    if (seeding || !company) return;
+    const { db } = getFirebaseInstances(company);
     setSeeding(true);
   
     try {
@@ -112,11 +117,13 @@ export default function ClientesPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, fetchData, toast]);
+  }, [seeding, company, fetchData, toast]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (company) {
+      fetchData();
+    }
+  }, [company, fetchData]);
 
   const handleAddCliente = () => {
     setSelectedCliente(null);
@@ -134,7 +141,8 @@ export default function ClientesPage() {
   };
 
   const handleDeleteCliente = async () => {
-    if (clienteToDelete && clienteToDelete.id) {
+    if (clienteToDelete && clienteToDelete.id && company) {
+        const { db } = getFirebaseInstances(company);
         try {
             await deleteDoc(doc(db, "clientes", clienteToDelete.id));
             toast({
@@ -157,6 +165,8 @@ export default function ClientesPage() {
   };
 
   const handleSaveCliente = async (clienteData: Omit<Cliente, 'id'>) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     try {
       if (selectedCliente && selectedCliente.id) {
         const clienteDoc = doc(db, "clientes", selectedCliente.id);
