@@ -3,21 +3,26 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import { AsistenteAplicacionPago } from "@/components/asistente-aplicacion-pago";
 import Loader from "@/components/loader";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 export default function AplicacionesPage() {
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [selectedProveedorId, setSelectedProveedorId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const fetchProveedores = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     try {
       const provSnap = await getDocs(collection(db, "proveedores"));
@@ -28,7 +33,7 @@ export default function AplicacionesPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchProveedores();
