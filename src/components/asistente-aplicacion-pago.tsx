@@ -1,8 +1,8 @@
+
 "use client"
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, query, where, getDocs, doc, writeBatch, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +11,8 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { CurrencyInput } from "./currency-input";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 type ReciboPendiente = {
   id: string;
@@ -40,11 +42,14 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
+  const { company } = useCompany();
 
   const [selectedRecibos, setSelectedRecibos] = useState<Record<string, { monto: number }>>({});
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, boolean>>({});
 
   const fetchPendientes = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       // Fetch pending receipts
@@ -83,7 +88,7 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
     } finally {
       setLoading(false);
     }
-  }, [proveedorId, toast]);
+  }, [proveedorId, company, toast]);
 
   useEffect(() => {
     fetchPendientes();
@@ -140,6 +145,9 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
         toast({ title: "Nada para aplicar", description: "El monto a aplicar es cero.", variant: "destructive" });
         return;
     }
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsSaving(true);
     const batch = writeBatch(db);
     let montoRestanteParaAplicar = totalAplicado;
