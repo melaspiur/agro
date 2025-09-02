@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -52,6 +52,21 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
       password: "",
     },
   });
+
+  useEffect(() => {
+    if (company?.cuit === "20222222223") {
+      form.reset({
+        email: "martin@laspiur.com.ar",
+        password: "222222",
+      });
+    } else {
+      form.reset({
+        email: "",
+        password: "",
+      });
+    }
+  }, [company, form]);
+
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!company) {
