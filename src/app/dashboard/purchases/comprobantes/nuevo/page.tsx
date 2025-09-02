@@ -6,7 +6,8 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, addDoc, writeBatch, doc, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
+import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -88,6 +89,7 @@ const comprobanteSchemaBase = z.object({
 
 export default function ComprobanteCompraPage() {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [comprobantesAfip, setComprobantesAfip] = useState<ComprobanteAfip[]>([]);
   const [cuentas, setCuentas] = useState<Account[]>([]);
@@ -136,6 +138,9 @@ export default function ComprobanteCompraPage() {
   type ComprobanteFormData = z.infer<typeof comprobanteSchema>;
 
   const fetchData = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     try {
       setLoading(true);
       const [
@@ -194,7 +199,7 @@ export default function ComprobanteCompraPage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchData();
@@ -244,6 +249,9 @@ export default function ComprobanteCompraPage() {
 
 
   async function onSubmit(data: ComprobanteFormData) {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsSaving(true);
     try {
         const batch = writeBatch(db);

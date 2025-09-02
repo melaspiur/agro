@@ -7,7 +7,6 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, addDoc, writeBatch, doc, Timestamp, query, where, deleteDoc, updateDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -34,6 +33,8 @@ import { NumeroComprobanteInput } from "@/components/numero-comprobante-input";
 import { CurrencyInput } from "@/components/currency-input";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Input } from "@/components/ui/input";
+import { useCompany } from "@/context/company-context";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 // Main data structures
 type ComprobanteCompra = {
@@ -115,6 +116,7 @@ const comprobanteSchemaBase = z.object({
 
 export default function ModificarComprobantePage() {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [view, setView] = useState<'list' | 'edit'>('list');
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [comprobantes, setComprobantes] = useState<ComprobanteCompra[]>([]);
@@ -176,6 +178,8 @@ export default function ModificarComprobantePage() {
   });
 
   const fetchDependencies = useCallback(async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const [
@@ -215,13 +219,16 @@ export default function ModificarComprobantePage() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [company, toast]);
 
   useEffect(() => {
     fetchDependencies();
   }, [fetchDependencies]);
 
   const handleProveedorSelect = useCallback(async (proveedorId: string) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     const prov = proveedores.find(p => p.id === proveedorId);
     setSelectedProveedor(prov || null);
     if (!prov) {
@@ -240,9 +247,12 @@ export default function ModificarComprobantePage() {
     } finally {
       setLoading(false);
     }
-  }, [proveedores, toast]);
+  }, [company, proveedores, toast]);
 
   const handleEdit = useCallback(async (comprobante: ComprobanteCompra) => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     setEditingComprobante(comprobante);
 
@@ -296,7 +306,7 @@ export default function ModificarComprobantePage() {
     } finally {
         setLoading(false);
     }
-  }, [form, toast, cuentas, articulos, almacenes, percepcionesData]);
+  }, [company, form, toast, cuentas, articulos, almacenes, percepcionesData]);
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
   const { fields: percepcionFields, append: appendPercepcion, remove: removePercepcion } = useFieldArray({ control: form.control, name: "percepciones" });
@@ -312,7 +322,9 @@ export default function ModificarComprobantePage() {
 
 
   async function onSubmit(data: ComprobanteFormData) {
-    if (!editingComprobante) return;
+    if (!editingComprobante || !company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsSaving(true);
 
     try {
@@ -379,7 +391,9 @@ export default function ModificarComprobantePage() {
   }
 
   const handleDelete = async () => {
-    if (!editingComprobante) return;
+    if (!editingComprobante || !company) return;
+    const { db } = getFirebaseInstances(company);
+
     setIsSaving(true);
     try {
         const batch = writeBatch(db);
@@ -675,5 +689,6 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
+
 
 
