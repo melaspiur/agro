@@ -228,7 +228,7 @@ export default function ComprobanteCompraPage() {
     }
   }, [watchFecha]);
 
-  const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({
+  const { fields: detalleFields, append: appendDetalle, remove: removeDetalle, update } = useFieldArray({
     control: form.control,
     name: "detalles",
   });
@@ -240,6 +240,18 @@ export default function ComprobanteCompraPage() {
   
   const watchDetalles = form.watch("detalles");
   const watchPercepciones = form.watch("percepciones");
+  const watchTipoComprobante = form.watch("tipoComprobante");
+
+  const isComprobanteC = watchTipoComprobante?.nombre.includes('C');
+
+  useEffect(() => {
+      watchDetalles.forEach((detalle, index) => {
+          if (isComprobanteC && detalle.tasaIva !== 0) {
+              update(index, {...detalle, tasaIva: 0});
+          }
+      });
+  }, [isComprobanteC, update, watchDetalles]);
+
 
   const totalGravado = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0)), 0);
   const totalIva = watchDetalles.reduce((sum, item) => sum + ((parseFloat(String(item.cantidad)) || 0) * (parseFloat(String(item.unitario)) || 0) * (parseFloat(String(item.tasaIva)) || 0) / 100), 0);
@@ -415,7 +427,7 @@ export default function ComprobanteCompraPage() {
                                         <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
                                             <FormItem><FormLabel>Cantidad</FormLabel><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
+                                            <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)} disabled={isComprobanteC}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
@@ -428,7 +440,7 @@ export default function ComprobanteCompraPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: isComprobanteC ? 0 : 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
              </CardContent>
           </Card>
           
@@ -471,5 +483,3 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-    
