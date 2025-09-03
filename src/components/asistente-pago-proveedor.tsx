@@ -249,11 +249,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
     
+    // Check if any selected invoice is type 'C'
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => {
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
     });
-
+    // Do not apply retention for 'C' invoices (monotributistas)
     if (tieneComprobanteC) {
         return 0;
     }
@@ -553,7 +554,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 pagoId: reciboPagoRef.id,
                 retencionId: "ganancias", // Special ID for Ganancias
                 retencionNombre: `Retención Ganancias`,
-                cuentaContable: "20200101", // Hardcoded for now
+                cuentaContable: "20200100", // Hardcoded for now
                 importe: retencionGanancias,
              })
         }
@@ -716,3 +717,4 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
 
     
+
