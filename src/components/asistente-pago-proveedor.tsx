@@ -48,7 +48,7 @@ type PagoAnterior = {
     id: string;
     fecha: Timestamp;
     numero: number;
-    total: number; // El total del recibo
+    total: number;
     baseImponible: number;
 };
 
@@ -173,7 +173,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
       setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
       
-      // Calculate base of previous payments in the same month
       const pagosDelMes = todosLosPagosSnap.docs
           .map(d => ({...d.data(), id: d.id} as PagoAnterior))
           .filter(d => isWithinInterval(d.fecha.toDate(), { start: inicioMes, end: finMes }));
@@ -191,7 +190,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
           });
 
           const todasLasFacturasPagadasIds = [...new Set(Array.from(aplicacionesPorRecibo.values()).flat().map(a => a.facturaId))];
-          const facturasPagadasSnap = todasLasFacturasPagadasIds.length > 0 ? await fetchDocsInBatches(todasLasFacturasPagadasIds, "ComprobanteCompra", doc.id, db) : [];
+          const facturasPagadasSnap = todasLasFacturasPagadasIds.length > 0 ? await fetchDocsInBatches(todasLasFacturasPagadasIds, "ComprobanteCompra", "id", db) : [];
           const facturasPagadasMap = new Map(facturasPagadasSnap.map(fDoc => [fDoc.id, fDoc.data() as FacturaPendiente]));
 
           for (const pago of pagosDelMes) {
@@ -247,11 +246,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (!proveedor?.retencionGanancias || totalAPagar === 0) {
         return 0;
     }
-
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
     
-    // Check if any selected invoice is type "C"
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => {
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
