@@ -266,7 +266,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
     const alicuota = regimen.inscripto / 100;
     
-    return (baseDeCalculo * alicuota);
+    const retencionPrevia = (baseDeCalculo * alicuota);
+    return retencionPrevia;
 
   }, [baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
 
@@ -440,19 +441,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
     const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
-
+    const alicuota = (regimen?.inscripto || 0) / 100;
+    const retencionPrevia = baseDeCalculo * alicuota;
+    
     let controlFlujo = "Cálculo detenido antes del final.";
-    let resultadoFinal = 0;
-    let alicuotaFinal = 0;
-
     if (regimen) {
-        alicuotaFinal = regimen.inscripto / 100;
-        if (excedente > 0) {
-            resultadoFinal = (baseDeCalculo * alicuotaFinal);
-            controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuotaFinal}.`;
-        } else {
-            controlFlujo = "Cálculo detenido: Excedente menor o igual a cero.";
-        }
+        controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuota}.`;
     } else {
         controlFlujo = "Cálculo detenido: No se encontró régimen de retención.";
     }
@@ -503,7 +497,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, excedente))}`,
         `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(baseDeCalculo)}`,
         `G. Alícuota: ${regimen?.inscripto || 0}%`,
-        `H. Retención Calculada (F * G): ${formatCurrency(resultadoFinal)}`
+        `H. Retención Calculada (F * G): ${formatCurrency(retencionGanancias)}`
     ];
     doc.text(calculo, 14, finalY + 16, { lineHeightFactor: 1.5 });
     finalY = finalY + 16 + (calculo.length * 10 * 0.5); 
@@ -511,12 +505,14 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setFontSize(12);
     doc.text("4. Resultado Final", 14, finalY + 10);
     doc.setFontSize(10);
-    doc.text(`Valor de la variable 'retencionGanancias': ${formatCurrency(retencionGanancias)}`, 14, finalY + 16);
+    doc.text(`Valor de 'retencionPrevia': ${formatCurrency(retencionPrevia)}`, 14, finalY + 16);
+    doc.text(`Valor de la variable 'retencionGanancias': ${formatCurrency(retencionGanancias)}`, 14, finalY + 22);
+
     
     doc.setFontSize(12);
-    doc.text("5. Control de Flujo", 14, finalY + 26);
+    doc.text("5. Control de Flujo", 14, finalY + 32);
     doc.setFontSize(10);
-    doc.text(controlFlujo, 14, finalY + 32);
+    doc.text(controlFlujo, 14, finalY + 38);
 
 
     doc.save(`debug-retencion-ganancias-${proveedor.cuit}.pdf`);
@@ -742,3 +738,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
