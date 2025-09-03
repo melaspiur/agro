@@ -246,6 +246,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   }, [baseImponiblePagoActual, proveedor, retencionesConfig.obligado, totalAPagar]);
   
   const retencionGanancias = useMemo(() => {
+    console.log("Calculando retención...");
     if (!watchCalcularRetencion || !proveedor?.retencionGanancias || totalAPagar === 0) {
         return 0;
     }
