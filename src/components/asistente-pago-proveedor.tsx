@@ -264,9 +264,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (excedente <= 0) return 0;
     
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-    const alicuota = regimen.inscripto; 
+    const alicuota = regimen.inscripto;
     
-    return baseDeCalculo * alicuota;
+    return (baseDeCalculo * alicuota);
 
   }, [baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
 
@@ -436,7 +436,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const generarPDFDebugGanancias = () => {
     if (!proveedor) return;
 
-    const doc = new jsPDF();
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
     const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
@@ -444,11 +443,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     let controlFlujo = "Cálculo detenido antes del final.";
     let resultadoFinal = 0;
+    let alicuotaFinal = 0;
+
     if (regimen) {
-        const alicuota = regimen.inscripto;
+        alicuotaFinal = regimen.inscripto; 
         if (excedente > 0) {
-            resultadoFinal = baseDeCalculo * alicuota;
-            controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuota}.`;
+            resultadoFinal = baseDeCalculo * alicuotaFinal;
+            controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuotaFinal}.`;
         } else {
             controlFlujo = "Cálculo detenido: Excedente menor o igual a cero.";
         }
@@ -457,6 +458,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
 
 
+    const doc = new jsPDF();
     doc.setFontSize(14);
     doc.text("Depuración - Cálculo de Retención de Ganancias", 14, 20);
 
