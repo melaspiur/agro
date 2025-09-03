@@ -101,6 +101,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
   const [retencionGanancias, setRetencionGanancias] = useState(0);
+  const [retencionIIBB, setRetencionIIBB] = useState(0);
   const [calculationCount, setCalculationCount] = useState(0);
 
 
@@ -122,7 +123,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
 
- const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     if (!company || !proveedorId) return;
     const { db } = getFirebaseInstances(company);
 
@@ -194,7 +195,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
           });
 
           const todasLasFacturasPagadasIds = [...new Set(Array.from(aplicacionesPorRecibo.values()).flat().map(a => a.facturaId))];
-          const facturasPagadasSnap = todasLasFacturasPagadasIds.length > 0 ? await fetchDocsInBatches(todasLasFacturasPagadasIds, "ComprobanteCompra", "id", db) : [];
+          const facturasPagadasSnap = todasLasFacturasPagadasIds.length > 0 ? await fetchDocsInBatches(todasLasFacturasPagadasIds, "ComprobanteCompra", doc.id, db) : [];
           const facturasPagadasMap = new Map(facturasPagadasSnap.map(fDoc => [fDoc.id, fDoc.data() as FacturaPendiente]));
 
           for (const pago of pagosDelMes) {
@@ -240,16 +241,21 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }, 0);
   }, [selectedFacturas, facturas]);
 
-  const retencionIIBB = useMemo(() => {
-    if (!retencionesConfig.obligado || !proveedor?.retencionIIBB || totalAPagar === 0) {
-      return 0;
-    }
-    return baseImponiblePagoActual * (proveedor.retencionIIBB / 100);
-  }, [baseImponiblePagoActual, proveedor, retencionesConfig.obligado, totalAPagar]);
   
-  useEffect(() => {
+  const calcularRetenciones = useCallback(() => {
     setCalculationCount(prev => prev + 1);
-    if (!watchCalcularRetencion || !proveedor?.retencionGanancias || totalAPagar === 0) {
+
+    // IIBB Calculation
+    if (!retencionesConfig.obligado || !proveedor?.retencionIIBB || totalAPagar === 0) {
+      setRetencionIIBB(0);
+    } else {
+      const iibb = baseImponiblePagoActual * (proveedor.retencionIIBB / 100);
+      setRetencionIIBB(iibb);
+    }
+
+    // Ganancias Calculation
+    const calcularGanancias = form.getValues('calcularRetencionGanancias');
+    if (!calcularGanancias || !proveedor?.retencionGanancias || totalAPagar === 0) {
         setRetencionGanancias(0);
         return;
     }
@@ -278,12 +284,25 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
     
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-    const alicuota = regimen.inscripto / 100;
+    const alicuota = regimen.inscripto / 100; 
     
     const retencionFinal = baseDeCalculo * alicuota;
     setRetencionGanancias(retencionFinal);
+  }, [
+    proveedor, 
+    totalAPagar, 
+    baseImponiblePagoActual, 
+    baseImponiblePagosAnteriores,
+    retencionesConfig.obligado, 
+    retencionesGananciasData, 
+    selectedFacturas, 
+    facturas,
+    form
+  ]);
 
-  }, [watchCalcularRetencion, baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGananciasData, selectedFacturas, facturas, totalAPagar]);
+  useEffect(() => {
+    calcularRetenciones();
+  }, [calcularRetenciones]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -475,7 +494,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                             <FormControl>
                                                 <Checkbox
                                                 checked={field.value}
-                                                onCheckedChange={field.onChange}
+                                                onCheckedChange={(checked) => {
+                                                    field.onChange(checked);
+                                                }}
                                                 />
                                             </FormControl>
                                             <FormLabel className="font-normal">
@@ -558,3 +579,4 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
