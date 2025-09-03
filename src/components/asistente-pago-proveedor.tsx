@@ -162,7 +162,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
         setEscalaProfesional(escalaProfSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as EscalaProfesional)));
 
-        // Filter payments for the current month in the client
         const hoy = new Date();
         const inicioMes = startOfMonth(hoy);
         const finMes = endOfMonth(hoy);
@@ -226,7 +225,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       ? acumuladoTotal - regimen.montoNoSujeto
       : baseImponibleActual;
       
-    const alicuota = regimen.inscripto; // Assuming 'inscripto' for now. Could be extended for 'no inscripto'
+    const alicuota = regimen.inscripto;
       
     return baseCalculo * (alicuota / 100);
   }, [selectedFacturas, facturas, proveedor, retencionesGanancias, pagosDelMes, totalAPagar]);
@@ -331,6 +330,62 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.text(`TOTAL RETENIDO: ${retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`, 196, finalY + 10, { align: 'right' });
     
     doc.save(`retencion-iibb-${proveedor?.cuit}-${nuevoNumeroRecibo}.pdf`);
+  };
+  
+   const generarPDFRetencionGanancias = () => {
+    if (!proveedor || !datosEmpresa || retencionGanancias <= 0) return;
+    
+    const doc = new jsPDF();
+    const fechaPago = form.getValues('fecha');
+    const nuevoNumeroRecibo = ultimoRecibo + 1;
+
+    doc.setFontSize(16);
+    doc.text("Certificado de Retención de Ganancias", 105, 20, { align: 'center' });
+    doc.setFontSize(10);
+    doc.text(`Fecha: ${format(fechaPago, 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
+    doc.text(`Comprobante Nro: ${String(nuevoNumeroRecibo).padStart(8, '0')}`, 190, 25, { align: 'right' });
+
+    doc.setFontSize(12);
+    doc.text("Agente de Retención", 14, 40);
+    doc.setFontSize(10);
+    doc.text(`Razón Social: ${datosEmpresa.nombre}`, 14, 48);
+    doc.text(`CUIT: ${datosEmpresa.cuit}`, 14, 53);
+    doc.text(`Domicilio: ${datosEmpresa.domicilio}`, 14, 58);
+
+    doc.setFontSize(12);
+    doc.text("Sujeto Retenido", 105, 40);
+    doc.setFontSize(10);
+    doc.text(`Razón Social: ${proveedor.nombre}`, 105, 48);
+    doc.text(`CUIT: ${proveedor.cuit}`, 105, 53);
+    doc.text(`Domicilio: ${proveedor.domicilio}`, 105, 58);
+    
+    doc.setLineWidth(0.5);
+    doc.line(14, 65, 196, 65);
+
+    const facturasSeleccionadas = Object.keys(selectedFacturas).map(id => facturas.find(f => f.id === id)!);
+    
+    (doc as any).autoTable({
+        head: [['Comprobante', 'Fecha', 'Base de Cálculo', 'Retención']],
+        body: facturasSeleccionadas.map(factura => {
+            const montoPagado = selectedFacturas[factura.id].monto;
+            const proporcion = montoPagado / factura.totalComprobante;
+            const baseImponibleFactura = factura.totalGravado * proporcion;
+            return [
+                `${factura.numero}`,
+                format(factura.fecha.toDate(), 'dd/MM/yyyy'),
+                baseImponibleFactura.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
+                (baseImponibleFactura * ((retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias)?.inscripto || 0) / 100)).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+            ];
+        }),
+        startY: 75,
+        theme: 'grid'
+    });
+
+    const finalY = (doc as any).lastAutoTable.finalY;
+    doc.setFontSize(12);
+    doc.text(`TOTAL RETENIDO: ${retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`, 196, finalY + 10, { align: 'right' });
+    
+    doc.save(`retencion-ganancias-${proveedor?.cuit}-${nuevoNumeroRecibo}.pdf`);
   };
 
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
@@ -475,7 +530,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
                              <div className="space-y-2">
                                 <Label>Retención Ganancias</Label>
-                                <Input value={retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
+                                <div className="flex items-center gap-2">
+                                    <Input value={retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
+                                    {retencionGanancias > 0 && <Button type="button" variant="outline" size="icon" onClick={generarPDFRetencionGanancias}><FileText /></Button>}
+                                </div>
                             </div>
 
                             <div className="space-y-2">
@@ -545,5 +603,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
