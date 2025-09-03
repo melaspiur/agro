@@ -18,8 +18,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, FileText, PlusCircle, Trash2 } from "lucide-react";
-import { cn, fetchDocsInBatches } from "@/lib/utils";
+import { CalendarIcon, FileText, PlusCircle, Trash2, HelpCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Combobox } from "./ui/combobox";
@@ -161,22 +161,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         
         setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
+        
+        const pagosDelMes = todosLosPagosSnap.docs
+            .filter(d => isWithinInterval(d.data().fecha.toDate(), { start: inicioMes, end: finMes }))
+            .map(d => ({...d.data(), id: d.id}));
 
-        // Filter payments for the current month client-side
-        const pagosDelMes = todosLosPagosSnap.docs.filter(d => {
-            const fechaRecibo = d.data().fecha.toDate();
-            return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
-        });
-
-        // Fetch details of past payments in the month
-        const pagoIdsDelMes = pagosDelMes.map(d => d.id);
-        if (pagoIdsDelMes.length > 0) {
-            const detallesPagosPasadosSnap = await fetchDocsInBatches(pagoIdsDelMes, "DetallePago", "pagoId", db);
-            setPagosMes(detallesPagosPasadosSnap.map(d => d.data()));
-        } else {
-            setPagosMes([]);
-        }
-
+        setPagosMes(pagosDelMes);
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -206,6 +196,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     return baseImponible * (proveedor.retencionIIBB / 100);
   }, [selectedFacturas, facturas, proveedor, retencionesConfig.obligado, totalAPagar]);
   
+  const pagosAnterioresGravados = useMemo(() => {
+    return pagosMes.reduce((sum, pago) => sum + (pago.totalGravado || 0), 0);
+  }, [pagosMes]);
+  
   const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
     
@@ -221,8 +215,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     const baseImponiblePagoActual = Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0);
 
-    const pagosAnterioresGravados = pagosMes.reduce((sum, pago) => sum + (pago.importe || 0), 0);
-
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
     
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
@@ -234,7 +226,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
     return baseDeCalculo * alicuota;
 
-  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar, pagosMes]);
+  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar, pagosAnterioresGravados]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -399,6 +391,68 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.save(`retencion-ganancias-${proveedor?.cuit}-${nuevoNumeroRecibo}.pdf`);
   };
 
+  const generarPDFDebugGanancias = () => {
+    if (!proveedor) return;
+
+    const doc = new jsPDF();
+    const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
+    const baseImponiblePagoActual = Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0);
+
+    doc.setFontSize(14);
+    doc.text("Depuración - Cálculo de Retención de Ganancias", 14, 20);
+
+    doc.setFontSize(10);
+    doc.text(`Fecha de Cálculo: ${format(new Date(), 'dd/MM/yyyy')}`, 14, 28);
+    doc.text(`Proveedor: ${proveedor.nombre} (CUIT: ${proveedor.cuit})`, 14, 33);
+    doc.text("----------------------------------------------------------------------------------------------------", 14, 40);
+
+    doc.setFontSize(12);
+    doc.text("1. Régimen de Retención Aplicado", 14, 48);
+    doc.setFontSize(10);
+    doc.text(`Código: ${regimen?.codigo || 'N/A'} - ${regimen?.descripcion || 'No encontrado'}`, 14, 54);
+    doc.text(`Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`, 14, 59);
+    doc.text(`Alícuota Inscripto: ${regimen?.inscripto || 0}%`, 14, 64);
+    
+    doc.setFontSize(12);
+    doc.text("2. Pagos Anteriores en el Mes", 14, 74);
+    if (pagosMes.length > 0) {
+      (doc as any).autoTable({
+        head: [['Fecha', 'Recibo N°', 'Base Imponible']],
+        body: pagosMes.map(p => [
+            format(p.fecha.toDate(), 'dd/MM/yyyy'),
+            p.numero.toString().padStart(8, '0'),
+            formatCurrency(p.totalGravado || 0)
+        ]),
+        startY: 78, theme: 'striped', headStyles: { fillColor: [240, 240, 240], textColor: 0 }
+      });
+    } else {
+        doc.text("No se encontraron pagos anteriores en el mes.", 14, 80);
+    }
+
+    const finalY = (doc as any).lastAutoTable?.finalY || 85;
+
+    doc.setFontSize(12);
+    doc.text("3. Cálculo Detallado", 14, finalY + 10);
+    doc.setFontSize(10);
+    const calculo = [
+        `A. Base Imponible del Pago Actual: ${formatCurrency(baseImponiblePagoActual)}`,
+        `B. Pagos Anteriores en el Mes: ${formatCurrency(pagosAnterioresGravados)}`,
+        `C. Base Acumulada del Mes (A + B): ${formatCurrency(baseImponiblePagoActual + pagosAnterioresGravados)}`,
+        `D. Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`,
+        `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, (baseImponiblePagoActual + pagosAnterioresGravados) - (regimen?.montoNoSujeto || 0)))}`,
+        `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(Math.min(baseImponiblePagoActual, Math.max(0, (baseImponiblePagoActual + pagosAnterioresGravados) - (regimen?.montoNoSujeto || 0))))}`,
+        `G. Alícuota: ${regimen?.inscripto || 0}%`,
+        `H. Retención Calculada (F * G): ${formatCurrency(retencionGanancias)}`
+    ];
+    doc.text(calculo, 14, finalY + 16, { lineHeightFactor: 1.5 });
+
+    doc.save(`debug-retencion-ganancias-${proveedor.cuit}.pdf`);
+  };
+
+  const formatCurrency = (value: number) => {
+    return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+  };
+
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
     if (!company || !proveedor) return;
     const { db } = getFirebaseInstances(company);
@@ -418,6 +472,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
+            totalGravado: Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0),
             Aplicacion: totalAPagar,
             createdAt: Timestamp.now(),
         });
@@ -543,6 +598,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 <Label>Retención Ganancias</Label>
                                 <div className="flex items-center gap-2">
                                     <Input value={retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
+                                    <Button type="button" variant="outline" size="icon" onClick={generarPDFDebugGanancias}><HelpCircle /></Button>
                                     {retencionGanancias > 0 && <Button type="button" variant="outline" size="icon" onClick={generarPDFRetencionGanancias}><FileText /></Button>}
                                 </div>
                             </div>
