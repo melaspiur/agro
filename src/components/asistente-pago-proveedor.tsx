@@ -272,7 +272,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const retencionPrevia = (baseDeCalculo * alicuota);
     return retencionPrevia;
 
-  }, [baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar, watchCalcularRetencion]);
+  }, [watchCalcularRetencion, baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -378,20 +378,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
    const generarPDFDebugGanancias = () => {
     if (!proveedor) return;
-    
+
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
     const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
     const alicuota = (regimen?.inscripto || 0) / 100;
-    const retencionPrevia = (baseDeCalculo * alicuota);
-
-    let controlFlujo = "Cálculo detenido antes del final.";
-    if (regimen) {
-        controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuota.toFixed(4)}.`;
-    } else {
-        controlFlujo = "Cálculo detenido: No se encontró régimen de retención.";
-    }
+    const retencionPrevia = baseDeCalculo * alicuota;
 
     const doc = new jsPDF();
     doc.setFontSize(14);
@@ -440,12 +433,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setFontSize(12);
     doc.text("4. Resultado Final", 14, finalY + 10);
     doc.setFontSize(10);
-    doc.text(`Valor de 'retencionPrevia': ${formatCurrency(retencionPrevia)}`, 14, finalY + 16);
-    doc.text(`Valor de la variable 'retencionGanancias': ${formatCurrency(retencionGanancias)}`, 14, finalY + 22);
+    doc.text(`Valor de 'retencionPrevia' (cálculo en el momento): ${formatCurrency(retencionPrevia)}`, 14, finalY + 16);
+    doc.text(`Valor de la variable 'retencionGanancias' (estado actual): ${formatCurrency(retencionGanancias)}`, 14, finalY + 22);
+
     doc.setFontSize(12);
     doc.text("5. Control de Flujo", 14, finalY + 32);
     doc.setFontSize(10);
-    doc.text(controlFlujo, 14, finalY + 38);
+    const controlMessage = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${(alicuota).toFixed(4)}.`;
+    doc.text(controlMessage, 14, finalY + 38);
+
     doc.save(`debug-retencion-ganancias-${proveedor.cuit}.pdf`);
   };
 
@@ -684,3 +680,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
