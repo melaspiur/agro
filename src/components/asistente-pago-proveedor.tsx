@@ -71,6 +71,7 @@ const pagoSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   descripcionGeneral: z.string().max(50, "Máximo 50 caracteres.").optional(),
   detalles: z.array(detallePagoSchema).min(1, "Debe haber al menos un instrumento de pago"),
+  calcularRetencionGanancias: z.boolean().default(false),
 });
 
 // Main Component
@@ -112,7 +113,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const form = useForm<z.infer<typeof pagoSchema>>({
     resolver: zodResolver(pagoSchema),
-    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }] },
+    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }], calcularRetencionGanancias: false },
     mode: "onChange"
   });
 
@@ -223,6 +224,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     fetchData();
   }, [fetchData]);
 
+  const watchCalcularRetencion = form.watch("calcularRetencionGanancias");
+
   // Calculations
   const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
   
@@ -243,7 +246,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   }, [baseImponiblePagoActual, proveedor, retencionesConfig.obligado, totalAPagar]);
   
   const retencionGanancias = useMemo(() => {
-    if (!proveedor?.retencionGanancias || totalAPagar === 0) {
+    if (!watchCalcularRetencion || !proveedor?.retencionGanancias || totalAPagar === 0) {
         return 0;
     }
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
@@ -269,7 +272,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const retencionPrevia = (baseDeCalculo * alicuota);
     return retencionPrevia;
 
-  }, [baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
+  }, [baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar, watchCalcularRetencion]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -590,8 +593,24 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 </div>
                             </div>
 
-                             <div className="space-y-2">
-                                <Label>Retención Ganancias</Label>
+                            <div className="space-y-2">
+                                <FormField
+                                    control={form.control}
+                                    name="calcularRetencionGanancias"
+                                    render={({ field }) => (
+                                        <FormItem className="flex flex-row items-center space-x-3 space-y-0">
+                                            <FormControl>
+                                                <Checkbox
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                                />
+                                            </FormControl>
+                                            <FormLabel className="font-normal">
+                                                Calcular Retención de Ganancias
+                                            </FormLabel>
+                                        </FormItem>
+                                    )}
+                                />
                                 <div className="flex items-center gap-2">
                                     <Input value={retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
                                     <Button type="button" variant="outline" size="icon" onClick={generarPDFDebugGanancias}><HelpCircle /></Button>
@@ -665,5 +684,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
