@@ -200,7 +200,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     return pagosMes.reduce((sum, pago) => sum + (pago.totalGravado || 0), 0);
   }, [pagosMes]);
   
- const retencionGanancias = useMemo(() => {
+  const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
     
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
@@ -219,10 +219,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         const proporcion = monto / factura.totalComprobante;
         return sum + (factura.totalGravado * proporcion);
     }, 0);
-
+    
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
-
+    
     if (excedente <= 0) return 0;
 
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
@@ -687,3 +687,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
