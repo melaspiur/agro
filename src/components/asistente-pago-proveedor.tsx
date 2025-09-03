@@ -204,7 +204,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     return baseImponible * (proveedor.retencionIIBB / 100);
   }, [selectedFacturas, facturas, proveedor, retencionesConfig.obligado, totalAPagar]);
   
-  const retencionGanancias = useMemo(() => {
+ const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
@@ -216,19 +216,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       return sum + (factura.totalGravado * proporcion);
     }, 0);
     
-    const acumuladoAnterior = pagosDelMes;
-    const acumuladoTotal = acumuladoAnterior + baseImponibleActual;
+    // The base for calculation is the current taxable amount minus the non-taxable amount.
+    const baseCalculo = baseImponibleActual - regimen.montoNoSujeto;
 
-    if (acumuladoTotal <= regimen.montoNoSujeto) return 0;
-
-    const baseCalculo = (acumuladoAnterior < regimen.montoNoSujeto)
-      ? acumuladoTotal - regimen.montoNoSujeto
-      : baseImponibleActual;
+    if (baseCalculo <= 0) return 0;
       
     const alicuota = regimen.inscripto;
       
     return baseCalculo * (alicuota / 100);
-  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, pagosDelMes, totalAPagar]);
+  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
