@@ -200,7 +200,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     return pagosMes.reduce((sum, pago) => sum + (pago.totalGravado || 0), 0);
   }, [pagosMes]);
   
-  const retencionGanancias = useMemo(() => {
+ const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
     
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
@@ -219,13 +219,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         const proporcion = monto / factura.totalComprobante;
         return sum + (factura.totalGravado * proporcion);
     }, 0);
-    
+
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
-    
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
-    
+
     if (excedente <= 0) return 0;
-    
+
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
     const alicuota = regimen.inscripto / 100;
     
@@ -485,7 +484,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
-            totalGravado: Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0),
+            totalGravado: Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
+                const factura = facturas.find(f => f.id === id);
+                if (!factura || factura.totalComprobante === 0) return sum;
+                const proporcion = monto / factura.totalComprobante;
+                return sum + (factura.totalGravado * proporcion);
+            }, 0),
             Aplicacion: totalAPagar,
             createdAt: Timestamp.now(),
         });
