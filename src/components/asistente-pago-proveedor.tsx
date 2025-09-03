@@ -43,6 +43,7 @@ type FacturaPendiente = {
   totalComprobante: number;
   totalGravado: number;
   Aplicacion: number;
+  tipoComprobanteNombre: string;
 };
 
 // Zod Schemas
@@ -206,6 +207,17 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
  const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
+    
+    // Check if any selected invoice is of type 'C'.
+    const hasComprobanteC = Object.keys(selectedFacturas).some(id => {
+        const factura = facturas.find(f => f.id === id);
+        return factura?.tipoComprobanteNombre?.includes('C') ?? false;
+    });
+
+    if (hasComprobanteC) {
+        return 0; // No retencion de ganancias for comprobante 'C'
+    }
+
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
     
@@ -216,7 +228,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       return sum + (factura.totalGravado * proporcion);
     }, 0);
     
-    // The base for calculation is the current taxable amount minus the non-taxable amount.
     const baseCalculo = baseImponibleActual - regimen.montoNoSujeto;
 
     if (baseCalculo <= 0) return 0;
@@ -599,3 +610,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
