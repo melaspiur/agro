@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format, startOfMonth, endOfMonth } from "date-fns";
+import { format, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -117,7 +117,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     try {
         const [
             provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap,
-            retGananciasSnap, escalaProfSnap
+            retGananciasSnap, escalaProfSnap, allPagosSnap
         ] = await Promise.all([
             getDoc(doc(db, "proveedores", proveedorId)),
             getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
@@ -128,6 +128,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             getDoc(doc(db, "configuracion", "numeracion")),
             getDocs(collection(db, "retencionesGanancias")),
             getDocs(collection(db, "escalaProfesional")),
+            getDocs(query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId)))
         ]);
         
         if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
@@ -161,18 +162,19 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
         setEscalaProfesional(escalaProfSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as EscalaProfesional)));
 
-        // Fetch payments for the current month
+        // Filter payments for the current month in the client
         const hoy = new Date();
         const inicioMes = startOfMonth(hoy);
         const finMes = endOfMonth(hoy);
-        const pagosQuery = query(
-            collection(db, "ReciboPago"),
-            where("proveedorId", "==", proveedorId),
-            where("fecha", ">=", Timestamp.fromDate(inicioMes)),
-            where("fecha", "<=", Timestamp.fromDate(finMes))
-        );
-        const pagosSnap = await getDocs(pagosQuery);
-        const totalPagadoMes = pagosSnap.docs.reduce((sum, doc) => sum + (doc.data().total || 0), 0);
+        const monthInterval = { start: inicioMes, end: finMes };
+
+        const totalPagadoMes = allPagosSnap.docs.reduce((sum, doc) => {
+            const pago = doc.data();
+            if (isWithinInterval(pago.fecha.toDate(), monthInterval)) {
+                return sum + (pago.total || 0);
+            }
+            return sum;
+        }, 0);
         setPagosDelMes(totalPagadoMes);
 
     } catch (error) {
@@ -543,3 +545,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
