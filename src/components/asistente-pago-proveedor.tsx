@@ -168,10 +168,19 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         const finMes = endOfMonth(hoy);
         const monthInterval = { start: inicioMes, end: finMes };
 
+        const allInvoicesSnap = await getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId)));
+        const allInvoicesMap = new Map(allInvoicesSnap.docs.map(d => [d.id, d.data().totalGravado]));
+
         const totalPagadoMes = allPagosSnap.docs.reduce((sum, doc) => {
             const pago = doc.data();
             if (isWithinInterval(pago.fecha.toDate(), monthInterval)) {
-                return sum + (pago.total || 0);
+                 const aplicacionesQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", doc.id));
+                 getDocs(aplicacionesQuery).then(snap => {
+                     snap.forEach(appDoc => {
+                         const appData = appDoc.data();
+                         sum += allInvoicesMap.get(appData.facturaId) || 0;
+                     })
+                 })
             }
             return sum;
         }, 0);
@@ -208,15 +217,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
  const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
     
-    // Check if any selected invoice is of type 'C'.
     const hasComprobanteC = Object.keys(selectedFacturas).some(id => {
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
     });
 
-    if (hasComprobanteC) {
-        return 0; // No retencion de ganancias for comprobante 'C'
-    }
+    if (hasComprobanteC) return 0;
 
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
@@ -227,15 +233,18 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       const proporcion = monto / factura.totalComprobante;
       return sum + (factura.totalGravado * proporcion);
     }, 0);
-    
-    const baseCalculo = baseImponibleActual - regimen.montoNoSujeto;
 
-    if (baseCalculo <= 0) return 0;
-      
+    const baseAcumuladaMes = pagosDelMes + baseImponibleActual;
+    
+    if (baseAcumuladaMes <= regimen.montoNoSujeto) return 0;
+
+    const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
+    const baseCalculo = Math.min(baseImponibleActual, excedente);
+    
     const alicuota = regimen.inscripto;
-      
+    
     return baseCalculo * (alicuota / 100);
-  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar]);
+  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar, pagosDelMes]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -610,5 +619,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
