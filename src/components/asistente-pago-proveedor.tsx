@@ -119,7 +119,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
         const [
             provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap,
-            retGananciasSnap, pagosMesSnap
+            retGananciasSnap, todosLosPagosSnap
         ] = await Promise.all([
             getDoc(doc(db, "proveedores", proveedorId)),
             getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
@@ -129,7 +129,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             getDoc(doc(db, "configuracion", "datosEmpresa")),
             getDoc(doc(db, "configuracion", "numeracion")),
             getDocs(collection(db, "retencionesGanancias")),
-            getDocs(query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId), where("fecha", ">=", inicioMes), where("fecha", "<=", finMes))),
+            getDocs(query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId))),
         ]);
         
         if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
@@ -162,8 +162,14 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
 
+        // Filter payments for the current month client-side
+        const pagosDelMes = todosLosPagosSnap.docs.filter(d => {
+            const fechaRecibo = d.data().fecha.toDate();
+            return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
+        });
+
         // Fetch details of past payments in the month
-        const pagoIdsDelMes = pagosMesSnap.docs.map(d => d.id);
+        const pagoIdsDelMes = pagosDelMes.map(d => d.id);
         if (pagoIdsDelMes.length > 0) {
             const detallesPagosPasadosSnap = await fetchDocsInBatches(pagoIdsDelMes, "DetallePago", "pagoId", db);
             setPagosMes(detallesPagosPasadosSnap.map(d => d.data()));
@@ -213,18 +219,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     if (tieneComprobanteC) return 0;
 
-    // Calcular base imponible del pago actual
     const baseImponiblePagoActual = Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0);
 
-    // Calcular pagos gravados anteriores en el mes
-    const pagosAnterioresGravados = 0; // TODO: This needs correct implementation
+    const pagosAnterioresGravados = pagosMes.reduce((sum, pago) => sum + (pago.importe || 0), 0);
 
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
+    
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
-
+    
     if (excedente <= 0) return 0;
     
-    // La base de cálculo es el menor entre el importe del pago actual (gravado) y el excedente.
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
     const alicuota = regimen.inscripto / 100;
     
@@ -371,8 +375,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         head: [['Comprobante', 'Fecha', 'Base de Cálculo', 'Retención']],
         body: facturasSeleccionadas.map(factura => {
             const montoPagado = selectedFacturas[factura.id].monto;
-            const proporcion = montoPagado / factura.totalComprobante;
-            const baseImponibleFactura = factura.totalGravado * proporcion;
+            const baseImponibleFactura = montoPagado;
             
             const excedente = baseImponibleFactura - (regimen?.montoNoSujeto || 0);
             const baseCalculo = excedente > 0 ? excedente : 0;
