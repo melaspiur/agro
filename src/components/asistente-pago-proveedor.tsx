@@ -49,7 +49,7 @@ type PagoAnterior = {
     fecha: Timestamp;
     numero: number;
     total: number; // El total del recibo
-    // No guardamos totalGravado, se calcula al vuelo si es necesario
+    baseImponible: number;
 };
 
 
@@ -118,96 +118,98 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
 
-  const fetchData = useCallback(async () => {
+ const fetchData = useCallback(async () => {
     if (!company || !proveedorId) return;
     const { db } = getFirebaseInstances(company);
 
     setLoading(true);
     try {
-        const fechaPago = form.getValues('fecha') || new Date();
-        const inicioMes = startOfMonth(fechaPago);
-        const finMes = endOfMonth(fechaPago);
+      const fechaPago = form.getValues('fecha') || new Date();
+      const inicioMes = startOfMonth(fechaPago);
+      const finMes = endOfMonth(fechaPago);
 
-        const [
-            provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap,
-            retGananciasSnap, todosLosPagosSnap
-        ] = await Promise.all([
-            getDoc(doc(db, "proveedores", proveedorId)),
-            getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
-            getDoc(doc(db, "configuracion", "retencionesConfig")),
-            getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
-            getDocs(collection(db, "mediosFinancieros")),
-            getDoc(doc(db, "configuracion", "datosEmpresa")),
-            getDoc(doc(db, "configuracion", "numeracion")),
-            getDocs(collection(db, "retencionesGanancias")),
-            getDocs(query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId))),
-        ]);
-        
-        if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
-        if (datosEmpresaSnap.exists()) setDatosEmpresa(datosEmpresaSnap.data());
-        
-        const facturasList: FacturaPendiente[] = [];
-        facturasSnap.forEach(doc => {
-            const data = doc.data() as Omit<FacturaPendiente, 'id'>;
-            if (data.totalComprobante > (data.Aplicacion || 0)) {
-                facturasList.push({ id: doc.id, ...data });
-            }
-        });
-        setFacturas(facturasList.sort((a,b) => a.fecha.toMillis() - b.fecha.toMillis()));
+      const [
+        provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap,
+        retGananciasSnap, todosLosPagosSnap
+      ] = await Promise.all([
+        getDoc(doc(db, "proveedores", proveedorId)),
+        getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
+        getDoc(doc(db, "configuracion", "retencionesConfig")),
+        getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
+        getDocs(collection(db, "mediosFinancieros")),
+        getDoc(doc(db, "configuracion", "datosEmpresa")),
+        getDoc(doc(db, "configuracion", "numeracion")),
+        getDocs(collection(db, "retencionesGanancias")),
+        getDocs(query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId))),
+      ]);
+      
+      if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
+      if (datosEmpresaSnap.exists()) setDatosEmpresa(datosEmpresaSnap.data());
+      
+      const facturasList: FacturaPendiente[] = [];
+      facturasSnap.forEach(doc => {
+          const data = doc.data() as Omit<FacturaPendiente, 'id'>;
+          if (data.totalComprobante > (data.Aplicacion || 0)) {
+              facturasList.push({ id: doc.id, ...data });
+          }
+      });
+      setFacturas(facturasList.sort((a,b) => a.fecha.toMillis() - b.fecha.toMillis()));
 
-        if (configSnap.exists()) {
-          const data = configSnap.data();
-          setRetencionesConfig({ 
-              obligado: data.obligadoARetenerIIBB || false, 
-              alicuotaNoEmpadronado: data.alicuotaNoEmpadronado ?? 7,
-              cuentaContableIIBB: data.cuentaContableIIBB || "",
-            });
-        }
-        if (!ejSnap.empty) {
-            const ejData = ejSnap.docs[0].data();
-            setActiveEjercicio({ ...ejData, fechaInicio: ejData.fechaInicio.toDate(), fechaCierre: ejData.fechaCierre.toDate() } as Ejercicio);
-        }
+      if (configSnap.exists()) {
+        const data = configSnap.data();
+        setRetencionesConfig({ 
+            obligado: data.obligadoARetenerIIBB || false, 
+            alicuotaNoEmpadronado: data.alicuotaNoEmpadronado ?? 7,
+            cuentaContableIIBB: data.cuentaContableIIBB || "",
+          });
+      }
+      if (!ejSnap.empty) {
+          const ejData = ejSnap.docs[0].data();
+          setActiveEjercicio({ ...ejData, fechaInicio: ejData.fechaInicio.toDate(), fechaCierre: ejData.fechaCierre.toDate() } as Ejercicio);
+      }
 
-        if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
-        
-        setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
-        setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
-        
-        const pagosDelMes = todosLosPagosSnap.docs
-            .map(d => ({...d.data(), id: d.id} as PagoAnterior))
-            .filter(d => isWithinInterval(d.fecha.toDate(), { start: inicioMes, end: finMes }));
-        setPagosAnterioresMes(pagosDelMes);
+      if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
+      
+      setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
+      setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
+      
+      // Calculate base of previous payments in the same month
+      const pagosDelMes = todosLosPagosSnap.docs
+          .map(d => ({...d.data(), id: d.id} as PagoAnterior))
+          .filter(d => isWithinInterval(d.fecha.toDate(), { start: inicioMes, end: finMes }));
 
-        // Correctly calculate the base amount of previous payments
-        let basePagosAnteriores = 0;
-        if(pagosDelMes.length > 0) {
-            const aplicacionesPreviasSnap = await getDocs(query(collection(db, "aplicacionesPago"), where("proveedorId", "==", proveedorId)));
-            const aplicacionesMap = new Map<string, { facturaId: string, monto: number }[]>();
-            aplicacionesPreviasSnap.forEach(appDoc => {
-                const appData = appDoc.data();
-                if (!aplicacionesMap.has(appData.reciboId)) {
-                    aplicacionesMap.set(appData.reciboId, []);
-                }
-                aplicacionesMap.get(appData.reciboId)!.push({ facturaId: appData.facturaId, monto: appData.monto });
-            });
+      let basePagosAnteriores = 0;
+      if (pagosDelMes.length > 0) {
+          const aplicacionesPreviasSnap = await getDocs(query(collection(db, "aplicacionesPago"), where("proveedorId", "==", proveedorId)));
+          const aplicacionesPorRecibo = new Map<string, { facturaId: string, monto: number }[]>();
+          aplicacionesPreviasSnap.forEach(appDoc => {
+              const appData = appDoc.data();
+              if (!aplicacionesPorRecibo.has(appData.reciboId)) {
+                  aplicacionesPorRecibo.set(appData.reciboId, []);
+              }
+              aplicacionesPorRecibo.get(appData.reciboId)!.push({ facturaId: appData.facturaId, monto: appData.monto });
+          });
 
-            const todasLasFacturasPagadasIds = [...new Set(Array.from(aplicacionesMap.values()).flat().map(a => a.facturaId))];
-            const facturasPagadasSnap = todasLasFacturasPagadasIds.length > 0 ? await fetchDocsInBatches(todasLasFacturasPagadasIds, "ComprobanteCompra", doc.id, db) : [];
-            const facturasPagadasMap = new Map(facturasPagadasSnap.map(fDoc => [fDoc.id, fDoc.data() as FacturaPendiente]));
+          const todasLasFacturasPagadasIds = [...new Set(Array.from(aplicacionesPorRecibo.values()).flat().map(a => a.facturaId))];
+          const facturasPagadasSnap = todasLasFacturasPagadasIds.length > 0 ? await fetchDocsInBatches(todasLasFacturasPagadasIds, "ComprobanteCompra", doc.id, db) : [];
+          const facturasPagadasMap = new Map(facturasPagadasSnap.map(fDoc => [fDoc.id, fDoc.data() as FacturaPendiente]));
 
-            for (const pago of pagosDelMes) {
-                const aplicaciones = aplicacionesMap.get(pago.id) || [];
-                for (const aplicacion of aplicaciones) {
-                    const factura = facturasPagadasMap.get(aplicacion.facturaId);
-                    if (factura && factura.totalComprobante > 0) {
-                        const proporcion = aplicacion.monto / factura.totalComprobante;
-                        basePagosAnteriores += factura.totalGravado * proporcion;
-                    }
-                }
-            }
-        }
-        setBaseImponiblePagosAnteriores(basePagosAnteriores);
-
+          for (const pago of pagosDelMes) {
+              const aplicaciones = aplicacionesPorRecibo.get(pago.id) || [];
+              let basePago = 0;
+              for (const aplicacion of aplicaciones) {
+                  const factura = facturasPagadasMap.get(aplicacion.facturaId);
+                  if (factura && factura.totalComprobante > 0) {
+                      const proporcion = aplicacion.monto / factura.totalComprobante;
+                      basePago += (factura.totalGravado || 0) * proporcion;
+                  }
+              }
+              pago.baseImponible = basePago;
+              basePagosAnteriores += basePago;
+          }
+      }
+      setPagosAnterioresMes(pagosDelMes);
+      setBaseImponiblePagosAnteriores(basePagosAnteriores);
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -216,6 +218,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       setLoading(false);
     }
   }, [proveedorId, company, toast, form]);
+
 
   useEffect(() => {
     fetchData();
@@ -241,16 +244,22 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   }, [baseImponiblePagoActual, proveedor, retencionesConfig.obligado, totalAPagar]);
   
   const retencionGanancias = useMemo(() => {
-    if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
-    
+    if (!proveedor?.retencionGanancias || totalAPagar === 0) {
+        return 0;
+    }
+
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
-
+    
+    // Check if any selected invoice is type "C"
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => {
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
     });
-    if (tieneComprobanteC) return 0;
+
+    if (tieneComprobanteC) {
+        return 0;
+    }
     
     const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
@@ -459,7 +468,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         body: pagosAnterioresMes.map(p => [
             format(p.fecha.toDate(), 'dd/MM/yyyy'),
             String(p.numero).padStart(8, '0'),
-            formatCurrency(p.totalGravado || 0)
+            formatCurrency(p.baseImponible || 0)
         ]),
         startY: 78, theme: 'striped', headStyles: { fillColor: [240, 240, 240], textColor: 0 }
       });
@@ -707,4 +716,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+    
+
     
