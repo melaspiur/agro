@@ -264,7 +264,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (excedente <= 0) return 0;
     
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-    const alicuota = regimen.inscripto;
+    const alicuota = regimen.inscripto / 100;
     
     return (baseDeCalculo * alicuota);
 
@@ -446,9 +446,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     let alicuotaFinal = 0;
 
     if (regimen) {
-        alicuotaFinal = regimen.inscripto; 
+        alicuotaFinal = regimen.inscripto / 100;
         if (excedente > 0) {
-            resultadoFinal = baseDeCalculo * alicuotaFinal;
+            resultadoFinal = (baseDeCalculo * alicuotaFinal);
             controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuotaFinal}.`;
         } else {
             controlFlujo = "Cálculo detenido: Excedente menor o igual a cero.";
@@ -472,7 +472,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setFontSize(10);
     doc.text(`Código: ${regimen?.codigo || 'N/A'} - ${regimen?.descripcion || 'No encontrado'}`, 14, 54);
     doc.text(`Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`, 14, 59);
-    doc.text(`Alícuota Inscripto: ${regimen?.inscripto || 0}`, 14, 64);
+    doc.text(`Alícuota Inscripto: ${regimen?.inscripto || 0}%`, 14, 64);
     
     doc.setFontSize(12);
     doc.text("2. Pagos Anteriores en el Mes", 14, 74);
@@ -502,7 +502,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         `D. Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`,
         `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, excedente))}`,
         `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(baseDeCalculo)}`,
-        `G. Alícuota: ${regimen?.inscripto || 0}`,
+        `G. Alícuota: ${regimen?.inscripto || 0}%`,
         `H. Retención Calculada (F * G): ${formatCurrency(resultadoFinal)}`
     ];
     doc.text(calculo, 14, finalY + 16, { lineHeightFactor: 1.5 });
@@ -544,8 +544,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
-            total: totalAPagar,
-            Aplicacion: totalAPagar, // Se asume que el pago se aplica completamente a las facturas seleccionadas
+            total: totalInstrumentos, // Total de instrumentos de pago
+            Aplicacion: 0, // Se aplicará en el siguiente paso
             createdAt: Timestamp.now(),
         });
 
@@ -742,13 +742,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-    
-
-    
-
-
-
-
-    
-
-    
