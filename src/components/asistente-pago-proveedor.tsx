@@ -249,12 +249,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return 0;
     
-    // Check if any selected invoice is type 'C'
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => {
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
     });
-    // Do not apply retention for 'C' invoices (monotributistas)
+
     if (tieneComprobanteC) {
         return 0;
     }
@@ -265,7 +264,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (excedente <= 0) return 0;
     
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-    const alicuota = regimen.inscripto / 100;
+    const alicuota = regimen.inscripto;
     
     return baseDeCalculo * alicuota;
 
@@ -414,7 +413,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             
             const excedente = baseImponibleFactura - (regimen?.montoNoSujeto || 0);
             const baseCalculo = excedente > 0 ? excedente : 0;
-            const retencionFactura = baseCalculo * ((regimen?.inscripto || 0) / 100);
+            const retencionFactura = baseCalculo * ((regimen?.inscripto || 0));
 
             return [
                 `${factura.numero}`,
@@ -486,7 +485,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         `D. Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`,
         `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, excedente))}`,
         `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(baseDeCalculo)}`,
-        `G. Alícuota: ${regimen?.inscripto || 0}%`,
+        `G. Alícuota: ${regimen?.inscripto || 0}`,
         `H. Retención Calculada (F * G): ${formatCurrency(retencionGanancias)}`
     ];
     doc.text(calculo, 14, finalY + 16, { lineHeightFactor: 1.5 });
@@ -717,4 +716,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
 
     
+
 
