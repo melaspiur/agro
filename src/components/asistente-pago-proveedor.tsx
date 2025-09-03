@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format } from "date-fns";
+import { format, startOfMonth, endOfMonth } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -31,6 +31,8 @@ import { Calendar } from "@/components/ui/calendar";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
 import type { Retencion } from "@/components/retencion-form-dialog";
+import type { RetencionGanancias } from "@/components/retencion-ganancias-form-dialog";
+import type { EscalaProfesional } from "@/components/escala-profesional-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 
 // Types
@@ -79,6 +81,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [isSaving, setIsSaving] = useState(false);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
   const [retencionesConfig, setRetencionesConfig] = useState({ obligado: false, alicuotaNoEmpadronado: 7, cuentaContableIIBB: "" });
+  const [retencionesGanancias, setRetencionesGanancias] = useState<RetencionGanancias[]>([]);
+  const [escalaProfesional, setEscalaProfesional] = useState<EscalaProfesional[]>([]);
+  const [pagosDelMes, setPagosDelMes] = useState(0);
+
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
 
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
@@ -109,7 +115,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     setLoading(true);
     try {
-        const [provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap] = await Promise.all([
+        const [
+            provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap,
+            retGananciasSnap, escalaProfSnap
+        ] = await Promise.all([
             getDoc(doc(db, "proveedores", proveedorId)),
             getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
             getDoc(doc(db, "configuracion", "retencionesConfig")),
@@ -117,6 +126,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             getDocs(collection(db, "mediosFinancieros")),
             getDoc(doc(db, "configuracion", "datosEmpresa")),
             getDoc(doc(db, "configuracion", "numeracion")),
+            getDocs(collection(db, "retencionesGanancias")),
+            getDocs(collection(db, "escalaProfesional")),
         ]);
         
         if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
@@ -147,6 +158,22 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
         
         setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
+        setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
+        setEscalaProfesional(escalaProfSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as EscalaProfesional)));
+
+        // Fetch payments for the current month
+        const hoy = new Date();
+        const inicioMes = startOfMonth(hoy);
+        const finMes = endOfMonth(hoy);
+        const pagosQuery = query(
+            collection(db, "ReciboPago"),
+            where("proveedorId", "==", proveedorId),
+            where("fecha", ">=", Timestamp.fromDate(inicioMes)),
+            where("fecha", "<=", Timestamp.fromDate(finMes))
+        );
+        const pagosSnap = await getDocs(pagosQuery);
+        const totalPagadoMes = pagosSnap.docs.reduce((sum, doc) => sum + (doc.data().total || 0), 0);
+        setPagosDelMes(totalPagadoMes);
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -175,9 +202,36 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }, 0);
     return baseImponible * (proveedor.retencionIIBB / 100);
   }, [selectedFacturas, facturas, proveedor, retencionesConfig.obligado, totalAPagar]);
+  
+  const retencionGanancias = useMemo(() => {
+    if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
+    const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
+    if (!regimen) return 0;
+    
+    const baseImponibleActual = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
+      const factura = facturas.find(f => f.id === id);
+      if (!factura || factura.totalComprobante === 0) return sum;
+      const proporcion = monto / factura.totalComprobante;
+      return sum + (factura.totalGravado * proporcion);
+    }, 0);
+    
+    const acumuladoAnterior = pagosDelMes;
+    const acumuladoTotal = acumuladoAnterior + baseImponibleActual;
+
+    if (acumuladoTotal <= regimen.montoNoSujeto) return 0;
+
+    const baseCalculo = (acumuladoAnterior < regimen.montoNoSujeto)
+      ? acumuladoTotal - regimen.montoNoSujeto
+      : baseImponibleActual;
+      
+    const alicuota = regimen.inscripto; // Assuming 'inscripto' for now. Could be extended for 'no inscripto'
+      
+    return baseCalculo * (alicuota / 100);
+  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, pagosDelMes, totalAPagar]);
+
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
-  const netoAPagar = totalAPagar - retencionIIBB;
+  const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
 
   useEffect(() => {
       if (Math.abs(totalInstrumentos - netoAPagar) > 0.01) {
@@ -220,14 +274,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const fechaPago = form.getValues('fecha');
     const nuevoNumeroRecibo = ultimoRecibo + 1;
 
-    // Título
     doc.setFontSize(16);
     doc.text("Certificado de Retención", 105, 20, { align: 'center' });
     doc.setFontSize(10);
     doc.text(`Fecha: ${format(fechaPago, 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
     doc.text(`Comprobante Nro: ${String(nuevoNumeroRecibo).padStart(8, '0')}`, 190, 25, { align: 'right' });
 
-    // Datos del Agente de Retención
     doc.setFontSize(12);
     doc.text("Agente de Retención", 14, 40);
     doc.setFontSize(10);
@@ -235,7 +287,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.text(`CUIT: ${datosEmpresa.cuit}`, 14, 53);
     doc.text(`Domicilio: ${datosEmpresa.domicilio} - ${datosEmpresa.localidad}, ${datosEmpresa.provincia}`, 14, 58);
 
-    // Datos del Sujeto Retenido
     doc.setFontSize(12);
     doc.text("Sujeto Retenido", 105, 40);
     doc.setFontSize(10);
@@ -246,7 +297,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setLineWidth(0.5);
     doc.line(14, 65, 196, 65);
 
-    // Detalles de la retención
     doc.setFontSize(10);
     doc.text(`En nuestro carácter de Agentes de Retención de Ingresos Brutos de la Provincia de Buenos Aires, dejamos constancia que hemos retenido la suma de ${retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`, 14, 75, { maxWidth: 182 });
 
@@ -291,7 +341,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     try {
         const batch = writeBatch(db);
         
-        // 1. Create ReciboPago
         const reciboPagoRef = doc(collection(db, "ReciboPago"));
         batch.set(reciboPagoRef, {
             proveedorId: proveedor.id,
@@ -305,7 +354,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             createdAt: Timestamp.now(),
         });
 
-        // 2. Create DetallePago
         data.detalles.forEach(detalle => {
             if (detalle.importe > 0) {
                 const detalleRef = doc(collection(db, "DetallePago"));
@@ -322,7 +370,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             }
         });
         
-        // 3. Create RetencionPago if applicable
         if (retencionIIBB > 0) {
             const retencionRef = doc(collection(db, "RetencionPago"));
             batch.set(retencionRef, {
@@ -334,7 +381,17 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             });
         }
         
-        // 4. Update Facturas and create Aplicaciones
+        if (retencionGanancias > 0) {
+             const retencionRef = doc(collection(db, "RetencionPago"));
+             batch.set(retencionRef, {
+                pagoId: reciboPagoRef.id,
+                retencionId: "ganancias", // Special ID for Ganancias
+                retencionNombre: `Retención Ganancias`,
+                cuentaContable: "20200101", // Hardcoded for now
+                importe: retencionGanancias,
+             })
+        }
+        
         Object.entries(selectedFacturas).forEach(([facturaId, { monto }]) => {
             const factura = facturas.find(f => f.id === facturaId)!;
             const facturaRef = doc(db, "ComprobanteCompra", facturaId);
@@ -350,7 +407,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             });
         });
 
-        // 5. Update last receipt number
         const configRef = doc(db, "configuracion", "numeracion");
         batch.update(configRef, { ultimoReciboCompra: nuevoNumeroRecibo });
         
@@ -374,7 +430,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     <div className="flex flex-1 flex-col gap-4 mt-4">
         <Form {...form}>
          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Facturas */}
             <Card>
                 <CardHeader><CardTitle>1. Seleccionar Facturas a Pagar</CardTitle></CardHeader>
                 <CardContent>
@@ -403,24 +458,24 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 </CardContent>
             </Card>
 
-            {/* Retenciones y Pagos */}
             {totalAPagar > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <Card>
                         <CardHeader><CardTitle>2. Retenciones y Forma de Pago</CardTitle></CardHeader>
                         <CardContent className="space-y-6">
-                            {/* Retencion */}
-                            {retencionIIBB > 0 && (
-                                <div className="space-y-2">
+                            <div className="space-y-2">
                                 <Label>Retención IIBB ({proveedor?.retencionIIBB}%)</Label>
                                 <div className="flex items-center gap-2">
                                 <Input value={retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
-                                <Button type="button" variant="outline" size="icon" onClick={generarPDFRetencion}><FileText /></Button>
+                                {retencionIIBB > 0 && <Button type="button" variant="outline" size="icon" onClick={generarPDFRetencion}><FileText /></Button>}
                                 </div>
-                                </div>
-                            )}
+                            </div>
 
-                            {/* Pago */}
+                             <div className="space-y-2">
+                                <Label>Retención Ganancias</Label>
+                                <Input value={retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
+                            </div>
+
                             <div className="space-y-2">
                                 <Label>Instrumentos de Pago</Label>
                                 <Table>
@@ -458,7 +513,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                         </CardContent>
                     </Card>
 
-                    {/* Resumen y Submit */}
                     <Card>
                          <CardHeader><CardTitle>3. Resumen del Recibo</CardTitle></CardHeader>
                          <CardContent className="space-y-4 text-lg">
@@ -468,6 +522,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                             </div>
                             <div className="flex justify-between items-center font-medium"><FormLabel className="text-sm">Total Facturas:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención IIBB:</FormLabel><span>- {retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención Ganancias:</FormLabel><span>- {retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{netoAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             
                             <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
