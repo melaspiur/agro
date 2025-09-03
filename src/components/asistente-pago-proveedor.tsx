@@ -442,6 +442,21 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
 
+    let controlFlujo = "Cálculo detenido antes del final.";
+    let resultadoFinal = 0;
+    if (regimen) {
+        const alicuota = regimen.inscripto;
+        if (excedente > 0) {
+            resultadoFinal = baseDeCalculo * alicuota;
+            controlFlujo = "Cálculo final ejecutado (return baseDeCalculo * alicuota).";
+        } else {
+            controlFlujo = "Cálculo detenido: Excedente menor o igual a cero.";
+        }
+    } else {
+        controlFlujo = "Cálculo detenido: No se encontró régimen de retención.";
+    }
+
+
     doc.setFontSize(14);
     doc.text("Depuración - Cálculo de Retención de Ganancias", 14, 20);
 
@@ -455,7 +470,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setFontSize(10);
     doc.text(`Código: ${regimen?.codigo || 'N/A'} - ${regimen?.descripcion || 'No encontrado'}`, 14, 54);
     doc.text(`Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`, 14, 59);
-    doc.text(`Alícuota Inscripto: ${regimen?.inscripto || 0}%`, 14, 64);
+    doc.text(`Alícuota Inscripto: ${(regimen?.inscripto || 0)}`, 14, 64);
     
     doc.setFontSize(12);
     doc.text("2. Pagos Anteriores en el Mes", 14, 74);
@@ -473,7 +488,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         doc.text("No se encontraron pagos anteriores en el mes.", 14, 80);
     }
 
-    const finalY = (doc as any).lastAutoTable?.finalY || 85;
+    let finalY = (doc as any).lastAutoTable?.finalY || 85;
 
     doc.setFontSize(12);
     doc.text("3. Cálculo Detallado", 14, finalY + 10);
@@ -486,9 +501,21 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, excedente))}`,
         `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(baseDeCalculo)}`,
         `G. Alícuota: ${regimen?.inscripto || 0}`,
-        `H. Retención Calculada (F * G): ${formatCurrency(retencionGanancias)}`
+        `H. Retención Calculada (F * G): ${formatCurrency(resultadoFinal)}`
     ];
     doc.text(calculo, 14, finalY + 16, { lineHeightFactor: 1.5 });
+    finalY = finalY + 16 + (calculo.length * 10 * 0.5); 
+    
+    doc.setFontSize(12);
+    doc.text("4. Resultado Final", 14, finalY + 10);
+    doc.setFontSize(10);
+    doc.text(`Valor de la variable 'retencionGanancias': ${formatCurrency(retencionGanancias)}`, 14, finalY + 16);
+    
+    doc.setFontSize(12);
+    doc.text("5. Control de Flujo", 14, finalY + 26);
+    doc.setFontSize(10);
+    doc.text(controlFlujo, 14, finalY + 32);
+
 
     doc.save(`debug-retencion-ganancias-${proveedor.cuit}.pdf`);
   };
@@ -718,3 +745,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
 
 
+
+
+    
