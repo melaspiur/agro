@@ -264,7 +264,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (excedente <= 0) return 0;
     
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-    const alicuota = regimen.inscripto;
+    const alicuota = regimen.inscripto; 
     
     return baseDeCalculo * alicuota;
 
@@ -448,7 +448,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         const alicuota = regimen.inscripto;
         if (excedente > 0) {
             resultadoFinal = baseDeCalculo * alicuota;
-            controlFlujo = "Cálculo final ejecutado (return baseDeCalculo * alicuota).";
+            controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuota}.`;
         } else {
             controlFlujo = "Cálculo detenido: Excedente menor o igual a cero.";
         }
@@ -470,7 +470,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setFontSize(10);
     doc.text(`Código: ${regimen?.codigo || 'N/A'} - ${regimen?.descripcion || 'No encontrado'}`, 14, 54);
     doc.text(`Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`, 14, 59);
-    doc.text(`Alícuota Inscripto: ${(regimen?.inscripto || 0)}`, 14, 64);
+    doc.text(`Alícuota Inscripto: ${regimen?.inscripto || 0}`, 14, 64);
     
     doc.setFontSize(12);
     doc.text("2. Pagos Anteriores en el Mes", 14, 74);
@@ -746,5 +746,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
 
 
+
+    
 
     
