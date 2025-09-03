@@ -101,6 +101,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
   const [retencionGanancias, setRetencionGanancias] = useState(0);
+  const [calculationCount, setCalculationCount] = useState(0);
+
 
   // Form setup
   const pagoSchema = useMemo(() => {
@@ -246,6 +248,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   }, [baseImponiblePagoActual, proveedor, retencionesConfig.obligado, totalAPagar]);
   
   useEffect(() => {
+    setCalculationCount(prev => prev + 1);
     if (!watchCalcularRetencion || !proveedor?.retencionGanancias || totalAPagar === 0) {
         setRetencionGanancias(0);
         return;
@@ -275,7 +278,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
     
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-    const alicuota = regimen.inscripto / 100; 
+    const alicuota = regimen.inscripto / 100;
     
     const retencionFinal = baseDeCalculo * alicuota;
     setRetencionGanancias(retencionFinal);
@@ -542,6 +545,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                             })}>
                                 <FormLabel>Total Instrumentos:</FormLabel><span>{totalInstrumentos.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                             </div>
+                            <div className="text-xs text-muted-foreground text-right">Cálculos realizados: {calculationCount}</div>
                          </CardContent>
                          <CardFooter>
                             <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio || Math.abs(totalInstrumentos - netoAPagar) > 0.01} className="w-full">Confirmar y Guardar Pago</Button>
@@ -554,5 +558,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
