@@ -162,28 +162,29 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
         setEscalaProfesional(escalaProfSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as EscalaProfesional)));
-
+        
         const hoy = new Date();
         const inicioMes = startOfMonth(hoy);
         const finMes = endOfMonth(hoy);
-        const monthInterval = { start: inicioMes, end: finMes };
+        
+        let totalPagadoMes = 0;
+        
+        const allInvoicesMap = new Map(facturasSnap.docs.map(d => [d.id, d.data().totalGravado]));
 
-        const allInvoicesSnap = await getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId)));
-        const allInvoicesMap = new Map(allInvoicesSnap.docs.map(d => [d.id, d.data().totalGravado]));
-
-        const totalPagadoMes = allPagosSnap.docs.reduce((sum, doc) => {
-            const pago = doc.data();
-            if (isWithinInterval(pago.fecha.toDate(), monthInterval)) {
-                 const aplicacionesQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", doc.id));
-                 getDocs(aplicacionesQuery).then(snap => {
-                     snap.forEach(appDoc => {
-                         const appData = appDoc.data();
-                         sum += allInvoicesMap.get(appData.facturaId) || 0;
-                     })
-                 })
+        for (const docPago of allPagosSnap.docs) {
+             const pago = docPago.data();
+            if (isWithinInterval(pago.fecha.toDate(), { start: inicioMes, end: finMes })) {
+                const aplicacionesQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", docPago.id));
+                const aplicacionesSnap = await getDocs(aplicacionesQuery);
+                aplicacionesSnap.forEach(appDoc => {
+                    const appData = appDoc.data();
+                    const gravadoFactura = allInvoicesMap.get(appData.facturaId);
+                    if (gravadoFactura) {
+                         totalPagadoMes += gravadoFactura;
+                    }
+                });
             }
-            return sum;
-        }, 0);
+        }
         setPagosDelMes(totalPagadoMes);
 
     } catch (error) {
@@ -235,10 +236,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }, 0);
 
     const baseAcumuladaMes = pagosDelMes + baseImponibleActual;
-    
-    if (baseAcumuladaMes <= regimen.montoNoSujeto) return 0;
-
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
+
+    if (excedente <= 0) return 0;
+
     const baseCalculo = Math.min(baseImponibleActual, excedente);
     
     const alicuota = regimen.inscripto;
