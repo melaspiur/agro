@@ -213,8 +213,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     if (tieneComprobanteC) return 0;
 
-    const baseImponiblePagoActual = Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0);
-
+    const baseImponiblePagoActual = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
+        const factura = facturas.find(f => f.id === id);
+        if (!factura || factura.totalComprobante === 0) return sum;
+        const proporcion = monto / factura.totalComprobante;
+        return sum + (factura.totalGravado * proporcion);
+    }, 0);
+    
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
     
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
@@ -396,7 +401,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     const doc = new jsPDF();
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
-    const baseImponiblePagoActual = Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0);
+    const baseImponiblePagoActual = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
+        const factura = facturas.find(f => f.id === id);
+        if (!factura || factura.totalComprobante === 0) return sum;
+        const proporcion = monto / factura.totalComprobante;
+        return sum + (factura.totalGravado * proporcion);
+    }, 0);
+    const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
+    const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
+    const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
 
     doc.setFontSize(14);
     doc.text("Depuración - Cálculo de Retención de Ganancias", 14, 20);
@@ -437,10 +450,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const calculo = [
         `A. Base Imponible del Pago Actual: ${formatCurrency(baseImponiblePagoActual)}`,
         `B. Pagos Anteriores en el Mes: ${formatCurrency(pagosAnterioresGravados)}`,
-        `C. Base Acumulada del Mes (A + B): ${formatCurrency(baseImponiblePagoActual + pagosAnterioresGravados)}`,
+        `C. Base Acumulada del Mes (A + B): ${formatCurrency(baseAcumuladaMes)}`,
         `D. Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`,
-        `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, (baseImponiblePagoActual + pagosAnterioresGravados) - (regimen?.montoNoSujeto || 0)))}`,
-        `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(Math.min(baseImponiblePagoActual, Math.max(0, (baseImponiblePagoActual + pagosAnterioresGravados) - (regimen?.montoNoSujeto || 0))))}`,
+        `E. Excedente Sujeto a Retención (C - D): ${formatCurrency(Math.max(0, excedente))}`,
+        `F. Base de Cálculo (Menor entre A y E): ${formatCurrency(baseDeCalculo)}`,
         `G. Alícuota: ${regimen?.inscripto || 0}%`,
         `H. Retención Calculada (F * G): ${formatCurrency(retencionGanancias)}`
     ];
