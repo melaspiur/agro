@@ -373,101 +373,36 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.save(`retencion-iibb-${proveedor?.cuit}-${nuevoNumeroRecibo}.pdf`);
   };
   
-   const generarPDFRetencionGanancias = () => {
-    if (!proveedor || !datosEmpresa || retencionGanancias <= 0) return;
-    
-    const doc = new jsPDF();
-    const fechaPago = form.getValues('fecha');
-    const nuevoNumeroRecibo = ultimoRecibo + 1;
-
-    doc.setFontSize(16);
-    doc.text("Certificado de Retención de Ganancias", 105, 20, { align: 'center' });
-    doc.setFontSize(10);
-    doc.text(`Fecha: ${format(fechaPago, 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
-    doc.text(`Comprobante Nro: ${String(nuevoNumeroRecibo).padStart(8, '0')}`, 190, 25, { align: 'right' });
-
-    doc.setFontSize(12);
-    doc.text("Agente de Retención", 14, 40);
-    doc.setFontSize(10);
-    doc.text(`Razón Social: ${datosEmpresa.nombre}`, 14, 48);
-    doc.text(`CUIT: ${datosEmpresa.cuit}`, 14, 53);
-    doc.text(`Domicilio: ${datosEmpresa.domicilio}`, 14, 58);
-
-    doc.setFontSize(12);
-    doc.text("Sujeto Retenido", 105, 40);
-    doc.setFontSize(10);
-    doc.text(`Razón Social: ${proveedor.nombre}`, 105, 53);
-    doc.text(`CUIT: ${proveedor.cuit}`, 105, 48);
-    doc.text(`Domicilio: ${proveedor.domicilio}`, 105, 58);
-    
-    doc.setLineWidth(0.5);
-    doc.line(14, 65, 196, 65);
-
-    const facturasSeleccionadas = Object.keys(selectedFacturas).map(id => facturas.find(f => f.id === id)!);
-    const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
-    
-    (doc as any).autoTable({
-        head: [['Comprobante', 'Fecha', 'Base de Cálculo', 'Retención']],
-        body: facturasSeleccionadas.map(factura => {
-            const montoPagado = selectedFacturas[factura.id].monto;
-            const baseImponibleFactura = montoPagado;
-            
-            const excedente = baseImponibleFactura - (regimen?.montoNoSujeto || 0);
-            const baseCalculo = excedente > 0 ? excedente : 0;
-            const retencionFactura = baseCalculo * ((regimen?.inscripto || 0));
-
-            return [
-                `${factura.numero}`,
-                format(factura.fecha.toDate(), 'dd/MM/yyyy'),
-                baseImponibleFactura.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' }),
-                retencionFactura.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
-            ];
-        }),
-        startY: 75,
-        theme: 'grid'
-    });
-
-    const finalY = (doc as any).lastAutoTable.finalY;
-    doc.setFontSize(12);
-    doc.text(`TOTAL RETENIDO: ${retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`, 196, finalY + 10, { align: 'right' });
-    
-    doc.save(`retencion-ganancias-${proveedor?.cuit}-${nuevoNumeroRecibo}.pdf`);
-  };
-
-  const generarPDFDebugGanancias = () => {
+   const generarPDFDebugGanancias = () => {
     if (!proveedor) return;
-
+    
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
     const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
     const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
     const alicuota = (regimen?.inscripto || 0) / 100;
-    const retencionPrevia = baseDeCalculo * alicuota;
-    
+    const retencionPrevia = (baseDeCalculo * alicuota);
+
     let controlFlujo = "Cálculo detenido antes del final.";
     if (regimen) {
-        controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuota}.`;
+        controlFlujo = `Cálculo final ejecutado. baseDeCalculo: ${baseDeCalculo.toFixed(2)}, alicuota: ${alicuota.toFixed(4)}.`;
     } else {
         controlFlujo = "Cálculo detenido: No se encontró régimen de retención.";
     }
 
-
     const doc = new jsPDF();
     doc.setFontSize(14);
     doc.text("Depuración - Cálculo de Retención de Ganancias", 14, 20);
-
     doc.setFontSize(10);
     doc.text(`Fecha de Cálculo: ${format(new Date(), 'dd/MM/yyyy')}`, 14, 28);
     doc.text(`Proveedor: ${proveedor.nombre} (CUIT: ${proveedor.cuit})`, 14, 33);
     doc.text("----------------------------------------------------------------------------------------------------", 14, 40);
-
     doc.setFontSize(12);
     doc.text("1. Régimen de Retención Aplicado", 14, 48);
     doc.setFontSize(10);
     doc.text(`Código: ${regimen?.codigo || 'N/A'} - ${regimen?.descripcion || 'No encontrado'}`, 14, 54);
     doc.text(`Monto No Sujeto a Retención: ${formatCurrency(regimen?.montoNoSujeto || 0)}`, 14, 59);
     doc.text(`Alícuota Inscripto: ${regimen?.inscripto || 0}%`, 14, 64);
-    
     doc.setFontSize(12);
     doc.text("2. Pagos Anteriores en el Mes", 14, 74);
     if (pagosAnterioresMes.length > 0) {
@@ -483,9 +418,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     } else {
         doc.text("No se encontraron pagos anteriores en el mes.", 14, 80);
     }
-
     let finalY = (doc as any).lastAutoTable?.finalY || 85;
-
     doc.setFontSize(12);
     doc.text("3. Cálculo Detallado", 14, finalY + 10);
     doc.setFontSize(10);
@@ -501,20 +434,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     ];
     doc.text(calculo, 14, finalY + 16, { lineHeightFactor: 1.5 });
     finalY = finalY + 16 + (calculo.length * 10 * 0.5); 
-    
     doc.setFontSize(12);
     doc.text("4. Resultado Final", 14, finalY + 10);
     doc.setFontSize(10);
     doc.text(`Valor de 'retencionPrevia': ${formatCurrency(retencionPrevia)}`, 14, finalY + 16);
     doc.text(`Valor de la variable 'retencionGanancias': ${formatCurrency(retencionGanancias)}`, 14, finalY + 22);
-
-    
     doc.setFontSize(12);
     doc.text("5. Control de Flujo", 14, finalY + 32);
     doc.setFontSize(10);
     doc.text(controlFlujo, 14, finalY + 38);
-
-
     doc.save(`debug-retencion-ganancias-${proveedor.cuit}.pdf`);
   };
 
@@ -667,7 +595,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 <div className="flex items-center gap-2">
                                     <Input value={retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
                                     <Button type="button" variant="outline" size="icon" onClick={generarPDFDebugGanancias}><HelpCircle /></Button>
-                                    {retencionGanancias > 0 && <Button type="button" variant="outline" size="icon" onClick={generarPDFRetencionGanancias}><FileText /></Button>}
                                 </div>
                             </div>
 
