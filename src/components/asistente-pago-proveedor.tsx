@@ -19,7 +19,7 @@ import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon, FileText, PlusCircle, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, fetchDocsInBatches } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Combobox } from "./ui/combobox";
@@ -76,6 +76,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [datosEmpresa, setDatosEmpresa] = useState<any>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
+  const [pagosMes, setPagosMes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
@@ -112,9 +113,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     setLoading(true);
     try {
+        const fechaPago = form.getValues('fecha') || new Date();
+        const inicioMes = startOfMonth(fechaPago);
+        const finMes = endOfMonth(fechaPago);
+
         const [
             provSnap, facturasSnap, configSnap, ejSnap, mediosSnap, datosEmpresaSnap, numConfigSnap,
-            retGananciasSnap, 
+            retGananciasSnap, pagosMesSnap
         ] = await Promise.all([
             getDoc(doc(db, "proveedores", proveedorId)),
             getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
@@ -124,6 +129,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             getDoc(doc(db, "configuracion", "datosEmpresa")),
             getDoc(doc(db, "configuracion", "numeracion")),
             getDocs(collection(db, "retencionesGanancias")),
+            getDocs(query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId), where("fecha", ">=", inicioMes), where("fecha", "<=", finMes))),
         ]);
         
         if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
@@ -156,13 +162,23 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
 
+        // Fetch details of past payments in the month
+        const pagoIdsDelMes = pagosMesSnap.docs.map(d => d.id);
+        if (pagoIdsDelMes.length > 0) {
+            const detallesPagosPasadosSnap = await fetchDocsInBatches(pagoIdsDelMes, "DetallePago", "pagoId", db);
+            setPagosMes(detallesPagosPasadosSnap.map(d => d.data()));
+        } else {
+            setPagosMes([]);
+        }
+
+
     } catch (error) {
       console.error("Error fetching data: ", error);
       toast({ title: "Error", description: "No se pudieron cargar los datos necesarios.", variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }, [proveedorId, company, toast]);
+  }, [proveedorId, company, toast, form]);
 
   useEffect(() => {
     fetchData();
@@ -187,32 +203,34 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const retencionGanancias = useMemo(() => {
     if (!proveedor?.retencionGanancias || totalAPagar === 0) return 0;
     
-    const hasComprobanteC = Object.keys(selectedFacturas).some(id => {
+    const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
+    if (!regimen) return 0;
+
+    const tieneComprobanteC = Object.keys(selectedFacturas).some(id => {
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
     });
 
-    if (hasComprobanteC) return 0;
+    if (tieneComprobanteC) return 0;
 
-    const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
-    if (!regimen) return 0;
+    // Calcular base imponible del pago actual
+    const baseImponiblePagoActual = Object.values(selectedFacturas).reduce((sum, { monto }) => sum + monto, 0);
 
-    const baseImponibleActual = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
-      const factura = facturas.find(f => f.id === id);
-      if (!factura || factura.totalComprobante === 0) return sum;
-      const proporcion = monto / factura.totalComprobante;
-      return sum + (factura.totalGravado * proporcion);
-    }, 0);
-    
-    const excedente = baseImponibleActual - regimen.montoNoSujeto;
+    // Calcular pagos gravados anteriores en el mes
+    const pagosAnterioresGravados = 0; // TODO: This needs correct implementation
+
+    const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
+    const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
 
     if (excedente <= 0) return 0;
-
-    const baseCalculo = excedente;
-    const alicuota = regimen.inscripto;
     
-    return baseCalculo * (alicuota / 100);
-  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar]);
+    // La base de cálculo es el menor entre el importe del pago actual (gravado) y el excedente.
+    const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
+    const alicuota = regimen.inscripto / 100;
+    
+    return baseDeCalculo * alicuota;
+
+  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar, pagosMes]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -339,8 +357,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.setFontSize(12);
     doc.text("Sujeto Retenido", 105, 40);
     doc.setFontSize(10);
-    doc.text(`Razón Social: ${proveedor.nombre}`, 105, 48);
-    doc.text(`CUIT: ${proveedor.cuit}`, 105, 53);
+    doc.text(`Razón Social: ${proveedor.nombre}`, 105, 53);
+    doc.text(`CUIT: ${proveedor.cuit}`, 105, 48);
     doc.text(`Domicilio: ${proveedor.domicilio}`, 105, 58);
     
     doc.setLineWidth(0.5);
