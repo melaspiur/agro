@@ -19,9 +19,9 @@ import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon, FileText, PlusCircle, Trash2, HelpCircle } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, fetchDocsInBatches } from "@/lib/utils";
 import { Input } from "./ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Combobox } from "./ui/combobox";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -43,6 +43,14 @@ type FacturaPendiente = {
   Aplicacion: number;
   tipoComprobanteNombre: string;
 };
+
+type PagoAnterior = {
+    id: string;
+    fecha: Timestamp;
+    numero: number;
+    totalGravado: number;
+}
+
 
 // Zod Schemas
 const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
@@ -76,7 +84,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [datosEmpresa, setDatosEmpresa] = useState<any>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
-  const [pagosMes, setPagosMes] = useState<any[]>([]);
+  const [pagosMes, setPagosMes] = useState<PagoAnterior[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
@@ -163,9 +171,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setRetencionesGanancias(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
         
         const pagosDelMes = todosLosPagosSnap.docs
-            .filter(d => isWithinInterval(d.data().fecha.toDate(), { start: inicioMes, end: finMes }))
-            .map(d => ({...d.data(), id: d.id}));
-
+            .map(d => ({...d.data(), id: d.id} as PagoAnterior))
+            .filter(d => isWithinInterval(d.fecha.toDate(), { start: inicioMes, end: finMes }));
         setPagosMes(pagosDelMes);
 
     } catch (error) {
@@ -182,19 +189,22 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   // Calculations
   const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
+  
+  const baseImponiblePagoActual = useMemo(() => {
+    return Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
+        const factura = facturas.find(f => f.id === id);
+        if (!factura || factura.totalComprobante === 0) return sum;
+        const proporcion = monto / factura.totalComprobante;
+        return sum + (factura.totalGravado * proporcion);
+    }, 0);
+  }, [selectedFacturas, facturas]);
 
   const retencionIIBB = useMemo(() => {
     if (!retencionesConfig.obligado || !proveedor?.retencionIIBB || totalAPagar === 0) {
       return 0;
     }
-    const baseImponible = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
-      const factura = facturas.find(f => f.id === id);
-      if (!factura || factura.totalComprobante === 0) return sum;
-      const proporcion = monto / factura.totalComprobante;
-      return sum + (factura.totalGravado * proporcion);
-    }, 0);
-    return baseImponible * (proveedor.retencionIIBB / 100);
-  }, [selectedFacturas, facturas, proveedor, retencionesConfig.obligado, totalAPagar]);
+    return baseImponiblePagoActual * (proveedor.retencionIIBB / 100);
+  }, [baseImponiblePagoActual, proveedor, retencionesConfig.obligado, totalAPagar]);
   
   const pagosAnterioresGravados = useMemo(() => {
     return pagosMes.reduce((sum, pago) => sum + (pago.totalGravado || 0), 0);
@@ -210,27 +220,18 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         const factura = facturas.find(f => f.id === id);
         return factura?.tipoComprobanteNombre?.includes('C') ?? false;
     });
-
     if (tieneComprobanteC) return 0;
 
-    const baseImponiblePagoActual = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
-        const factura = facturas.find(f => f.id === id);
-        if (!factura || factura.totalComprobante === 0) return sum;
-        const proporcion = monto / factura.totalComprobante;
-        return sum + (factura.totalGravado * proporcion);
-    }, 0);
-    
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
-    
     if (excedente <= 0) return 0;
-
+    
     const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
     const alicuota = regimen.inscripto / 100;
     
     return baseDeCalculo * alicuota;
 
-  }, [selectedFacturas, facturas, proveedor, retencionesGanancias, totalAPagar, pagosAnterioresGravados]);
+  }, [baseImponiblePagoActual, pagosAnterioresGravados, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -400,12 +401,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     const doc = new jsPDF();
     const regimen = retencionesGanancias.find(r => r.codigo === proveedor.retencionGanancias);
-    const baseImponiblePagoActual = Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
-        const factura = facturas.find(f => f.id === id);
-        if (!factura || factura.totalComprobante === 0) return sum;
-        const proporcion = monto / factura.totalComprobante;
-        return sum + (factura.totalGravado * proporcion);
-    }, 0);
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresGravados;
     const excedente = baseAcumuladaMes - (regimen?.montoNoSujeto || 0);
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
@@ -484,12 +479,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
-            totalGravado: Object.entries(selectedFacturas).reduce((sum, [id, { monto }]) => {
-                const factura = facturas.find(f => f.id === id);
-                if (!factura || factura.totalComprobante === 0) return sum;
-                const proporcion = monto / factura.totalComprobante;
-                return sum + (factura.totalGravado * proporcion);
-            }, 0),
+            totalGravado: baseImponiblePagoActual,
             Aplicacion: totalAPagar,
             createdAt: Timestamp.now(),
         });
@@ -687,5 +677,4 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
     
