@@ -100,7 +100,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
-  
+  const [recalcular, setRecalcular] = useState(0);
+
   // Form setup
   const pagoSchema = useMemo(() => {
     return pagoSchemaBase.refine(
@@ -272,7 +273,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const retencionPrevia = (baseDeCalculo * alicuota);
     return retencionPrevia;
 
-  }, [watchCalcularRetencion, baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
+  }, [recalcular, watchCalcularRetencion, baseImponiblePagoActual, baseImponiblePagosAnteriores, proveedor, retencionesGanancias, selectedFacturas, facturas, totalAPagar]);
 
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
@@ -605,7 +606,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                             <FormControl>
                                                 <Checkbox
                                                 checked={field.value}
-                                                onCheckedChange={field.onChange}
+                                                onCheckedChange={(checked) => {
+                                                    field.onChange(checked);
+                                                    setRecalcular(v => v + 1);
+                                                }}
                                                 />
                                             </FormControl>
                                             <FormLabel className="font-normal">
@@ -687,5 +691,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
