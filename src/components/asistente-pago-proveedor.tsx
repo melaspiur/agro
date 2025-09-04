@@ -71,7 +71,6 @@ const pagoSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   descripcionGeneral: z.string().max(50, "Máximo 50 caracteres.").optional(),
   detalles: z.array(detallePagoSchema).min(1, "Debe haber al menos un instrumento de pago"),
-  calcularRetencionGanancias: z.boolean().default(false),
 });
 
 // Main Component
@@ -98,6 +97,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
   const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
+  const [watchCalcularRetencion, setWatchCalcularRetencion] = useState(false);
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
 
@@ -113,7 +113,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const form = useForm<z.infer<typeof pagoSchema>>({
     resolver: zodResolver(pagoSchema),
-    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }], calcularRetencionGanancias: false },
+    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }] },
     mode: "onChange"
   });
 
@@ -233,11 +233,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         return sum + (factura.totalGravado * proporcion);
     }, 0);
   }, [selectedFacturas, facturas]);
-
-  const baseImponiblePagosAnteriores = useMemo(() => {
-      return pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-  }, [pagosAnterioresMes]);
-
+  
   const calcularYActualizarRetenciones = (calcular: boolean) => {
     if (!calcular || !proveedor) {
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
@@ -251,10 +247,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     let ganancias = 0;
     if (proveedor.retencionGanancias && totalAPagar > 0) {
         const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
-        const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
+        
+        const tieneComprobanteC = Object.keys(selectedFacturas).some(id => {
+            const factura = facturas.find(f => f.id === id);
+            return factura?.tipoComprobanteNombre?.includes('C') ?? false;
+        });
 
         if (regimen && !tieneComprobanteC) {
-            const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
+            const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+            const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
             const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
 
             if (excedente > 0) {
@@ -267,8 +268,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
     setRetencionesCalculadas({ iibb, ganancias });
   };
-
-
+  
   const netoAPagar = totalAPagar - retencionesCalculadas.iibb - retencionesCalculadas.ganancias;
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
 
@@ -304,10 +304,14 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return;
     
-    const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
+    const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+    const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
     const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
     const alicuota = regimen.inscripto / 100;
+    
+    const pruebaAlicuota = alicuota * 100;
+    const pruebaBaseDeCalculo = 10 * baseDeCalculo;
 
     const doc = new jsPDF();
     doc.setFontSize(10);
@@ -322,13 +326,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         head: [['Concepto', 'Valor']],
         body: [
             ["A. Base Imponible del Pago Actual", formatCurrency(baseImponiblePagoActual)],
-            ["B. Pagos Anteriores en el Mes", formatCurrency(baseImponiblePagosAnteriores)],
+            ["B. Pagos Anteriores en el Mes", formatCurrency(basePagosAnteriores)],
             ["C. Base Acumulada del Mes (A + B)", formatCurrency(baseAcumuladaMes)],
             ["D. Monto No Sujeto a Retención", formatCurrency(regimen.montoNoSujeto)],
             ["E. Excedente Sujeto a Retención (C - D)", formatCurrency(Math.max(0, excedente))],
             ["F. Base de Cálculo (Menor entre A y E)", formatCurrency(baseDeCalculo)],
             ["G. Alícuota", `${regimen.inscripto}%`],
             ["H. Retención Calculada (F * G)", formatCurrency(retencionesCalculadas.ganancias)],
+            ["I. Prueba Alícuota (G * 100)", pruebaAlicuota.toLocaleString('es-AR')],
+            ["J. Prueba Base Cálculo (F * 10)", pruebaBaseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
         ],
     });
 
@@ -357,7 +363,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
-            Aplicacion: totalAPagar, // Se aplica el total del pago
+            Aplicacion: totalAPagar, 
         });
 
         data.detalles.forEach(detalle => {
@@ -477,29 +483,23 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                             </div>
 
                             <div className="space-y-2">
-                                <FormField
-                                    control={form.control}
-                                    name="calcularRetencionGanancias"
-                                    render={({ field }) => (
-                                        <FormItem className="flex flex-row items-center space-x-3 space-y-0">
-                                            <FormControl>
-                                                <Checkbox
-                                                checked={field.value}
-                                                onCheckedChange={(checked) => {
-                                                    field.onChange(checked);
-                                                    calcularYActualizarRetenciones(!!checked);
-                                                }}
-                                                />
-                                            </FormControl>
-                                            <FormLabel className="font-normal">
-                                                Calcular Retención de Ganancias
-                                            </FormLabel>
-                                        </FormItem>
-                                    )}
-                                />
+                                <div className="flex items-center space-x-2">
+                                    <Checkbox
+                                        id="calcular-retencion-ganancias"
+                                        checked={watchCalcularRetencion}
+                                        onCheckedChange={(checked) => {
+                                            const isChecked = !!checked;
+                                            setWatchCalcularRetencion(isChecked);
+                                            calcularYActualizarRetenciones(isChecked);
+                                        }}
+                                    />
+                                    <Label htmlFor="calcular-retencion-ganancias">
+                                        Calcular Retención de Ganancias
+                                    </Label>
+                                </div>
                                 <div className="flex items-center gap-2">
                                     <Input value={retencionesCalculadas.ganancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })} readOnly disabled />
-                                    <Button type="button" variant="outline" size="icon" onClick={generarPDFDebugGanancias} disabled={!form.getValues('calcularRetencionGanancias')}><HelpCircle /></Button>
+                                    <Button type="button" variant="outline" size="icon" onClick={generarPDFDebugGanancias} disabled={!watchCalcularRetencion}><HelpCircle /></Button>
                                 </div>
                             </div>
 
@@ -570,5 +570,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
