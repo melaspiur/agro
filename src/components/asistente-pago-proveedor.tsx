@@ -234,26 +234,27 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }, 0);
   }, [selectedFacturas, facturas]);
 
-  const calcularYActualizarRetenciones = useCallback(() => {
-    if (!proveedor) {
+  const baseImponiblePagosAnteriores = useMemo(() => {
+      return pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+  }, [pagosAnterioresMes]);
+
+  const calcularYActualizarRetenciones = (calcular: boolean) => {
+    if (!calcular || !proveedor) {
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
         return;
     }
 
-    // IIBB
     const iibb = (retencionesConfig.obligado && proveedor.retencionIIBB)
         ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
         : 0;
-    
-    // Ganancias
+
     let ganancias = 0;
-    if (form.getValues('calcularRetencionGanancias') && proveedor.retencionGanancias && totalAPagar > 0) {
+    if (proveedor.retencionGanancias && totalAPagar > 0) {
         const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
         const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
 
         if (regimen && !tieneComprobanteC) {
-            const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-            const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
+            const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
             const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
 
             if (excedente > 0) {
@@ -265,14 +266,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
     
     setRetencionesCalculadas({ iibb, ganancias });
-  }, [proveedor, retencionesConfig.obligado, baseImponiblePagoActual, form, totalAPagar, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
-
-  useEffect(() => {
-    // Recalcular si los inputs cambian Y el checkbox está activo
-    if (form.getValues('calcularRetencionGanancias')) {
-        calcularYActualizarRetenciones();
-    }
-  }, [totalAPagar, baseImponiblePagoActual, form, calcularYActualizarRetenciones]);
+  };
 
 
   const netoAPagar = totalAPagar - retencionesCalculadas.iibb - retencionesCalculadas.ganancias;
@@ -309,7 +303,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (!proveedor?.retencionGanancias) return;
     const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) return;
-    const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+    
+    const baseAcumuladaMes = baseImponiblePagoActual + baseImponiblePagosAnteriores;
+    const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
+    const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
+    const alicuota = regimen.inscripto / 100;
 
     const doc = new jsPDF();
     doc.setFontSize(10);
@@ -319,16 +317,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.text(`Proveedor: ${proveedor.nombre} (${proveedor.cuit})`, 14, 30);
     doc.text(`Régimen: ${regimen.codigo} - ${regimen.descripcion}`, 14, 35);
     
-    doc.autoTable({
+    (doc as any).autoTable({
         startY: 45,
         head: [['Concepto', 'Valor']],
         body: [
             ["A. Base Imponible del Pago Actual", formatCurrency(baseImponiblePagoActual)],
-            ["B. Pagos Anteriores en el Mes", formatCurrency(basePagosAnteriores)],
-            ["C. Base Acumulada del Mes (A + B)", formatCurrency(baseImponiblePagoActual + basePagosAnteriores)],
+            ["B. Pagos Anteriores en el Mes", formatCurrency(baseImponiblePagosAnteriores)],
+            ["C. Base Acumulada del Mes (A + B)", formatCurrency(baseAcumuladaMes)],
             ["D. Monto No Sujeto a Retención", formatCurrency(regimen.montoNoSujeto)],
-            ["E. Excedente Sujeto a Retención (C - D)", formatCurrency(Math.max(0, (baseImponiblePagoActual + basePagosAnteriores) - regimen.montoNoSujeto))],
-            ["F. Base de Cálculo (Menor entre A y E)", formatCurrency(Math.min(baseImponiblePagoActual, Math.max(0, (baseImponiblePagoActual + basePagosAnteriores) - regimen.montoNoSujeto)))],
+            ["E. Excedente Sujeto a Retención (C - D)", formatCurrency(Math.max(0, excedente))],
+            ["F. Base de Cálculo (Menor entre A y E)", formatCurrency(baseDeCalculo)],
             ["G. Alícuota", `${regimen.inscripto}%`],
             ["H. Retención Calculada (F * G)", formatCurrency(retencionesCalculadas.ganancias)],
         ],
@@ -336,6 +334,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     doc.save(`debug-retencion-ganancias-${proveedor.cuit}.pdf`);
 };
+
 
   const formatCurrency = (value: number) => value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
 
@@ -488,11 +487,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                                 checked={field.value}
                                                 onCheckedChange={(checked) => {
                                                     field.onChange(checked);
-                                                    if (checked) {
-                                                        calcularYActualizarRetenciones();
-                                                    } else {
-                                                        setRetencionesCalculadas(prev => ({...prev, ganancias: 0}));
-                                                    }
+                                                    calcularYActualizarRetenciones(!!checked);
                                                 }}
                                                 />
                                             </FormControl>
@@ -575,3 +570,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
