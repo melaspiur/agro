@@ -11,14 +11,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFoo
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format } from "date-fns";
+import { format, startOfMonth, endOfMonth } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
+import { CalendarIcon, HelpCircle, PlusCircle, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,6 +28,8 @@ import { Calendar } from "@/components/ui/calendar";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
+import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
+import type { EscalaProfesional } from "./escala-profesional-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 
 // Types
@@ -36,8 +38,21 @@ type FacturaPendiente = {
   numero: string;
   fecha: Timestamp;
   totalComprobante: number;
+  totalGravado: number;
   Aplicacion: number;
+  tipoComprobanteNombre?: string;
 };
+
+type RetencionesConfig = {
+    obligadoARetenerIIBB?: boolean;
+    alicuotaNoEmpadronado?: number;
+};
+
+type PagoAnterior = {
+    fecha: Timestamp;
+    baseImponible: number;
+}
+
 
 // Zod Schemas
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
@@ -58,6 +73,7 @@ const pagoSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   descripcionGeneral: z.string().max(50, "Máximo 50 caracteres.").optional(),
   detalles: z.array(detallePagoSchema).min(1, "Debe haber al menos un instrumento de pago"),
+  calcularRetencion: z.boolean().default(false),
 });
 
 // Main Component
@@ -71,6 +87,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const { company } = useCompany();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
+  const [pagosAnterioresMes, setPagosAnterioresMes] = useState<PagoAnterior[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -83,6 +100,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [adelantoActivado, setAdelantoActivado] = useState(false);
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
+  const [retencionesGananciasData, setRetencionesGananciasData] = useState<RetencionGanancias[]>([]);
+  const [escalaProfesionalData, setEscalaProfesionalData] = useState<EscalaProfesional[]>([]);
+  const [retencionesConfig, setRetencionesConfig] = useState<RetencionesConfig>({});
 
   // Form setup
   const pagoSchema = useMemo(() => {
@@ -96,7 +116,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const form = useForm<z.infer<typeof pagoSchema>>({
     resolver: zodResolver(pagoSchema),
-    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }] },
+    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }], calcularRetencion: false },
     mode: "onChange"
   });
 
@@ -109,13 +129,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retGanSnap, escProfSnap, retConfigSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
+        getDocs(collection(db, "retencionesGanancias")),
+        getDocs(collection(db, "escalaProfesional")),
+        getDoc(doc(db, "configuracion", "retencionesConfig")),
       ]);
       
       if (provSnap.exists()) {
@@ -139,8 +162,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       }
 
       if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
+      if (retConfigSnap.exists()) setRetencionesConfig(retConfigSnap.data());
       
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
+      setRetencionesGananciasData(retGanSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a, b) => a.codigo - b.codigo));
+      setEscalaProfesionalData(escProfSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as EscalaProfesional)).sort((a, b) => a.importeDesde - b.importeDesde));
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -158,7 +184,49 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const totalFacturas = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
   const totalAPagar = totalFacturas + (adelantoActivado ? montoAdelanto : 0);
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
-  
+  const watchCalcularRetencion = form.watch("calcularRetencion");
+
+    const baseImponiblePagoActual = useMemo(() => {
+        const totalGravadoFacturas = Object.keys(selectedFacturas).reduce((sum, id) => {
+            const factura = facturas.find(f => f.id === id);
+            return sum + (factura?.totalGravado || 0);
+        }, 0);
+        return totalGravadoFacturas + (adelantoActivado ? montoAdelanto : 0);
+    }, [selectedFacturas, facturas, adelantoActivado, montoAdelanto]);
+
+
+  const { retencionIIBB, retencionGanancias } = useMemo(() => {
+    if (!watchCalcularRetencion || !proveedor) {
+        return { retencionIIBB: 0, retencionGanancias: 0 };
+    }
+
+    const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
+        ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
+        : 0;
+
+    let ganancias = 0;
+    if (proveedor.retencionGanancias && totalAPagar > 0) {
+        const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+        const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
+
+        if (regimen && !tieneComprobanteC) {
+            const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+            const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
+            const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
+
+            if (excedente > 0) {
+                const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
+                const alicuota = regimen.inscripto / 100;
+                ganancias = baseDeCalculo * alicuota;
+            }
+        }
+    }
+    
+    return { retencionIIBB: iibb, retencionGanancias: ganancias };
+  }, [watchCalcularRetencion, proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, totalAPagar, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
+
+  const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
+
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
     if (!factura) return;
@@ -246,6 +314,17 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 proveedorId: proveedorId,
             });
         });
+        
+        // Guardar Retenciones
+        if (retencionIIBB > 0) {
+            const retencionIIBBRef = doc(collection(db, "RetencionPago"));
+            batch.set(retencionIIBBRef, { pagoId: reciboPagoRef.id, retencionId: "iibb", importe: retencionIIBB });
+        }
+        if (retencionGanancias > 0) {
+            const retencionGananciasRef = doc(collection(db, "RetencionPago"));
+            batch.set(retencionGananciasRef, { pagoId: reciboPagoRef.id, retencionId: "ganancias", importe: retencionGanancias });
+        }
+
 
         const configRef = doc(db, "configuracion", "numeracion");
         batch.update(configRef, { ultimoReciboCompra: nuevoNumeroRecibo });
@@ -314,8 +393,21 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             {totalAPagar > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <Card>
-                        <CardHeader><CardTitle>2. Forma de Pago</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>2. Retenciones y Forma de Pago</CardTitle></CardHeader>
                         <CardContent className="space-y-6">
+                             <FormField
+                                control={form.control}
+                                name="calcularRetencion"
+                                render={({ field }) => (
+                                    <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                                        <div className="space-y-0.5">
+                                            <FormLabel className="text-base">Calcular Retenciones</FormLabel>
+                                            <FormDescription>Activa para calcular retenciones de Ganancias e IIBB.</FormDescription>
+                                        </div>
+                                        <FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                                    </FormItem>
+                                )}
+                            />
                              <div className="space-y-2">
                                 <Label>Instrumentos de Pago</Label>
                                 <Table>
@@ -360,17 +452,21 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha del Pago</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                                 <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
                             </div>
-                            <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium border-t pt-4"><FormLabel className="text-sm">Total a Pagar:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención IIBB:</FormLabel><span>- {retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención Ganancias:</FormLabel><span>- {retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            
+                            <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{netoAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             
                             <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
-                                "text-destructive": Math.abs(totalInstrumentos - totalAPagar) > 0.01,
-                                "text-green-600": Math.abs(totalInstrumentos - totalAPagar) < 0.01,
+                                "text-destructive": Math.abs(totalInstrumentos - netoAPagar) > 0.01,
+                                "text-green-600": Math.abs(totalInstrumentos - netoAPagar) < 0.01,
                             })}>
                                 <FormLabel>Total Instrumentos:</FormLabel><span>{totalInstrumentos.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                             </div>
                          </CardContent>
                          <CardFooter>
-                            <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio || Math.abs(totalInstrumentos - totalAPagar) > 0.01} className="w-full">Confirmar y Guardar Pago</Button>
+                            <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio || Math.abs(totalInstrumentos - netoAPagar) > 0.01} className="w-full">Confirmar y Guardar Pago</Button>
                         </CardFooter>
                     </Card>
                 </div>
@@ -380,3 +476,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
