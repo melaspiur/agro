@@ -36,12 +36,11 @@ type FacturaPendiente = {
   numero: string;
   fecha: Timestamp;
   totalComprobante: number;
-  totalGravado: number;
   Aplicacion: number;
-  tipoComprobanteNombre: string;
 };
 
 // Zod Schemas
+const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
 const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
@@ -54,8 +53,8 @@ const detallePagoSchema = z.object({
   descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
 });
 
-
 const pagoSchemaBase = z.object({
+  proveedor: proveedorSchemaRef.nullable().refine(val => val !== null, "Debe seleccionar un proveedor"),
   fecha: z.date({ required_error: "La fecha es requerida" }),
   descripcionGeneral: z.string().max(50, "Máximo 50 caracteres.").optional(),
   detalles: z.array(detallePagoSchema).min(1, "Debe haber al menos un instrumento de pago"),
@@ -152,8 +151,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
-  const netoAPagar = totalAPagar;
-
+  
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
     if (!factura) return;
@@ -334,18 +332,17 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha del Pago</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                                 <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
                             </div>
-                            <div className="flex justify-between items-center font-medium"><FormLabel className="text-sm">Total Facturas:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{netoAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             
                             <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
-                                "text-destructive": Math.abs(totalInstrumentos - netoAPagar) > 0.01,
-                                "text-green-600": Math.abs(totalInstrumentos - netoAPagar) < 0.01,
+                                "text-destructive": Math.abs(totalInstrumentos - totalAPagar) > 0.01,
+                                "text-green-600": Math.abs(totalInstrumentos - totalAPagar) < 0.01,
                             })}>
                                 <FormLabel>Total Instrumentos:</FormLabel><span>{totalInstrumentos.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                             </div>
                          </CardContent>
                          <CardFooter>
-                            <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio || Math.abs(totalInstrumentos - netoAPagar) > 0.01} className="w-full">Confirmar y Guardar Pago</Button>
+                            <Button type="submit" loading={isSaving || loading} disabled={!activeEjercicio || Math.abs(totalInstrumentos - totalAPagar) > 0.01} className="w-full">Confirmar y Guardar Pago</Button>
                         </CardFooter>
                     </Card>
                 </div>
