@@ -7,7 +7,7 @@ import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
@@ -45,7 +45,7 @@ const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), 
 const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
 const detallePagoSchema = z.object({
-  cuenta: medioFinancieroSchemaRef.refine(val => val !== undefined, { message: "Debe seleccionar una cuenta." }),
+  cuenta: medioFinancieroSchemaRef,
   importe: z.coerce.number().positive("El importe debe ser mayor a 0."),
   chequeTerceros: z.string().optional(),
   chequePropio: z.string().optional(),
@@ -79,6 +79,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
 
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
+  const [montoAdelanto, setMontoAdelanto] = useState(0);
+  const [adelantoActivado, setAdelantoActivado] = useState(false);
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
 
@@ -116,7 +118,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         getDoc(doc(db, "configuracion", "numeracion")),
       ]);
       
-      if (provSnap.exists()) setProveedor({ id: provSnap.id, ...provSnap.data() } as Proveedor);
+      if (provSnap.exists()) {
+        const provData = { id: provSnap.id, ...provSnap.data() } as Proveedor;
+        setProveedor(provData);
+        form.setValue("proveedor", { id: provData.id, nombre: provData.nombre, cuit: provData.cuit });
+      }
       
       const facturasList: FacturaPendiente[] = [];
       facturasSnap.forEach(doc => {
@@ -142,14 +148,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     } finally {
       setLoading(false);
     }
-  }, [proveedorId, company, toast]);
+  }, [proveedorId, company, toast, form]);
 
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
+  const totalFacturas = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
+  const totalAPagar = totalFacturas + (adelantoActivado ? montoAdelanto : 0);
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
   
   const handleFacturaSelect = (id: string, checked: boolean) => {
@@ -179,6 +186,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }));
   };
 
+  const handleAdelantoCheck = (checked: boolean) => {
+      setAdelantoActivado(checked);
+      if(!checked) {
+          setMontoAdelanto(0);
+      }
+  }
+
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
     if (!company || !proveedor) return;
     const { db } = getFirebaseInstances(company);
@@ -198,7 +212,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
-            Aplicacion: totalAPagar, 
+            Aplicacion: totalFacturas, 
+            adelanto: (adelantoActivado ? montoAdelanto : 0),
         });
 
         data.detalles.forEach(detalle => {
@@ -279,6 +294,19 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 </TableRow>
                             )) : <TableRow><TableCell colSpan={6} className="h-24 text-center">No hay facturas pendientes.</TableCell></TableRow>}
                         </TableBody>
+                        <TableFooter>
+                            <TableRow>
+                                <TableCell><Checkbox checked={adelantoActivado} onCheckedChange={handleAdelantoCheck} /></TableCell>
+                                <TableCell>
+                                    <CurrencyInput 
+                                        value={montoAdelanto}
+                                        onChange={setMontoAdelanto}
+                                        disabled={!adelantoActivado}
+                                    />
+                                </TableCell>
+                                <TableCell colSpan={4} className="text-left font-medium">Adelanto a Proveedores</TableCell>
+                            </TableRow>
+                        </TableFooter>
                     </Table>
                 </CardContent>
             </Card>
