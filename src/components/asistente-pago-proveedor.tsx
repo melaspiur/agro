@@ -30,6 +30,8 @@ import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
 import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
+import jsPDF from "jspdf";
+import "jspdf-autotable";
 
 // Types
 type FacturaPendiente = {
@@ -181,9 +183,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     const q = query(
         collection(db, "ReciboPago"),
-        where("proveedorId", "==", proveedorId),
         where("fecha", ">=", inicioMes),
-        where("fecha", "<", fechaPago)
+        where("fecha", "<", fechaPago),
+        where("proveedorId", "==", proveedorId),
     );
     const snap = await getDocs(q);
     setPagosAnterioresMes(snap.docs.map(d => d.data() as PagoAnterior));
@@ -239,6 +241,48 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   }, [watchCalcularRetencion, proveedor, totalAPagar, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, pagosAnterioresMes]);
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
+
+  const generarPDFDebugGanancias = () => {
+    if (!proveedor || !watchCalcularRetencion) return;
+
+    const doc = new jsPDF();
+    doc.setFontSize(10);
+    doc.text("Debug - Cálculo Retención Ganancias", 14, 20);
+    doc.text(`Proveedor: ${proveedor.nombre} - ${proveedor.cuit}`, 14, 26);
+    doc.text(`Fecha de Pago: ${format(form.getValues("fecha"), 'dd/MM/yyyy')}`, 14, 32);
+
+    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
+    const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+    const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
+    const excedente = regimen ? baseAcumuladaMes - regimen.montoNoSujeto : 0;
+    const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
+    const alicuota = regimen ? regimen.inscripto / 100 : 0;
+    const retencionCalculada = baseDeCalculo * alicuota;
+
+    const pruebaAlicuota = alicuota * 100;
+    const pruebaBaseDeCalculo = 10 * baseDeCalculo;
+
+    const tableData = [
+      ["A. Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["B. Pagos Anteriores en el Mes", basePagosAnteriores.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["C. Base Acumulada del Mes (A + B)", baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["D. Monto No Sujeto a Retención", (regimen?.montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["E. Excedente Sujeto a Retención (C - D)", Math.max(0, excedente).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["F. Base de Cálculo (Menor entre A y E)", baseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["G. Alícuota", `${(regimen?.inscripto || 0)}%`],
+      ["H. Retención Calculada (F * G)", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["I. Prueba Alícuota", pruebaAlicuota.toString()],
+      ["J. Prueba Base de Cálculo", pruebaBaseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+    ];
+
+    (doc as any).autoTable({
+      head: [['Concepto', 'Valor']],
+      body: tableData,
+      startY: 40,
+    });
+    
+    doc.save(`debug-ret-gan-${proveedor.cuit}.pdf`);
+  }
 
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
@@ -387,7 +431,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 </TableRow>
                             )) : <TableRow><TableCell colSpan={6} className="h-24 text-center">No hay facturas pendientes.</TableCell></TableRow>}
                         </TableBody>
-                        <TableFooter>
+                         <TableFooter>
                             <TableRow>
                                 <TableCell><Checkbox checked={adelantoActivado} onCheckedChange={handleAdelantoCheck} /></TableCell>
                                 <TableCell>
@@ -460,7 +504,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                     </Card>
 
                     <Card>
-                         <CardHeader><CardTitle>3. Resumen del Recibo</CardTitle></CardHeader>
+                         <CardHeader>
+                            <div className="flex justify-between items-center">
+                                <CardTitle>3. Resumen del Recibo</CardTitle>
+                                {watchCalcularRetencion && (
+                                <Button type="button" variant="ghost" size="icon" onClick={generarPDFDebugGanancias}>
+                                    <HelpCircle className="h-5 w-5 text-muted-foreground" />
+                                </Button>
+                                )}
+                            </div>
+                         </CardHeader>
                          <CardContent className="space-y-4 text-lg">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha del Pago</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
