@@ -29,7 +29,6 @@ import { Calendar } from "@/components/ui/calendar";
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
 import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
-import type { EscalaProfesional } from "./escala-profesional-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 
 // Types
@@ -87,7 +86,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const { company } = useCompany();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
-  const [pagosAnterioresMes, setPagosAnterioresMes] = useState<PagoAnterior[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -100,8 +98,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [adelantoActivado, setAdelantoActivado] = useState(false);
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
-  const [retencionesGananciasData, setRetencionesGananciasData] = useState<RetencionGanancias[]>([]);
-  const [escalaProfesionalData, setEscalaProfesionalData] = useState<EscalaProfesional[]>([]);
   const [retencionesConfig, setRetencionesConfig] = useState<RetencionesConfig>({});
 
   // Form setup
@@ -129,15 +125,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retGanSnap, escProfSnap, retConfigSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
-        getDocs(collection(db, "retencionesGanancias")),
-        getDocs(collection(db, "escalaProfesional")),
         getDoc(doc(db, "configuracion", "retencionesConfig")),
       ]);
       
@@ -165,8 +159,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       if (retConfigSnap.exists()) setRetencionesConfig(retConfigSnap.data());
       
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
-      setRetencionesGananciasData(retGanSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a, b) => a.codigo - b.codigo));
-      setEscalaProfesionalData(escProfSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as EscalaProfesional)).sort((a, b) => a.importeDesde - b.importeDesde));
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -204,26 +196,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
         : 0;
 
-    let ganancias = 0;
-    if (proveedor.retencionGanancias && totalAPagar > 0) {
-        const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
-        const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
-
-        if (regimen && !tieneComprobanteC) {
-            const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-            const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
-            const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
-
-            if (excedente > 0) {
-                const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-                const alicuota = regimen.inscripto / 100;
-                ganancias = baseDeCalculo * alicuota;
-            }
-        }
-    }
+    const ganancias = baseImponiblePagoActual * 0.02; // Fixed 2% rate
     
     return { retencionIIBB: iibb, retencionGanancias: ganancias };
-  }, [watchCalcularRetencion, proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, totalAPagar, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
+  }, [watchCalcularRetencion, proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual]);
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
 
@@ -282,6 +258,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             total: totalAPagar,
             Aplicacion: totalFacturas, 
             adelanto: (adelantoActivado ? montoAdelanto : 0),
+            baseImponible: baseImponiblePagoActual,
         });
 
         data.detalles.forEach(detalle => {
