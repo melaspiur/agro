@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -131,17 +131,19 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    const q = query(
-        collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId),
-        where("fecha", ">=", inicioMes),
-        where("fecha", "<=", finMes)
-    );
-    const recibosDelMesSnap = await getDocs(q);
-
-    if (recibosDelMesSnap.empty) return [];
+    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
+    const recibosSnap = await getDocs(q);
     
-    const aplicacionPromises = recibosDelMesSnap.docs.map(reciboDoc => 
+    // Filter by date on the client side
+    const recibosDelMesSnap = recibosSnap.docs.filter(doc => {
+        const fecha = (doc.data().fecha as Timestamp).toDate();
+        return isWithinInterval(fecha, { start: inicioMes, end: finMes });
+    });
+
+
+    if (recibosDelMesSnap.length === 0) return [];
+    
+    const aplicacionPromises = recibosDelMesSnap.map(reciboDoc => 
         getDocs(query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id)))
     );
     const aplicacionesSnaps = await Promise.all(aplicacionPromises);
@@ -156,7 +158,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const facturasMap = new Map(facturasAnterioresDocs.map(doc => [doc.id, doc.data()]));
 
     const pagosDelMes: PagoAnterior[] = [];
-    recibosDelMesSnap.docs.forEach((reciboDoc, index) => {
+    recibosDelMesSnap.forEach((reciboDoc, index) => {
         const aplicaciones = aplicacionesSnaps[index];
         const baseImponibleRecibo = aplicaciones.docs.reduce((sum, appDoc) => {
             const facturaData = facturasMap.get(appDoc.data().facturaId);
@@ -597,5 +599,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
-
-    
