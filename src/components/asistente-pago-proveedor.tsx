@@ -32,7 +32,7 @@ import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog"
 import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
-import { RetencionGananciasFormDialog, RetencionGanancias } from "./retencion-ganancias-form-dialog";
+import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 
 
 // Types
@@ -168,13 +168,14 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retGananciasSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
+        getDocs(collection(db, "retencionesGanancias"))
       ]);
       
       if (provSnap.exists()) {
@@ -200,6 +201,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
 
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
+      setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
       
       const pagosAnteriores = await fetchPagosAnteriores();
       setPagosAnterioresMes(pagosAnteriores);
@@ -242,17 +244,24 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       return pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
   }, [pagosAnterioresMes]);
 
- const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
+  const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     if (!calcular || !proveedor) {
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
         return;
     }
-
+    
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+    if (!regimen) {
+        setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
+        return;
+    }
+    
+    const montoNoSujeto = regimen.montoNoSujeto;
     const baseAcumuladaMes = pagosAnterioresAcumulados + baseImponiblePagoActual;
-    const ganancias = baseAcumuladaMes; // As per user request
+    const retencionFinal = baseAcumuladaMes - montoNoSujeto;
 
-    setRetencionesCalculadas({ iibb: 0, ganancias: Math.max(0, ganancias) });
-}, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados]);
+    setRetencionesCalculadas({ iibb: 0, ganancias: Math.max(0, retencionFinal) });
+  }, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados, retencionesGananciasData]);
 
 
   useEffect(() => {
@@ -528,6 +537,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                         <TableRow><TableCell>Base Imponible Pago Actual</TableCell><TableCell className="text-right">{baseImponiblePagoActual.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                         <TableRow><TableCell>Pagos Anteriores en el Mes</TableCell><TableCell className="text-right">{pagosAnterioresAcumulados.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                         <TableRow className="font-bold"><TableCell>Base Acumulada del Mes</TableCell><TableCell className="text-right">{(baseImponiblePagoActual + pagosAnterioresAcumulados).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
+                        <TableRow className="font-bold border-t"><TableCell>Monto No Sujeto a Retención</TableCell><TableCell className="text-right">{retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias)?.montoNoSujeto.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
+                         <TableRow className="font-bold text-destructive text-lg"><TableCell>TOTAL RETENCIÓN</TableCell><TableCell className="text-right">{retencionesCalculadas.ganancias.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                     </TableBody>
                 </Table>
             <AlertDialogFooter>
