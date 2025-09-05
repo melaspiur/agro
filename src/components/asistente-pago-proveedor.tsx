@@ -188,21 +188,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(fechaPago);
     const finMes = endOfMonth(fechaPago);
     
-    // Simplified query to avoid index error
     const q = query(
         collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId)
+        where("proveedorId", "==", proveedorId),
+        where("fecha", ">=", Timestamp.fromDate(inicioMes)),
+        where("fecha", "<", Timestamp.fromDate(fechaPago)) // Use < to exclude the current payment date
     );
     const snap = await getDocs(q);
 
-    // Client-side filtering
-    const pagosDelMes = snap.docs
-        .map(d => d.data() as PagoAnterior)
-        .filter(p => {
-            const fechaRecibo = p.fecha.toDate();
-            return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
-        });
-
+    const pagosDelMes = snap.docs.map(d => d.data() as PagoAnterior);
     setPagosAnterioresMes(pagosDelMes);
 
   }, [company, proveedorId]);
@@ -244,10 +238,12 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
         : 0;
 
     let ganancias = 0;
-    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
-    const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+    
+    const esRegimenBienesYComprobanteC = proveedor.retencionGanancias === 78 && 
+        Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
 
-    if (regimen && !tieneComprobanteC) {
+    if (regimen && !esRegimenBienesYComprobanteC) {
         const alicuota = proveedor.condicionGanancias === 'Inscripto' 
             ? regimen.inscripto 
             : regimen.noInscripto;
@@ -258,10 +254,10 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
         
         let baseDeCalculo = 0;
         if (baseAcumuladaMes > montoNoSujeto) {
-            if (pagosAnterioresAcum >= montoNoSujeto) {
-                baseDeCalculo = baseImponiblePagoActual;
-            } else {
+            if (pagosAnterioresAcum < montoNoSujeto) {
                 baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
+            } else {
+                baseDeCalculo = baseImponiblePagoActual;
             }
         }
         
@@ -295,54 +291,6 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
   const { iibb: retencionIIBB, ganancias: retencionGanancias } = retencionesCalculadas;
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
-
-  const generarPDFDebugGanancias = () => {
-    if (!proveedor || !form.getValues('calcularRetencion')) return;
-
-    const doc = new jsPDF();
-    doc.setFontSize(10);
-    doc.text("Debug - Cálculo Retención Ganancias", 14, 20);
-    doc.text(`Proveedor: ${proveedor.nombre} - ${proveedor.cuit}`, 14, 26);
-    doc.text(`Fecha de Pago: ${format(form.getValues("fecha"), 'dd/MM/yyyy')}`, 14, 32);
-
-    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
-    const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-    const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcum;
-    const montoNoSujeto = regimen?.montoNoSujeto || 0;
-    
-    const alicuota = regimen
-    ? (proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto)
-    : 0;
-
-     let baseDeCalculoDetallado = 0;
-    if (baseAcumuladaMes > montoNoSujeto) {
-        if (pagosAnterioresAcum >= montoNoSujeto) {
-            baseDeCalculoDetallado = baseImponiblePagoActual;
-        } else {
-            baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
-        }
-    }
-    
-    const retencionCalculadaFinal = Math.max(0, baseDeCalculoDetallado) * (alicuota / 100);
-
-    const tableData = [
-      ["Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Pagos Anteriores en el Mes", pagosAnterioresAcum.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Base Acumulada del Mes", baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Monto No Sujeto a Retención", montoNoSujeto.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Base de Cálculo Detallada", baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Alícuota Aplicable", `${alicuota}%`],
-      ["Retención Final Calculada", retencionCalculadaFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-    ];
-
-    (doc as any).autoTable({
-      head: [['Concepto', 'Valor']],
-      body: tableData,
-      startY: 40,
-    });
-    
-    doc.save(`debug-ret-gan-${proveedor.cuit}.pdf`);
-  }
 
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
@@ -454,8 +402,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
 
   if (loading) return <Loader />;
   
-  const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
-  
+  const regimenGanancias = retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias);
   const alicuotaGanancias = regimenGanancias && proveedor 
     ? (proveedor.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto)
     : 0;
@@ -466,15 +413,15 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
   
     let baseDeCalculoDetallado = 0;
     if (baseAcumuladaMes > montoNoSujeto) {
-        if (basePagosAnteriores >= montoNoSujeto) {
-            baseDeCalculoDetallado = baseImponiblePagoActual;
-        } else {
+        if (basePagosAnteriores < montoNoSujeto) {
             baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
+        } else {
+            baseDeCalculoDetallado = baseImponiblePagoActual;
         }
     }
 
 
-  const retencionFinal = retencionesCalculadas.ganancias;
+  const retencionFinal = Math.max(0, baseDeCalculoDetallado) * (alicuotaGanancias / 100);
 
 
   return (
@@ -582,7 +529,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
                             <div className="flex justify-between items-center">
                                 <CardTitle>3. Resumen del Recibo</CardTitle>
                                 {form.getValues('calcularRetencion') && (
-                                <Button type="button" variant="ghost" size="icon" onClick={generarPDFDebugGanancias}>
+                                <Button type="button" variant="ghost" size="icon" onClick={() => setIsRetencionInfoDialogOpen(true)}>
                                     <HelpCircle className="h-5 w-5 text-muted-foreground" />
                                 </Button>
                                 )}
@@ -625,6 +572,14 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
         </AlertDialogHeader>
         <div className="text-sm space-y-2">
             <div className="flex justify-between">
+                <span className="text-muted-foreground">Base Imponible del Pago Actual:</span>
+                <span className="font-medium">{baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+            <div className="flex justify-between">
+                <span className="text-muted-foreground">Pagos Anteriores en el Mes:</span>
+                <span className="font-medium">{basePagosAnteriores.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+            <div className="flex justify-between">
                 <span className="text-muted-foreground">Base Acumulada del Mes:</span>
                 <span className="font-medium">{baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
@@ -632,8 +587,8 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
                 <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
                 <span className="font-medium">{(montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
-            <div className="flex justify-between">
-                <span className="text-muted-foreground">Base de Cálculo:</span>
+             <div className="flex justify-between">
+                <span className="text-muted-foreground">Base de Cálculo Detallada:</span>
                 <span className="font-medium">{baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
              <div className="flex justify-between">

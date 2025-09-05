@@ -141,7 +141,7 @@ export function RetencionGananciasFormDialog({ open, onOpenChange, onSave, reten
                 <FormItem>
                   <FormLabel>Inscripto (%)</FormLabel>
                   <FormControl>
-                    <CurrencyInput value={field.value} onChange={field.onChange} />
+                    <Input type="number" placeholder="0" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -154,7 +154,7 @@ export function RetencionGananciasFormDialog({ open, onOpenChange, onSave, reten
                 <FormItem>
                   <FormLabel>No Inscripto (%)</FormLabel>
                   <FormControl>
-                    <CurrencyInput value={field.value} onChange={field.onChange} />
+                     <Input type="number" placeholder="0" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
