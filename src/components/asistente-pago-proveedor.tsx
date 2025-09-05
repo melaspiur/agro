@@ -18,7 +18,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, PlusCircle, Trash2, HelpCircle } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2, HelpCircle, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,7 +26,8 @@ import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { AsistenteAplicacionPago } from "@/components/asistente-aplicacion-pago";
+import jsPDF from "jspdf";
+import "jspdf-autotable";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
@@ -34,7 +35,6 @@ import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
-
 
 // Types
 type FacturaPendiente = {
@@ -51,6 +51,14 @@ type PagoAnterior = {
     id: string;
     fecha: Date;
     baseImponible: number;
+};
+
+type DatosEmpresa = {
+    nombre?: string;
+    cuit?: string;
+    domicilio?: string;
+    localidad?: string;
+    provincia?: string;
 };
 
 // Zod Schemas
@@ -89,6 +97,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeEjercicio, setActiveEjercicio] = useState<Ejercicio | null>(null);
+  const [datosEmpresa, setDatosEmpresa] = useState<DatosEmpresa | null>(null);
   
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
 
@@ -105,7 +114,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [calcularRetencionesGanancias, setCalcularRetencionesGanancias] = useState(false);
   const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
 
-  const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
   const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
 
@@ -189,7 +197,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap, empresaSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
@@ -197,7 +205,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
         getDoc(doc(db, "configuracion", "retencionesConfig")),
-        getDocs(collection(db, "retencionesGanancias"))
+        getDocs(collection(db, "retencionesGanancias")),
+        getDoc(doc(db, "configuracion", "datosEmpresa"))
       ]);
       
       if (provSnap.exists()) {
@@ -223,6 +232,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       if (retConfigSnap.exists()) {
           setIsAgenteRetencionIIBB(retConfigSnap.data().obligadoARetenerIIBB || false);
           setCalcularRetencionIIBB(retConfigSnap.data().obligadoARetenerIIBB || false);
+      }
+      
+      if(empresaSnap.exists()) {
+        setDatosEmpresa(empresaSnap.data() as DatosEmpresa);
       }
 
       if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
@@ -323,7 +336,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     calcularRetencionesGanancias,
     toast
 ]);
-
 
 
   useEffect(() => {
@@ -450,6 +462,62 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
   }
 
+  const handlePrintIIBB = () => {
+    if (!proveedor || !datosEmpresa) return;
+    
+    const docPdf = new jsPDF();
+    docPdf.setFontSize(16);
+    docPdf.text("Certificado de Retención", 105, 20, { align: 'center' });
+    docPdf.setFontSize(10);
+    docPdf.text(`Fecha: ${format(form.getValues('fecha'), 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
+    docPdf.text(`Comprobante Nro: ${String(ultimoRecibo + 1).padStart(8, '0')}`, 190, 25, { align: 'right' });
+    docPdf.setFontSize(12);
+    docPdf.text("Agente de Retención", 14, 40);
+    docPdf.setFontSize(10);
+    docPdf.text(`Razón Social: ${datosEmpresa.nombre}`, 14, 48);
+    docPdf.text(`CUIT: ${datosEmpresa.cuit}`, 14, 53);
+    docPdf.text(`Domicilio: ${datosEmpresa.domicilio} - ${datosEmpresa.localidad}, ${datosEmpresa.provincia}`, 14, 58);
+    docPdf.setFontSize(12);
+    docPdf.text("Sujeto Retenido", 105, 40);
+    docPdf.setFontSize(10);
+    docPdf.text(`Razón Social: ${proveedor.nombre}`, 105, 48);
+    docPdf.text(`CUIT: ${proveedor.cuit}`, 105, 53);
+    docPdf.text(`Domicilio: ${proveedor.domicilio} - ${proveedor.localidad}, ${proveedor.provincia}`, 105, 58);
+    docPdf.setLineWidth(0.5);
+    docPdf.line(14, 65, 196, 65);
+    docPdf.setFontSize(10);
+    docPdf.text(`En nuestro carácter de Agentes de Retención de Ingresos Brutos, dejamos constancia que hemos retenido la suma de ${retencionesCalculadas.iibb.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`, 14, 75, { maxWidth: 182 });
+    docPdf.setFontSize(12);
+    docPdf.text(`TOTAL RETENIDO: ${retencionesCalculadas.iibb.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`, 196, 100, { align: 'right' });
+    docPdf.save(`retencion-iibb-${proveedor.cuit}-${ultimoRecibo + 1}.pdf`);
+  };
+
+  const handlePrintGanancias = () => {
+    if(!proveedor) return;
+    const docPdf = new jsPDF();
+    docPdf.text("Detalle de Retención de Ganancias", 14, 16);
+    docPdf.setFontSize(10);
+    docPdf.text(`Proveedor: ${proveedor.nombre}`, 14, 22);
+    docPdf.text(`Fecha: ${format(form.getValues('fecha'), 'dd/MM/yyyy')}`, 14, 28);
+    
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+
+    (docPdf as any).autoTable({
+        head: [['Concepto', 'Importe']],
+        body: [
+            ['Base Imponible Pago Actual', baseImponiblePagoActual.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})],
+            ['Pagos Anteriores en el Mes', pagosAnterioresAcumulados.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})],
+            ['Base Acumulada del Mes', (baseImponiblePagoActual + pagosAnterioresAcumulados).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})],
+            [`Monto No Sujeto a Retención (${periodosDeduccion} período/s)`, `-${((regimen?.montoNoSujeto || 0) * periodosDeduccion).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}`],
+            ['Alícuota Aplicada', `${regimen?.inscripto || 0}%`],
+        ],
+        foot: [['TOTAL RETENIDO', retencionesCalculadas.ganancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })]],
+        startY: 35,
+        footStyles: { fillColor: [22, 163, 74], textColor: 255, fontStyle: 'bold' }
+    });
+
+    docPdf.save(`retencion-ganancias-${proveedor.cuit}-${ultimoRecibo + 1}.pdf`);
+};
 
   if (loading) return <Loader />;
 
@@ -557,7 +625,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                             Retención IIBB:
                                         </Label>
                                     </div>
-                                    <span className="text-destructive">{(retencionesCalculadas.iibb || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                                    <div className="flex items-center gap-1">
+                                      <Button variant="ghost" size="icon" type="button" className="h-6 w-6 text-destructive" onClick={handlePrintIIBB} disabled={retencionesCalculadas.iibb <= 0}>
+                                        <FileText className="h-4 w-4"/>
+                                      </Button>
+                                      <span className="text-destructive">{(retencionesCalculadas.iibb || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                                    </div>
                                 </div>
                             )}
                             <div className="flex items-center justify-between font-medium">
@@ -580,6 +653,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                     <Button variant="ghost" size="icon" type="button" className="h-5 w-5" onClick={() => setShowGananciasHelp(true)} disabled={!calcularRetencionesGanancias}>
                                         <HelpCircle className="h-4 w-4" />
                                     </Button>
+                                    <Button variant="ghost" size="icon" type="button" className="h-6 w-6 text-destructive" onClick={handlePrintGanancias} disabled={retencionesCalculadas.ganancias <= 0}>
+                                        <FileText className="h-4 w-4"/>
+                                      </Button>
                                     <span className="text-destructive">{(retencionesCalculadas.ganancias || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                                 </div>
                             </div>
