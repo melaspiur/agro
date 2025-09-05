@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -24,6 +24,8 @@ import { FileDown, FileText } from "lucide-react";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
+import { Combobox } from "@/components/ui/combobox";
+import type { Almacen } from "@/components/almacen-form-dialog";
 
 type ReportData = {
     articuloId: string;
@@ -41,6 +43,7 @@ const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
   todosLosPeriodos: z.boolean().default(false),
   valorizado: z.boolean().default(false),
+  almacenId: z.string().optional(),
 }).refine(data => {
     if (!data.todosLosPeriodos) {
         return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
@@ -60,6 +63,8 @@ export default function SaldosArticulosPage() {
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
     const { company } = useCompany();
+    const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+    const [loadingAlmacenes, setLoadingAlmacenes] = useState(true);
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
@@ -67,8 +72,28 @@ export default function SaldosArticulosPage() {
             periodo: format(new Date(), "MM/yyyy"),
             todosLosPeriodos: false,
             valorizado: false,
+            almacenId: "",
         },
     });
+    
+    const fetchAlmacenes = useCallback(async () => {
+        if (!company) return;
+        const { db } = getFirebaseInstances(company);
+        setLoadingAlmacenes(true);
+        try {
+            const almacenesSnap = await getDocs(collection(db, "almacenes"));
+            setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
+        } catch (error) {
+            toast({ title: "Error", description: "No se pudieron cargar los almacenes.", variant: "destructive" });
+        } finally {
+            setLoadingAlmacenes(false);
+        }
+    }, [company, toast]);
+    
+    useEffect(() => {
+        fetchAlmacenes();
+    }, [fetchAlmacenes]);
+
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
@@ -87,7 +112,11 @@ export default function SaldosArticulosPage() {
 
             if (!comprasSnap.empty) {
                 const compraIds = comprasSnap.docs.map(doc => doc.id);
-                const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId', db);
+                let detallesCompraQuery = query(collection(db, 'DetalleCompra'), where('compraId', 'in', compraIds));
+                if(data.almacenId) {
+                    detallesCompraQuery = query(detallesCompraQuery, where('almacenId', '==', data.almacenId));
+                }
+                const detallesCompraSnap = await getDocs(detallesCompraQuery);
 
                 detallesCompraSnap.forEach(doc => {
                     const detalle = doc.data();
@@ -109,7 +138,11 @@ export default function SaldosArticulosPage() {
             
             if (!ventasSnap.empty) {
                 const ventaIds = ventasSnap.docs.map(doc => doc.id);
-                const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId', db);
+                 let detallesVentaQuery = query(collection(db, 'DetalleVenta'), where('ventaId', 'in', ventaIds));
+                if(data.almacenId) {
+                    detallesVentaQuery = query(detallesVentaQuery, where('almacenId', '==', data.almacenId));
+                }
+                const detallesVentaSnap = await getDocs(detallesVentaQuery);
 
                 detallesVentaSnap.forEach(doc => {
                     const detalle = doc.data();
@@ -133,7 +166,7 @@ export default function SaldosArticulosPage() {
             setReportData(dataList);
             
             if(dataList.length === 0) {
-                 toast({ title: "Sin resultados", description: `No se encontraron movimientos de artículos para el período ${data.periodo}.` });
+                 toast({ title: "Sin resultados", description: `No se encontraron movimientos de artículos para los filtros seleccionados.` });
             }
 
         } catch (error) {
@@ -236,7 +269,27 @@ export default function SaldosArticulosPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-6 items-end">
+                     <FormField
+                        control={form.control}
+                        name="almacenId"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>Almacén</FormLabel>
+                            <FormControl>
+                               <Combobox
+                                    options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    placeholder={loadingAlmacenes ? "Cargando..." : "Todos los Almacenes"}
+                                    notfoundtext="No se encontraron almacenes."
+                                    disabled={loadingAlmacenes}
+                                />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                    />
                     <FormField
                         control={form.control}
                         name="periodo"
@@ -352,5 +405,3 @@ export default function SaldosArticulosPage() {
     </div>
   );
 }
-
-    
