@@ -116,6 +116,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
   const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
+  const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
 
 
   // Form setup
@@ -688,7 +689,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <AlertDialogCancel onClick={onFinish}>Cerrar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                      setShowAsistenteDialog(false);
-                     onFinish();
+                     // setView('asistente'); // This will be handled by the parent
+                     onFinish(); // Notify parent to handle the view change or re-fetch
                 }}>
                     Aceptar
                 </AlertDialogAction>
@@ -706,7 +708,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                         <TableRow><TableCell>Pagos Anteriores en el Mes</TableCell><TableCell className="text-right">{pagosAnterioresAcumulados.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                         <TableRow className="font-bold border-t"><TableCell>Base Acumulada del Mes</TableCell><TableCell className="text-right">{(baseImponiblePagoActual + pagosAnterioresAcumulados).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                         <TableRow className="font-bold"><TableCell>Monto No Sujeto a Retención ({periodosDeduccion} {periodosDeduccion > 1 ? 'períodos' : 'período'})</TableCell><TableCell className="text-right">{((retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias)?.montoNoSujeto || 0) * periodosDeduccion).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
-                        <TableRow className="font-bold text-lg text-destructive"><TableCell>TOTAL RETENCIÓN</TableCell><TableCell className="text-right">{retencionesCalculadas.ganancias.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
+                        <TableRow className="font-bold text-lg text-destructive"><TableCell>TOTAL RETENCIÓN</TableCell><TableCell className="text-right">{retencionesCalculadas.ganancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</TableCell></TableRow>
                     </TableBody>
                 </Table>
             <AlertDialogFooter>
