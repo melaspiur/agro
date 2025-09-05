@@ -258,6 +258,13 @@ export default function SaldosArticulosPage() {
     
     const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
     const watchValorizado = form.watch("valorizado");
+    const watchAlmacenId = form.watch("almacenId");
+
+    const selectedAlmacenName = useMemo(() => {
+        if (!watchAlmacenId) return "Todos";
+        const almacen = almacenes.find(a => a.id === watchAlmacenId);
+        return almacen ? `${almacen.codigo} - ${almacen.nombre}` : "Todos";
+    }, [watchAlmacenId, almacenes]);
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -352,9 +359,14 @@ export default function SaldosArticulosPage() {
       {showReport && (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>
-                    Saldos por Artículo - Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
-                </CardTitle>
+                <div>
+                    <CardTitle>
+                        Saldos por Artículo
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground mt-1">
+                        Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')} | Almacén: {selectedAlmacenName}
+                    </p>
+                </div>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}>
                         <FileText className="mr-2 h-4 w-4" />
