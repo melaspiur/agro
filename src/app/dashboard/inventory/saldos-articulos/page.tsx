@@ -26,6 +26,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
 import { Combobox } from "@/components/ui/combobox";
 import type { Almacen } from "@/components/almacen-form-dialog";
+import type { Categoria } from "@/components/categoria-form-dialog";
+import { Articulo } from "@/components/articulo-form-dialog";
+
 
 type ReportData = {
     articuloId: string;
@@ -44,6 +47,7 @@ const formSchema = z.object({
   todosLosPeriodos: z.boolean().default(false),
   valorizado: z.boolean().default(false),
   almacenId: z.string().optional(),
+  categoriaId: z.string().optional(),
 }).refine(data => {
     if (!data.todosLosPeriodos) {
         return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
@@ -65,6 +69,8 @@ export default function SaldosArticulosPage() {
     const { company } = useCompany();
     const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
     const [loadingAlmacenes, setLoadingAlmacenes] = useState(true);
+    const [categorias, setCategorias] = useState<Categoria[]>([]);
+    const [loadingCategorias, setLoadingCategorias] = useState(true);
 
     const form = useForm<FormData>({
         resolver: zodResolver(formSchema),
@@ -73,26 +79,33 @@ export default function SaldosArticulosPage() {
             todosLosPeriodos: false,
             valorizado: false,
             almacenId: "",
+            categoriaId: "",
         },
     });
     
-    const fetchAlmacenes = useCallback(async () => {
+    const fetchDependencies = useCallback(async () => {
         if (!company) return;
         const { db } = getFirebaseInstances(company);
         setLoadingAlmacenes(true);
+        setLoadingCategorias(true);
         try {
-            const almacenesSnap = await getDocs(collection(db, "almacenes"));
+            const [almacenesSnap, categoriasSnap] = await Promise.all([
+                getDocs(collection(db, "almacenes")),
+                getDocs(collection(db, "categorias"))
+            ]);
             setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
+            setCategorias(categoriasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Categoria)).sort((a,b) => a.codigo - b.codigo));
         } catch (error) {
-            toast({ title: "Error", description: "No se pudieron cargar los almacenes.", variant: "destructive" });
+            toast({ title: "Error", description: "No se pudieron cargar los filtros.", variant: "destructive" });
         } finally {
             setLoadingAlmacenes(false);
+            setLoadingCategorias(false);
         }
     }, [company, toast]);
     
     useEffect(() => {
-        fetchAlmacenes();
-    }, [fetchAlmacenes]);
+        fetchDependencies();
+    }, [fetchDependencies]);
 
 
     const onSubmit = async (data: FormData) => {
@@ -103,6 +116,24 @@ export default function SaldosArticulosPage() {
         setReportData([]);
         try {
             const saldos: Record<string, Omit<ReportData, 'articuloId'>> = {};
+            
+            let articulosQuery = collection(db, "articulos");
+            if (data.categoriaId) {
+                articulosQuery = query(articulosQuery, where("categoriaId", "==", data.categoriaId));
+            }
+            const articulosSnap = await getDocs(articulosQuery);
+            const articulosFiltrados = articulosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo));
+            const articulosFiltradosIds = articulosFiltrados.map(a => a.id!);
+            
+            if (articulosFiltradosIds.length === 0) {
+                toast({ title: "Sin Artículos", description: "No se encontraron artículos para la categoría seleccionada."});
+                setLoading(false);
+                return;
+            }
+
+            articulosFiltrados.forEach(art => {
+                saldos[art.id!] = { articuloCodigo: art.codigo, articuloNombre: art.nombre, entradas: 0, salidas: 0, saldo: 0, valorEntradas: 0, valorSalidas: 0, valorSaldo: 0 };
+            });
 
             // Compras (Entradas)
             const comprasQuery = data.todosLosPeriodos 
@@ -112,7 +143,7 @@ export default function SaldosArticulosPage() {
 
             if (!comprasSnap.empty) {
                 const compraIds = comprasSnap.docs.map(doc => doc.id);
-                let detallesCompraQuery = query(collection(db, 'DetalleCompra'), where('compraId', 'in', compraIds));
+                let detallesCompraQuery = query(collection(db, 'DetalleCompra'), where('compraId', 'in', compraIds), where('articuloId', 'in', articulosFiltradosIds));
                 if(data.almacenId) {
                     detallesCompraQuery = query(detallesCompraQuery, where('almacenId', '==', data.almacenId));
                 }
@@ -120,10 +151,7 @@ export default function SaldosArticulosPage() {
 
                 detallesCompraSnap.forEach(doc => {
                     const detalle = doc.data();
-                    if (detalle.articuloId) {
-                        if (!saldos[detalle.articuloId]) {
-                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0, valorEntradas: 0, valorSalidas: 0, valorSaldo: 0 };
-                        }
+                    if (detalle.articuloId && saldos[detalle.articuloId]) {
                         saldos[detalle.articuloId].entradas += detalle.cantidad || 0;
                         saldos[detalle.articuloId].valorEntradas += (detalle.cantidad || 0) * (detalle.unitario || 0);
                     }
@@ -138,7 +166,7 @@ export default function SaldosArticulosPage() {
             
             if (!ventasSnap.empty) {
                 const ventaIds = ventasSnap.docs.map(doc => doc.id);
-                 let detallesVentaQuery = query(collection(db, 'DetalleVenta'), where('ventaId', 'in', ventaIds));
+                 let detallesVentaQuery = query(collection(db, 'DetalleVenta'), where('ventaId', 'in', ventaIds), where('articuloId', 'in', articulosFiltradosIds));
                 if(data.almacenId) {
                     detallesVentaQuery = query(detallesVentaQuery, where('almacenId', '==', data.almacenId));
                 }
@@ -146,10 +174,7 @@ export default function SaldosArticulosPage() {
 
                 detallesVentaSnap.forEach(doc => {
                     const detalle = doc.data();
-                     if (detalle.articuloId) {
-                        if (!saldos[detalle.articuloId]) {
-                            saldos[detalle.articuloId] = { articuloCodigo: detalle.articuloCodigo, articuloNombre: detalle.articuloNombre, entradas: 0, salidas: 0, saldo: 0, valorEntradas: 0, valorSalidas: 0, valorSaldo: 0 };
-                        }
+                     if (detalle.articuloId && saldos[detalle.articuloId]) {
                         saldos[detalle.articuloId].salidas += detalle.cantidad || 0;
                          saldos[detalle.articuloId].valorSalidas += (detalle.cantidad || 0) * (detalle.unitario || 0);
                     }
@@ -259,12 +284,19 @@ export default function SaldosArticulosPage() {
     const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
     const watchValorizado = form.watch("valorizado");
     const watchAlmacenId = form.watch("almacenId");
+    const watchCategoriaId = form.watch("categoriaId");
 
     const selectedAlmacenName = useMemo(() => {
         if (!watchAlmacenId) return "Todos";
         const almacen = almacenes.find(a => a.id === watchAlmacenId);
         return almacen ? `${almacen.codigo} - ${almacen.nombre}` : "Todos";
     }, [watchAlmacenId, almacenes]);
+
+    const selectedCategoriaName = useMemo(() => {
+        if (!watchCategoriaId) return "Todas";
+        const categoria = categorias.find(c => c.id === watchCategoriaId);
+        return categoria ? `${categoria.codigo} - ${categoria.nombre}` : "Todas";
+    }, [watchCategoriaId, categorias]);
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -276,7 +308,7 @@ export default function SaldosArticulosPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 items-end">
                      <FormField
                         control={form.control}
                         name="almacenId"
@@ -291,6 +323,26 @@ export default function SaldosArticulosPage() {
                                     placeholder={loadingAlmacenes ? "Cargando..." : "Todos los Almacenes"}
                                     notfoundtext="No se encontraron almacenes."
                                     disabled={loadingAlmacenes}
+                                />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name="categoriaId"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>Categoría</FormLabel>
+                            <FormControl>
+                               <Combobox
+                                    options={categorias.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    placeholder={loadingCategorias ? "Cargando..." : "Todas las Categorías"}
+                                    notfoundtext="No se encontraron categorías."
+                                    disabled={loadingCategorias}
                                 />
                             </FormControl>
                             <FormMessage />
@@ -323,7 +375,7 @@ export default function SaldosArticulosPage() {
                             </FormControl>
                             <div className="space-y-1 leading-none">
                                 <FormLabel>
-                                Incluir todos los períodos
+                                Todos los períodos
                                 </FormLabel>
                             </div>
                             </FormItem>
@@ -364,7 +416,7 @@ export default function SaldosArticulosPage() {
                         Saldos por Artículo
                     </CardTitle>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')} | Almacén: {selectedAlmacenName}
+                        Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')} | Almacén: {selectedAlmacenName} | Categoría: {selectedCategoriaName}
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -417,3 +469,5 @@ export default function SaldosArticulosPage() {
     </div>
   );
 }
+
+    
