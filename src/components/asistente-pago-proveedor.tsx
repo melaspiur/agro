@@ -26,6 +26,7 @@ import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { AsistenteAplicacionPago } from "@/components/asistente-aplicacion-pago";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
@@ -259,8 +260,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const montoNoSujeto = regimen.montoNoSujeto;
     const baseAcumuladaMes = pagosAnterioresAcumulados + baseImponiblePagoActual;
     const retencionFinal = baseAcumuladaMes - montoNoSujeto;
-
-    setRetencionesCalculadas({ iibb: 0, ganancias: Math.max(0, retencionFinal) });
+    
+    const gananciaCalculada = retencionFinal > 0 
+      ? retencionFinal * (regimen.inscripto / 100) 
+      : 0;
+      
+    setRetencionesCalculadas({ iibb: 0, ganancias: gananciaCalculada });
   }, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados, retencionesGananciasData]);
 
 
