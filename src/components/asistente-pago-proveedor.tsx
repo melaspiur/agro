@@ -16,7 +16,7 @@ import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon, HelpCircle, PlusCircle, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,6 @@ import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { FormDescription } from "./ui/form";
 
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
@@ -236,7 +235,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         : 0;
 
     let ganancias = 0;
-    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
 
     if (regimen && !tieneComprobanteC) {
@@ -247,7 +246,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         if (excedente > 0) {
             const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
             let alicuota;
-            if(proveedor.condicionGanancias === 'Inscripto') {
+            if (proveedor.condicionGanancias === 'Inscripto') {
                 alicuota = regimen.inscripto;
             } else {
                 alicuota = regimen.noInscripto;
@@ -292,7 +291,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.text(`Proveedor: ${proveedor.nombre} - ${proveedor.cuit}`, 14, 26);
     doc.text(`Fecha de Pago: ${format(form.getValues("fecha"), 'dd/MM/yyyy')}`, 14, 32);
 
-    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
     const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
     const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
     const excedente = regimen ? baseAcumuladaMes - regimen.montoNoSujeto : 0;
@@ -437,7 +436,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   if (loading) return <Loader />;
   
-  const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
+  const regimenGanancias = retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias);
   const alicuotaGanancias = regimenGanancias ? (proveedor?.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto) : 0;
   const calculoEjemplo = baseImponiblePagoActual * (alicuotaGanancias / 100);
   const calculoDetallado = Math.max(0, baseImponiblePagoActual - (regimenGanancias?.montoNoSujeto || 0)) * (alicuotaGanancias / 100);
