@@ -179,16 +179,23 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const { db } = getFirebaseInstances(company);
     
     const inicioMes = startOfMonth(fechaPago);
-    const finMes = endOfMonth(fechaPago);
-
+    
+    // Simplified query to avoid composite index
     const q = query(
         collection(db, "ReciboPago"),
-        where("fecha", ">=", inicioMes),
-        where("fecha", "<", fechaPago),
-        where("proveedorId", "==", proveedorId),
+        where("proveedorId", "==", proveedorId)
     );
     const snap = await getDocs(q);
-    setPagosAnterioresMes(snap.docs.map(d => d.data() as PagoAnterior));
+
+    // Client-side filtering
+    const pagosDelPeriodo = snap.docs
+        .map(d => d.data() as PagoAnterior)
+        .filter(pago => {
+            const fechaRecibo = pago.fecha.toDate();
+            return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
+        });
+
+    setPagosAnterioresMes(pagosDelPeriodo);
   }, [company, proveedorId]);
 
   useEffect(() => {
@@ -270,7 +277,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       ["E. Excedente Sujeto a Retención (C - D)", Math.max(0, excedente).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["F. Base de Cálculo (Menor entre A y E)", baseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["G. Alícuota", `${(regimen?.inscripto || 0)}%`],
-      ["H. Retención Calculada (F * G)", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["H. Retención Calculada", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["I. Prueba Alícuota", pruebaAlicuota.toString()],
       ["J. Prueba Base de Cálculo", pruebaBaseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
     ];
@@ -543,3 +550,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
+
+    
