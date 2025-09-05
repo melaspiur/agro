@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,6 @@ import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { fetchDocsInBatches } from "@/lib/utils";
 
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
@@ -188,11 +187,18 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(fechaPago);
     const finMes = endOfMonth(fechaPago);
     
+    // Simplificamos la consulta para evitar problemas de índices
     const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
     
     const pagosDelMes = snap.docs
-        .map(d => d.data() as PagoAnterior)
+        .map(d => {
+             const data = d.data();
+             return {
+                 fecha: data.fecha,
+                 baseImponible: data.baseImponible || 0 // Aseguramos que baseImponible exista
+             }
+        })
         .filter(pago => {
             const fechaRecibo = pago.fecha.toDate();
             return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
@@ -408,13 +414,13 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     ? (proveedor.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto)
     : 0;
 
-  const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-  const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
+  const pagosAnterioresAcumulados = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+  const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcumulados;
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
   
   let baseDeCalculoDetallado = 0;
     if (baseAcumuladaMes > montoNoSujeto) {
-        if (basePagosAnteriores < montoNoSujeto) {
+        if (pagosAnterioresAcumulados < montoNoSujeto) {
             baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
         } else {
             baseDeCalculoDetallado = baseImponiblePagoActual;
@@ -577,7 +583,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             </div>
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Pagos Anteriores en el Mes:</span>
-                <span className="font-medium">{(basePagosAnteriores || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                <span className="font-medium">{(pagosAnterioresAcumulados || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
              <div className="flex justify-between font-semibold">
                 <span className="text-muted-foreground">Base Acumulada del Mes:</span>
