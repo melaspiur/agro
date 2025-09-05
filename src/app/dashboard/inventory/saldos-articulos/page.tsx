@@ -5,7 +5,7 @@ import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where, DocumentData } from "firebase/firestore";
+import { collection, getDocs, query, where, DocumentData, documentId } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -143,15 +143,16 @@ export default function SaldosArticulosPage() {
 
             if (!comprasSnap.empty) {
                 const compraIds = comprasSnap.docs.map(doc => doc.id);
-                let detallesCompraQuery = query(collection(db, 'DetalleCompra'), where('compraId', 'in', compraIds), where('articuloId', 'in', articulosFiltradosIds));
-                if(data.almacenId) {
-                    detallesCompraQuery = query(detallesCompraQuery, where('almacenId', '==', data.almacenId));
+                let baseQuery = query(collection(db, 'DetalleCompra'), where('articuloId', 'in', articulosFiltradosIds));
+                 if (data.almacenId) {
+                    baseQuery = query(baseQuery, where('almacenId', '==', data.almacenId));
                 }
-                const detallesCompraSnap = await getDocs(detallesCompraQuery);
+                
+                const detallesCompraDocs = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId', db);
 
-                detallesCompraSnap.forEach(doc => {
+                detallesCompraDocs.forEach(doc => {
                     const detalle = doc.data();
-                    if (detalle.articuloId && saldos[detalle.articuloId]) {
+                    if (detalle.articuloId && saldos[detalle.articuloId] && (!data.almacenId || detalle.almacenId === data.almacenId)) {
                         saldos[detalle.articuloId].entradas += detalle.cantidad || 0;
                         saldos[detalle.articuloId].valorEntradas += (detalle.cantidad || 0) * (detalle.unitario || 0);
                     }
@@ -166,15 +167,11 @@ export default function SaldosArticulosPage() {
             
             if (!ventasSnap.empty) {
                 const ventaIds = ventasSnap.docs.map(doc => doc.id);
-                 let detallesVentaQuery = query(collection(db, 'DetalleVenta'), where('ventaId', 'in', ventaIds), where('articuloId', 'in', articulosFiltradosIds));
-                if(data.almacenId) {
-                    detallesVentaQuery = query(detallesVentaQuery, where('almacenId', '==', data.almacenId));
-                }
-                const detallesVentaSnap = await getDocs(detallesVentaQuery);
-
-                detallesVentaSnap.forEach(doc => {
+                const detallesVentaDocs = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId', db);
+                
+                detallesVentaDocs.forEach(doc => {
                     const detalle = doc.data();
-                     if (detalle.articuloId && saldos[detalle.articuloId]) {
+                     if (detalle.articuloId && saldos[detalle.articuloId] && articulosFiltradosIds.includes(detalle.articuloId) && (!data.almacenId || detalle.almacenId === data.almacenId)) {
                         saldos[detalle.articuloId].salidas += detalle.cantidad || 0;
                          saldos[detalle.articuloId].valorSalidas += (detalle.cantidad || 0) * (detalle.unitario || 0);
                     }

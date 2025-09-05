@@ -1,11 +1,12 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where, DocumentData, Timestamp } from "firebase/firestore";
+import { collection, getDocs, query, where, DocumentData, Timestamp, documentId } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -129,7 +130,7 @@ export default function MayorPorArticuloPage() {
 
             const compraDetails = detallesCompraSnap.docs.map(doc => doc.data());
             const compraIds = [...new Set(compraDetails.map(d => d.compraId))];
-            const comprasSnap = compraIds.length > 0 ? await fetchDocsInBatches(compraIds, "ComprobanteCompra", "id", db) : [];
+            const comprasSnap = compraIds.length > 0 ? await fetchDocsInBatches(compraIds, "ComprobanteCompra", documentId(), db) : [];
             const comprasMap = new Map(comprasSnap.map(doc => [doc.id, doc.data()]));
 
             const movimientosCompra = compraDetails.map(detalle => {
@@ -156,7 +157,7 @@ export default function MayorPorArticuloPage() {
             
             const ventaDetails = detallesVentaSnap.docs.map(doc => doc.data());
             const ventaIds = [...new Set(ventaDetails.map(d => d.ventaId))];
-            const ventasSnap = ventaIds.length > 0 ? await fetchDocsInBatches(ventaIds, "ComprobanteVenta", "id", db) : [];
+            const ventasSnap = ventaIds.length > 0 ? await fetchDocsInBatches(ventaIds, "ComprobanteVenta", documentId(), db) : [];
             const ventasMap = new Map(ventasSnap.map(doc => [doc.id, doc.data()]));
             
             const movimientosVenta = ventaDetails.map(detalle => {
@@ -452,3 +453,6 @@ export default function MayorPorArticuloPage() {
     </div>
   );
 }
+
+
+    
