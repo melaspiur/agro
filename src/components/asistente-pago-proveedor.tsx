@@ -107,6 +107,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
   const [isRetencionInfoDialogOpen, setIsRetencionInfoDialogOpen] = useState(false);
+  const [adelanto, setAdelanto] = useState({ activo: false, monto: 0 });
 
 
   // Form setup
@@ -183,7 +184,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (!company || !proveedorId) return;
     const { db } = getFirebaseInstances(company);
     
-    // Filter by date on the client side
+    const inicioMes = startOfMonth(fechaPago);
+    
+    // Simplificamos la consulta a Firestore y filtramos en el cliente para evitar problemas de índices.
     const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
 
@@ -191,7 +194,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         .map(d => d.data() as PagoAnterior)
         .filter(pago => {
             const fechaRecibo = pago.fecha.toDate();
-            const inicioMes = startOfMonth(fechaPago);
             return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
         });
 
@@ -207,15 +209,22 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       fetchPagosAnteriores(watchFecha);
   }, [watchFecha, fetchPagosAnteriores]);
 
-  const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
+  const totalAPagar = useMemo(() => {
+    const totalFacturas = Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0);
+    const totalAdelanto = adelanto.activo ? adelanto.monto : 0;
+    return totalFacturas + totalAdelanto;
+  }, [selectedFacturas, adelanto]);
+
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
   
   const baseImponiblePagoActual = useMemo(() => {
-    return Object.keys(selectedFacturas).reduce((sum, id) => {
+    const baseFacturas = Object.keys(selectedFacturas).reduce((sum, id) => {
         const factura = facturas.find(f => f.id === id);
         return sum + (factura?.totalGravado || 0);
     }, 0);
-}, [selectedFacturas, facturas]);
+    const baseAdelanto = adelanto.activo ? adelanto.monto : 0;
+    return baseFacturas + baseAdelanto;
+}, [selectedFacturas, facturas, adelanto]);
 
   const calcularYActualizarRetenciones = (calcular: boolean) => {
     if (!calcular || !proveedor) {
@@ -417,8 +426,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   if (loading) return <Loader />;
   
   const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
-  const calculoEjemplo = baseImponiblePagoActual * ((regimenGanancias?.inscripto || 0) / 100);
-  const calculoDetallado = Math.max(0, baseImponiblePagoActual - (regimenGanancias?.montoNoSujeto || 0)) * ((regimenGanancias?.inscripto || 0) / 100);
+  const alicuotaGanancias = regimenGanancias ? (proveedor?.condicionGanancias !== 'Inscripto' ? regimenGanancias.noInscripto : regimenGanancias.inscripto) : 0;
+  
+  const calculoEjemplo = baseImponiblePagoActual * (alicuotaGanancias / 100);
+  const calculoDetallado = Math.max(0, baseImponiblePagoActual - (regimenGanancias?.montoNoSujeto || 0)) * (alicuotaGanancias / 100);
   const retencionFinal = retencionesCalculadas.ganancias;
 
 
@@ -451,6 +462,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 </TableRow>
                             )) : <TableRow><TableCell colSpan={6} className="h-24 text-center">No hay facturas pendientes.</TableCell></TableRow>}
                         </TableBody>
+                         <TableFooter>
+                            <TableRow>
+                                <TableCell className="text-right"><Checkbox checked={adelanto.activo} onCheckedChange={(checked) => setAdelanto(prev => ({...prev, activo: !!checked}))} /></TableCell>
+                                <TableCell><CurrencyInput value={adelanto.monto} onChange={(monto) => setAdelanto(prev => ({...prev, monto}))} disabled={!adelanto.activo}/></TableCell>
+                                <TableCell colSpan={4} className="text-left font-semibold">Adelanto a Proveedor</TableCell>
+                            </TableRow>
+                        </TableFooter>
                     </Table>
                 </CardContent>
             </Card>
@@ -564,18 +582,18 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         <div className="text-sm space-y-2">
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Alícuota Inscripto:</span>
-                <span className="font-medium">{regimenGanancias?.inscripto || 0}%</span>
+                <span className="font-medium">{alicuotaGanancias}%</span>
             </div>
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
                 <span className="font-medium">{(regimenGanancias?.montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
-            <div className="flex justify-between border-t pt-2 mt-2">
-                <span className="text-muted-foreground">Cálculo de Ejemplo:</span>
+             <div className="flex justify-between border-t pt-2 mt-2">
+                <span className="text-muted-foreground">Cálculo de Ejemplo (Base * Alíc.):</span>
                 <span className="font-medium">{calculoEjemplo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
-            <div className="flex justify-between">
-                <span className="text-muted-foreground">Cálculo Detallado:</span>
+             <div className="flex justify-between">
+                <span className="text-muted-foreground">Cálculo Detallado ((Base - Mín) * Alíc.):</span>
                 <span className="font-medium">{calculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
             <div className="flex justify-between border-t pt-2 mt-2 font-bold">
@@ -592,3 +610,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
+
+    
