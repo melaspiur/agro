@@ -187,7 +187,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(fechaPago);
     const finMes = endOfMonth(fechaPago);
     
-    // Simplificamos la consulta para evitar problemas de índices
     const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
     
@@ -196,7 +195,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
              const data = d.data();
              return {
                  fecha: data.fecha,
-                 baseImponible: data.baseImponible || 0 // Aseguramos que baseImponible exista
+                 baseImponible: data.baseImponible || 0
              }
         })
         .filter(pago => {
@@ -213,6 +212,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   }, [fetchData]);
 
   const watchFecha = form.watch("fecha");
+  const watchCalcularRetencion = form.watch("calcularRetencion");
+
   useEffect(() => {
       fetchPagosAnteriores(watchFecha);
   }, [watchFecha, fetchPagosAnteriores]);
@@ -274,25 +275,12 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     setRetencionesCalculadas({ iibb: iibb || 0, ganancias: Math.max(0, ganancias) });
 }, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
 
-  
-  const handleCheckChange = (checked: boolean) => {
-    if (checked) {
-      setIsRetencionInfoDialogOpen(true);
-    } else {
-      form.setValue('calcularRetencion', false);
-      calcularYActualizarRetenciones(false);
-    }
-  };
+  useEffect(() => {
+    calcularYActualizarRetenciones(watchCalcularRetencion);
+  }, [watchCalcularRetencion, baseImponiblePagoActual, pagosAnterioresMes, calcularYActualizarRetenciones]);
 
-  const handleConfirmRetencion = () => {
-    form.setValue('calcularRetencion', true);
-    calcularYActualizarRetenciones(true);
-    setIsRetencionInfoDialogOpen(false);
-  };
-  
-  const handleCancelRetencion = () => {
-    form.setValue('calcularRetencion', false);
-    setIsRetencionInfoDialogOpen(false);
+  const handleCheckChange = (checked: boolean) => {
+    form.setValue('calcularRetencion', checked, { shouldValidate: true });
   };
   
   const { iibb: retencionIIBB, ganancias: retencionGanancias } = retencionesCalculadas;
@@ -607,8 +595,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             </div>
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={handleCancelRetencion}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction onClick={handleConfirmRetencion}>Aceptar</AlertDialogAction>
+          <AlertDialogAction onClick={() => setIsRetencionInfoDialogOpen(false)}>Aceptar</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
