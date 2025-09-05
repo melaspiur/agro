@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -103,6 +103,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
   const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
+  const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
 
 
   // Form setup
@@ -257,16 +258,23 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         return;
     }
     
-    const montoNoSujeto = regimen.montoNoSujeto;
+    const montoNoSujetoTotal = regimen.montoNoSujeto * periodosDeduccion;
     const baseAcumuladaMes = pagosAnterioresAcumulados + baseImponiblePagoActual;
-    const retencionFinal = baseAcumuladaMes - montoNoSujeto;
-    
-    const gananciaCalculada = retencionFinal > 0 
-      ? retencionFinal * (regimen.inscripto / 100) 
-      : 0;
+    const excedente = baseAcumuladaMes - montoNoSujetoTotal;
+
+    if (excedente <= 0) {
+        setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
+        return;
+    }
+
+    const baseCalculoAnterior = Math.max(0, pagosAnterioresAcumulados - montoNoSujetoTotal);
+    const retencionAnterior = baseCalculoAnterior * (regimen.inscripto / 100);
+
+    const retencionTotal = excedente * (regimen.inscripto / 100);
+    const gananciaCalculada = Math.max(0, retencionTotal - retencionAnterior);
       
     setRetencionesCalculadas({ iibb: 0, ganancias: gananciaCalculada });
-  }, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados, retencionesGananciasData]);
+  }, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados, retencionesGananciasData, periodosDeduccion]);
 
 
   useEffect(() => {
@@ -491,10 +499,23 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                     <Checkbox id="retenciones" checked={calcularRetenciones} onCheckedChange={(checked) => setCalcularRetenciones(!!checked)} />
                                     <Label htmlFor="retenciones" className="text-sm text-destructive flex items-center gap-1">
                                         Retención Ganancias:
-                                        <Button variant="ghost" size="icon" type="button" className="h-5 w-5" onClick={() => setShowGananciasHelp(true)}><HelpCircle className="h-4 w-4" /></Button>
                                     </Label>
                                 </div>
-                                <span className="text-destructive">{(retencionesCalculadas.ganancias || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                                 <div className="flex items-center gap-1">
+                                    <Input 
+                                      type="number" 
+                                      className="h-7 w-14 text-center text-sm" 
+                                      value={periodosDeduccion}
+                                      onChange={(e) => setPeriodosDeduccion(Number(e.target.value))}
+                                      disabled={!calcularRetenciones}
+                                      min={1}
+                                      max={99}
+                                    />
+                                    <Button variant="ghost" size="icon" type="button" className="h-5 w-5" onClick={() => setShowGananciasHelp(true)} disabled={!calcularRetenciones}>
+                                        <HelpCircle className="h-4 w-4" />
+                                    </Button>
+                                    <span className="text-destructive">{(retencionesCalculadas.ganancias || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                                </div>
                             </div>
                             <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{(netoAPagar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
@@ -525,7 +546,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <AlertDialogCancel onClick={onFinish}>Cancelar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                      setShowAsistenteDialog(false);
-                     // The parent component will handle the view change
                 }}>
                     Abrir
                 </AlertDialogAction>
@@ -542,7 +562,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                         <TableRow><TableCell>Base Imponible Pago Actual</TableCell><TableCell className="text-right">{baseImponiblePagoActual.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                         <TableRow><TableCell>Pagos Anteriores en el Mes</TableCell><TableCell className="text-right">{pagosAnterioresAcumulados.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                         <TableRow className="font-bold"><TableCell>Base Acumulada del Mes</TableCell><TableCell className="text-right">{(baseImponiblePagoActual + pagosAnterioresAcumulados).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
-                        <TableRow className="font-bold border-t"><TableCell>Monto No Sujeto a Retención</TableCell><TableCell className="text-right">{retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias)?.montoNoSujeto.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
+                        <TableRow className="font-bold border-t"><TableCell>Monto No Sujeto a Retención</TableCell><TableCell className="text-right">{((retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias)?.montoNoSujeto || 0) * periodosDeduccion).toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                          <TableRow className="font-bold text-destructive text-lg"><TableCell>TOTAL RETENCIÓN</TableCell><TableCell className="text-right">{retencionesCalculadas.ganancias.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}</TableCell></TableRow>
                     </TableBody>
                 </Table>
