@@ -186,14 +186,18 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const { db } = getFirebaseInstances(company);
     
     const inicioMes = startOfMonth(fechaPago);
-    
+    const finMes = endOfMonth(fechaPago);
+
+    // This query is now more efficient as it doesn't filter by date range in the backend
     const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
 
+    // Filter by date on the client side
     const pagosDelPeriodo = snap.docs
         .map(d => d.data() as PagoAnterior)
         .filter(pago => {
             const fechaRecibo = pago.fecha.toDate();
+            // We want payments from the start of the month UP TO (but not including) the current payment date
             return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
         });
 
@@ -233,7 +237,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     let ganancias = 0;
     const regimen = retencionesGananciasData.find(r => r.codigo === 78);
-    
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
 
     if (regimen && !tieneComprobanteC) {
@@ -243,7 +246,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         
         if (excedente > 0) {
             const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-             const alicuota = proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto;
+            const alicuota = proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto;
             ganancias = baseDeCalculo * (alicuota / 100);
         }
     }
@@ -271,7 +274,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setIsRetencionInfoDialogOpen(false);
   };
   
-  const { iibb: retencionIIBB = 0, ganancias: retencionGanancias = 0 } = retencionesCalculadas;
+  const { iibb: retencionIIBB, ganancias: retencionGanancias } = retencionesCalculadas;
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
 
@@ -428,9 +431,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
 
   if (loading) return <Loader />;
-
+  
   const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
   const calculoEjemplo = baseImponiblePagoActual * ((regimenGanancias?.inscripto || 0) / 100);
+  const calculoDetallado = Math.max(0, baseImponiblePagoActual - (regimenGanancias?.montoNoSujeto || 0)) * ((regimenGanancias?.inscripto || 0) / 100);
 
   return (
     <>
@@ -555,8 +559,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
                             </div>
                             <div className="flex justify-between items-center font-medium border-t pt-4"><FormLabel className="text-sm">Total a Pagar:</FormLabel><span>{totalAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención IIBB:</FormLabel><span>- {(retencionIIBB || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención Ganancias:</FormLabel><span>- {(retencionGanancias || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención IIBB:</FormLabel><span>- {retencionIIBB.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención Ganancias:</FormLabel><span>- {retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             
                             <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{netoAPagar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                             
@@ -597,6 +601,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <span className="text-muted-foreground">Cálculo de Ejemplo:</span>
                 <span className="font-medium">{calculoEjemplo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
+            <div className="flex justify-between border-t pt-2 mt-2">
+                <span className="text-muted-foreground">Cálculo Detallado:</span>
+                <span className="font-medium">{calculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={handleCancelRetencion}>Cancelar</AlertDialogCancel>
@@ -607,3 +615,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
+
+    
