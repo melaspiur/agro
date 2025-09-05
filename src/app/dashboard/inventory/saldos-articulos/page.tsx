@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { PeriodoInput } from "@/components/periodo-input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -207,6 +207,18 @@ export default function SaldosArticulosPage() {
     const formatCurrency = (value: number) => {
         return value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
     }
+
+    const totals = useMemo(() => {
+        return reportData.reduce((acc, item) => ({
+            entradas: acc.entradas + (item.entradas || 0),
+            salidas: acc.salidas + (item.salidas || 0),
+            saldo: acc.saldo + (item.saldo || 0),
+            valorEntradas: acc.valorEntradas + (item.valorEntradas || 0),
+            valorSalidas: acc.valorSalidas + (item.valorSalidas || 0),
+            valorSaldo: acc.valorSaldo + (item.valorSaldo || 0),
+        }), { entradas: 0, salidas: 0, saldo: 0, valorEntradas: 0, valorSalidas: 0, valorSaldo: 0 });
+    }, [reportData]);
+
 
     const handleExportPDF = () => {
         const doc = new jsPDF({ orientation: watchValorizado ? 'landscape' : 'portrait' });
@@ -459,6 +471,21 @@ export default function SaldosArticulosPage() {
                                 </TableRow>
                             ))}
                         </TableBody>
+                        <TableFooter>
+                            <TableRow>
+                                <TableCell colSpan={2} className="text-right font-bold">TOTALES</TableCell>
+                                <TableCell className="text-right font-mono font-bold">{formatNumber(totals.entradas)}</TableCell>
+                                <TableCell className="text-right font-mono font-bold">{formatNumber(totals.salidas)}</TableCell>
+                                <TableCell className="text-right font-mono font-bold">{formatNumber(totals.saldo)}</TableCell>
+                                {watchValorizado && (
+                                    <>
+                                    <TableCell className="text-right font-mono font-bold">{formatCurrency(totals.valorEntradas)}</TableCell>
+                                    <TableCell className="text-right font-mono font-bold">{formatCurrency(totals.valorSalidas)}</TableCell>
+                                    <TableCell className="text-right font-mono font-bold">{formatCurrency(totals.valorSaldo)}</TableCell>
+                                    </>
+                                )}
+                            </TableRow>
+                        </TableFooter>
                     </Table>
                 </ScrollArea>
                 )}
@@ -469,4 +496,3 @@ export default function SaldosArticulosPage() {
   );
 }
 
-    
