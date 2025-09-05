@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
@@ -137,7 +138,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       const [
         provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap
       ] = await Promise.all([
-        getDoc(db, "proveedores", proveedorId),
+        getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
@@ -170,7 +171,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       if (retConfigSnap.exists()) setRetencionesConfig(retConfigSnap.data());
       
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
-      setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)).sort((a,b)=>a.codigo - b.codigo));
+      setRetencionesGananciasData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)).sort((a,b)=>a.codigo - b.codigo));
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -185,7 +186,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const { db } = getFirebaseInstances(company);
     
     const inicioMes = startOfMonth(fechaPago);
-    const finMes = endOfMonth(fechaPago); // Usado para el filtro en cliente
     
     const q = query(
         collection(db, "ReciboPago"), 
@@ -246,19 +246,21 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
 
     if (regimen && !tieneComprobanteC) {
-        const alicuota = proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto;
+        const alicuota = proveedor.condicionGanancias === 'Inscripto' 
+            ? regimen.inscripto 
+            : regimen.noInscripto;
         const montoNoSujeto = regimen.montoNoSujeto;
         const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
         const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
-
+        
         if (baseAcumuladaMes > montoNoSujeto) {
-            let baseCalculo;
+            let baseDeCalculo;
             if (pagosAnterioresAcum >= montoNoSujeto) {
-                baseCalculo = baseImponiblePagoActual;
+                baseDeCalculo = baseImponiblePagoActual;
             } else {
-                baseCalculo = baseAcumuladaMes - montoNoSujeto;
+                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
             }
-            ganancias = baseCalculo * (alicuota / 100);
+            ganancias = baseDeCalculo * (alicuota / 100);
         }
     }
     
@@ -304,21 +306,19 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcum;
     const montoNoSujeto = regimen?.montoNoSujeto || 0;
     
-    let baseDeCalculoDetallado;
-    if (baseAcumuladaMes > montoNoSujeto) {
-      if (pagosAnterioresAcum >= montoNoSujeto) {
-        baseDeCalculoDetallado = baseImponiblePagoActual;
-      } else {
-        baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
-      }
-    } else {
-      baseDeCalculoDetallado = 0;
-    }
-    
-    const alicuota = regimen && proveedor 
-        ? proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto 
+    const alicuota = regimen && proveedor
+        ? (proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto)
         : 0;
 
+    let baseDeCalculoDetallado;
+    if (baseAcumuladaMes <= montoNoSujeto) {
+        baseDeCalculoDetallado = 0;
+    } else {
+        baseDeCalculoDetallado = pagosAnterioresAcum >= montoNoSujeto
+            ? baseImponiblePagoActual
+            : baseAcumuladaMes - montoNoSujeto;
+    }
+    
     const retencionCalculadaFinal = Math.max(0, baseDeCalculoDetallado) * (alicuota / 100);
 
     const tableData = [
@@ -461,15 +461,13 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
   
   let baseDeCalculoDetallado;
-  if(baseAcumuladaMes < montoNoSujeto) {
+  if(baseAcumuladaMes <= montoNoSujeto) {
       baseDeCalculoDetallado = 0;
   } else if (basePagosAnteriores >= montoNoSujeto) {
       baseDeCalculoDetallado = baseImponiblePagoActual;
   } else {
       baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
   }
-
-  const calculoDetallado = baseDeCalculoDetallado * (alicuotaGanancias / 100);
 
   const retencionFinal = retencionesCalculadas.ganancias;
 
@@ -631,7 +629,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             </div>
              <div className="flex justify-between border-t pt-2 mt-2">
                 <span className="text-muted-foreground">Cálculo Detallado:</span>
-                <span className="font-medium">{calculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                <span className="font-medium">{baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
             <div className="flex justify-between border-t pt-2 mt-2 font-bold">
                 <span className="text-foreground">Retención Calculada (Final):</span>

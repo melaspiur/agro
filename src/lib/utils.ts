@@ -19,7 +19,7 @@ export function cn(...inputs: ClassValue[]) {
 export async function fetchDocsInBatches(
   ids: string[], 
   collectionName: string,
-  idField: string, // Keep this parameter for flexibility, even if we default to documentId
+  idField: string | ReturnType<typeof documentId>, 
   db: Firestore
 ): Promise<QueryDocumentSnapshot<DocumentData>[]> {
     if (ids.length === 0) {
@@ -35,9 +35,7 @@ export async function fetchDocsInBatches(
     const results: QueryDocumentSnapshot<DocumentData>[] = [];
     
     for (const batchIds of batches) {
-        // Use documentId() for querying by document ID, or the provided idField for other fields
-        const finalIdField = idField === 'id' ? documentId() : idField;
-        const q = query(collection(db, collectionName), where(finalIdField, 'in', batchIds));
+        const q = query(collection(db, collectionName), where(idField, 'in', batchIds));
         const querySnapshot = await getDocs(q);
         querySnapshot.forEach(doc => {
             results.push(doc);
