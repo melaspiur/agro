@@ -38,10 +38,12 @@ import * as XLSX from 'xlsx';
 import { initialArticulos } from "@/lib/seed-data-articulos";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { Categoria } from "@/components/categoria-form-dialog";
 
 
 export default function ArticulosPage() {
   const [articulos, setArticulos] = useState<Articulo[]>([]);
+  const [categorias, setCategorias] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -56,9 +58,23 @@ export default function ArticulosPage() {
     const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
-      const articulosCollection = collection(db, "articulos");
-      const articulosSnapshot = await getDocs(articulosCollection);
-      const articulosList = articulosSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Articulo));
+      const [articulosSnapshot, categoriasSnapshot] = await Promise.all([
+        getDocs(collection(db, "articulos")),
+        getDocs(collection(db, "categorias"))
+      ]);
+      
+      const categoriasMap = new Map(categoriasSnapshot.docs.map(doc => [doc.id, (doc.data() as Categoria).nombre]));
+      setCategorias(categoriasMap);
+
+      const articulosList = articulosSnapshot.docs.map(doc => {
+        const data = doc.data() as Articulo;
+        return {
+          ...data,
+          id: doc.id,
+          categoriaNombre: categoriasMap.get(data.categoriaId) || 'N/A'
+        };
+      });
+
       setArticulos(articulosList);
     } catch (error: any) {
       console.error("Error fetching articulos: ", error);
@@ -83,6 +99,13 @@ export default function ArticulosPage() {
       const snapshot = await getCountFromServer(articulosCollection);
   
       if (snapshot.data().count === 0) {
+        const categoriasCollection = collection(db, "categorias");
+        const catSnapshot = await getCountFromServer(categoriasCollection);
+        if (catSnapshot.data().count === 0) {
+            const catRef = doc(collection(db, "categorias"));
+            await addDoc(categoriasCollection, { id: '1', codigo: 1, nombre: "Insumos" });
+        }
+
         const batch = writeBatch(db);
         initialArticulos.forEach((articulo) => {
           const docRef = doc(collection(db, "articulos"));
@@ -188,11 +211,12 @@ export default function ArticulosPage() {
     const doc = new jsPDF();
     doc.text("Listado de Artículos", 14, 16);
     (doc as any).autoTable({
-      head: [['Código', 'Nombre', 'Cuenta Contable']],
+      head: [['Código', 'Nombre', 'Cuenta Contable', 'Categoría']],
       body: sortedArticulos.map(art => [
         art.codigo,
         art.nombre,
-        art.cuentaContable
+        art.cuentaContable,
+        art.categoriaNombre
       ]),
       startY: 20,
     });
@@ -204,7 +228,8 @@ export default function ArticulosPage() {
       sortedArticulos.map(art => ({
         'Código': art.codigo,
         'Nombre': art.nombre,
-        'Cuenta Contable': art.cuentaContable
+        'Cuenta Contable': art.cuentaContable,
+        'Categoría': art.categoriaNombre
       }))
     );
     const workbook = XLSX.utils.book_new();
@@ -244,6 +269,7 @@ export default function ArticulosPage() {
               <TableHead>Código</TableHead>
               <TableHead>Nombre</TableHead>
               <TableHead>Cuenta Contable</TableHead>
+              <TableHead>Categoría</TableHead>
               <TableHead>
                 <span className="sr-only">Acciones</span>
               </TableHead>
@@ -252,7 +278,7 @@ export default function ArticulosPage() {
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={4}>
+                    <TableCell colSpan={5}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -264,6 +290,7 @@ export default function ArticulosPage() {
                   <TableCell className="font-medium">{articulo.codigo}</TableCell>
                   <TableCell>{articulo.nombre}</TableCell>
                   <TableCell>{articulo.cuentaContable}</TableCell>
+                  <TableCell>{articulo.categoriaNombre}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -286,7 +313,7 @@ export default function ArticulosPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={4} className="text-center h-48">
+                    <TableCell colSpan={5} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron artículos</h3>

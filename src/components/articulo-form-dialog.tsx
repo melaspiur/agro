@@ -7,6 +7,7 @@ import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import { Account } from "@/components/account-form-dialog";
+import { Categoria } from "@/components/categoria-form-dialog";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +37,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { Combobox } from "./ui/combobox";
 
 const articuloSchema = z.object({
   codigo: z.string()
@@ -47,9 +49,10 @@ const articuloSchema = z.object({
   cuentaContable: z.string()
     .length(8, { message: "Debes seleccionar una cuenta contable." })
     .min(1, { message: "Debes seleccionar una cuenta contable." }),
+  categoriaId: z.string().min(1, "Debe seleccionar una categoría."),
 });
 
-export type Articulo = z.infer<typeof articuloSchema> & { id?: string };
+export type Articulo = z.infer<typeof articuloSchema> & { id?: string; categoriaNombre?: string; };
 
 interface ArticuloFormDialogProps {
   open: boolean;
@@ -62,37 +65,47 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
   const { toast } = useToast();
   const { company } = useCompany();
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const fetchAccounts = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     if (!company) return;
     const { db } = getFirebaseInstances(company);
 
-    setLoadingAccounts(true);
+    setLoading(true);
     try {
-      const accountsCollection = collection(db, "accounts");
-      const accountsSnapshot = await getDocs(accountsCollection);
-      const accountsList = accountsSnapshot.docs
+      const [accountsSnap, categoriasSnap] = await Promise.all([
+         getDocs(collection(db, "accounts")),
+         getDocs(collection(db, "categorias"))
+      ]);
+      
+      const accountsList = accountsSnap.docs
         .map(doc => ({ id: doc.id, ...doc.data() } as Account))
         .sort((a, b) => a.codigo.localeCompare(b.codigo));
       setAccounts(accountsList);
+
+      const categoriasList = categoriasSnap.docs
+        .map(doc => ({ id: doc.id, ...doc.data() } as Categoria))
+        .sort((a,b) => a.codigo - b.codigo);
+      setCategorias(categoriasList);
+
     } catch (error) {
-      console.error("Error fetching accounts for form: ", error);
+      console.error("Error fetching data for form: ", error);
       toast({
         title: "Error",
-        description: "No se pudieron cargar las cuentas contables.",
+        description: "No se pudieron cargar las cuentas o categorías.",
         variant: "destructive",
       });
     } finally {
-      setLoadingAccounts(false);
+      setLoading(false);
     }
   }, [company, toast]);
 
   useEffect(() => {
     if (open) {
-      fetchAccounts();
+      fetchData();
     }
-  }, [open, fetchAccounts]);
+  }, [open, fetchData]);
   
   const form = useForm<z.infer<typeof articuloSchema>>({
     resolver: zodResolver(articuloSchema),
@@ -100,6 +113,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
       codigo: "",
       nombre: "",
       cuentaContable: "",
+      categoriaId: "",
     },
   });
 
@@ -109,6 +123,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
         codigo: "",
         nombre: "",
         cuentaContable: "",
+        categoriaId: "",
       });
     }
   }, [open, articulo, form]);
@@ -160,10 +175,10 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Cuenta Contable</FormLabel>
-                   <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loadingAccounts}>
+                   <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder={loadingAccounts ? "Cargando cuentas..." : "Selecciona una cuenta"} />
+                        <SelectValue placeholder={loading ? "Cargando..." : "Selecciona una cuenta"} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -174,6 +189,24 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
                       ))}
                     </SelectContent>
                   </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="categoriaId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Categoría</FormLabel>
+                   <Combobox
+                      options={categorias.map(c => ({ value: c.id!, label: `${c.codigo} - ${c.nombre}` }))}
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder={loading ? "Cargando..." : "Selecciona una categoría"}
+                      notfoundtext="No encontrada."
+                      disabled={loading}
+                    />
                   <FormMessage />
                 </FormItem>
               )}
@@ -189,5 +222,3 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
     </Dialog>
   );
 }
-
-    
