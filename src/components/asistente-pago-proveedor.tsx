@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -187,16 +187,17 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(fechaPago);
     const finMes = endOfMonth(fechaPago);
     
-    // Fetch all payments for the provider
-    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
+    const q = query(
+        collection(db, "ReciboPago"), 
+        where("proveedorId", "==", proveedorId),
+    );
     const snap = await getDocs(q);
 
-    // Filter in the client
     const pagosDelPeriodo = snap.docs
         .map(d => d.data() as PagoAnterior)
         .filter(pago => {
             const fechaRecibo = pago.fecha.toDate();
-            return fechaRecibo >= inicioMes && fechaRecibo < fechaPago; // strictly before the current payment date
+            return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
         });
 
     setPagosAnterioresMes(pagosDelPeriodo);
@@ -241,16 +242,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     let ganancias = 0;
     const regimen = retencionesGananciasData.find(r => r.codigo === 78);
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
-
+    
     if (regimen && !tieneComprobanteC) {
         const alicuota = proveedor.condicionGanancias === 'Inscripto' 
             ? regimen.inscripto 
             : regimen.noInscripto;
-        
+            
         const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
         const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
         const montoNoSujeto = regimen.montoNoSujeto;
-        
+
         if (baseAcumuladaMes > montoNoSujeto) {
             let baseDeCalculo;
             if (basePagosAnteriores < montoNoSujeto) {
@@ -258,7 +259,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             } else {
                 baseDeCalculo = baseImponiblePagoActual;
             }
-            ganancias = baseDeCalculo * (alicuota / 100);
+            ganancias = Math.max(0, baseDeCalculo) * (alicuota / 100);
         }
     }
     
@@ -455,7 +456,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
   
   const alicuotaGanancias = regimenGanancias && proveedor 
-    ? proveedor.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto 
+    ? (proveedor.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto)
     : 0;
 
   const calculoEjemplo = baseImponiblePagoActual * (alicuotaGanancias / 100);
@@ -464,7 +465,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
   
   let baseDeCalculoDetallado;
-  if(basePagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0) < montoNoSujeto) {
+  if(pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0) < montoNoSujeto) {
       baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
   } else {
       baseDeCalculoDetallado = baseImponiblePagoActual;
