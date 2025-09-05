@@ -186,13 +186,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
     const inicioMes = startOfMonth(fechaPago);
     
-    const q = query(
-        collection(db, "ReciboPago"),
-        where("proveedorId", "==", proveedorId),
-    );
+    // Simplificamos la consulta para evitar errores de índice
+    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
 
-    // Client-side filtering
+    // Filtramos por fecha en el lado del cliente
     const pagosDelPeriodo = snap.docs
         .map(d => d.data() as PagoAnterior)
         .filter(pago => {
@@ -225,33 +223,33 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 }, [selectedFacturas, facturas, adelantoActivado, montoAdelanto]);
 
   const calcularYActualizarRetenciones = (calcular: boolean) => {
-        if (!calcular || !proveedor || totalAPagar <= 0) {
-            setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
-            return;
-        }
+    if (!calcular || !proveedor) {
+        setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
+        return;
+    }
 
-        const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
-            ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
-            : 0;
+    const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
+        ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
+        : 0;
 
-        let ganancias = 0;
-        const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+    let ganancias = 0;
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+    
+    const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
+
+    if (regimen && !tieneComprobanteC) {
+        const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+        const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
+        const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
         
-        const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
-
-        if (regimen && !tieneComprobanteC) {
-            const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-            const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
-            const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
-            
-            if (excedente > 0) {
-                const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-                const alicuota = proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto;
-                ganancias = baseDeCalculo * (alicuota / 100);
-            }
+        if (excedente > 0) {
+            const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
+            const alicuota = proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto;
+            ganancias = baseDeCalculo * (alicuota / 100);
         }
-        
-        setRetencionesCalculadas({ iibb, ganancias });
+    }
+    
+    setRetencionesCalculadas({ iibb: iibb || 0, ganancias: ganancias || 0 });
   };
   
   const handleCheckChange = (checked: boolean) => {
@@ -274,7 +272,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setIsRetencionInfoDialogOpen(false);
   };
   
-  const { retencionIIBB, retencionGanancias } = retencionesCalculadas;
+  const { iibb: retencionIIBB = 0, ganancias: retencionGanancias = 0 } = retencionesCalculadas;
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
 
@@ -293,8 +291,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const excedente = regimen ? baseAcumuladaMes - regimen.montoNoSujeto : 0;
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
     const alicuota = regimen ? (proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto) : 0;
-    const pruebaAlicuota = alicuota * 100;
-    const pruebaBaseDeCalculo = 10 * baseDeCalculo;
     
     const tableData = [
       ["A. Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
@@ -304,9 +300,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       ["E. Excedente Sujeto a Retención (C - D)", Math.max(0, excedente).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["F. Base de Cálculo (Menor entre A y E)", baseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["G. Alícuota", `${alicuota}%`],
-      ["H. Retención Calculada", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["I. Prueba Alícuota (G * 100)", pruebaAlicuota],
-      ["J. Prueba Base de Cálculo (F * 10)", pruebaBaseDeCalculo],
+      ["H. Retención Calculada (F * G)", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
     ];
 
     (doc as any).autoTable({
