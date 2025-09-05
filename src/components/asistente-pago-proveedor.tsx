@@ -134,33 +134,29 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const q = query(
         collection(db, "ReciboPago"), 
         where("proveedorId", "==", proveedorId),
+        where("fecha", ">=", inicioMes),
+        where("fecha", "<=", finMes)
     );
-    const recibosSnap = await getDocs(q);
-    
-    const recibosDelMes = recibosSnap.docs.filter(doc => {
-        const fechaRecibo = (doc.data().fecha as Timestamp).toDate();
-        return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
-    });
+    const recibosDelMesSnap = await getDocs(q);
 
-    const pagosDelMes: PagoAnterior[] = [];
-    if (recibosDelMes.length === 0) return pagosDelMes;
+    if (recibosDelMesSnap.empty) return [];
     
-    const aplicacionPromises = recibosDelMes.map(reciboDoc => 
+    const aplicacionPromises = recibosDelMesSnap.docs.map(reciboDoc => 
         getDocs(query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id)))
     );
-    
     const aplicacionesSnaps = await Promise.all(aplicacionPromises);
     
     const allFacturaIds = aplicacionesSnaps.flatMap(snap => 
         snap.docs.map(d => d.data().facturaId)
     );
 
-    if (allFacturaIds.length === 0) return pagosDelMes;
-
+    if (allFacturaIds.length === 0) return [];
+    
     const facturasAnterioresDocs = await fetchDocsInBatches([...new Set(allFacturaIds)], "ComprobanteCompra", documentId(), db);
     const facturasMap = new Map(facturasAnterioresDocs.map(doc => [doc.id, doc.data()]));
 
-    recibosDelMes.forEach((reciboDoc, index) => {
+    const pagosDelMes: PagoAnterior[] = [];
+    recibosDelMesSnap.docs.forEach((reciboDoc, index) => {
         const aplicaciones = aplicacionesSnaps[index];
         const baseImponibleRecibo = aplicaciones.docs.reduce((sum, appDoc) => {
             const facturaData = facturasMap.get(appDoc.data().facturaId);
@@ -268,27 +264,39 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
         return;
     }
-    
+
     const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
     if (!regimen) {
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
+        toast({ title: "Advertencia", description: "El proveedor no tiene un régimen de retención de ganancias configurado.", variant: "default" });
         return;
     }
     
     const montoNoSujetoTotal = regimen.montoNoSujeto * periodosDeduccion;
-    const baseAcumuladaMes = pagosAnterioresAcumulados + baseImponiblePagoActual;
-    const excedente = baseAcumuladaMes - montoNoSujetoTotal;
+    
+    // 1. Calcular excedente de pagos anteriores
+    const excedentePrevio = pagosAnterioresAcumulados - montoNoSujetoTotal;
 
-    if (excedente <= 0) {
-        setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
-        return;
+    // 2. Determinar la base del pago actual sujeta a retención
+    let baseSujetaARetencionActual;
+    if (excedentePrevio >= 0) {
+        // El MNI ya fue cubierto, se retiene sobre el total del pago actual
+        baseSujetaARetencionActual = baseImponiblePagoActual;
+    } else {
+        // Queda un remanente del MNI por deducir
+        baseSujetaARetencionActual = baseImponiblePagoActual + excedentePrevio;
     }
 
-    const alicuota = regimen.inscripto / 100;
-    const retencionCalculada = excedente * alicuota;
-      
-    setRetencionesCalculadas({ iibb: 0, ganancias: retencionCalculada });
-  }, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados, retencionesGananciasData, periodosDeduccion]);
+    // 3. Calcular la retención
+    if (baseSujetaARetencionActual > 0) {
+        const alicuota = regimen.inscripto / 100;
+        const retencionFinal = baseSujetaARetencionActual * alicuota;
+        setRetencionesCalculadas({ iibb: 0, ganancias: retencionFinal > 0 ? retencionFinal : 0 });
+    } else {
+        setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
+    }
+}, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados, retencionesGananciasData, periodosDeduccion, toast]);
+
 
 
   useEffect(() => {
@@ -449,8 +457,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 <TableCell>
                                     <CurrencyInput value={adelanto.monto} onChange={(monto) => setAdelanto(prev => ({...prev, monto}))} disabled={!adelanto.activo}/>
                                 </TableCell>
-                                <TableCell colSpan={4}>
-                                    <Label htmlFor="adelanto-check" className="font-semibold">Adelanto a Proveedor</Label>
+                                <TableCell colSpan={4} className="text-left">
+                                    <Label htmlFor="adelanto-check" className="font-semibold text-base">Adelanto a Proveedor</Label>
                                 </TableCell>
                             </TableRow>
                         </TableFooter>
@@ -560,9 +568,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <AlertDialogCancel onClick={onFinish}>Cancelar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                      setShowAsistenteDialog(false);
-                     // The parent component will handle the view change
+                     onFinish();
                 }}>
-                    Abrir
+                    Aceptar
                 </AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
@@ -589,3 +597,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
+
+    
