@@ -242,12 +242,17 @@ export default function ComprobanteCompraPage() {
   const watchPercepciones = form.watch("percepciones");
   const watchTipoComprobante = form.watch("tipoComprobante");
 
-  const isComprobanteC = watchTipoComprobante?.nombre.includes('C');
+  const isComprobanteC = useMemo(() => {
+      const codigo = watchTipoComprobante?.codigo;
+      return codigo ? codigo >= 11 && codigo <= 16 : false;
+  }, [watchTipoComprobante]);
+
 
   useEffect(() => {
       watchDetalles.forEach((detalle, index) => {
-          if (isComprobanteC && detalle.tasaIva !== 0) {
-              update(index, {...detalle, tasaIva: 0});
+          const newTasaIva = isComprobanteC ? 0 : 21;
+          if (detalle.tasaIva !== newTasaIva) {
+              update(index, {...detalle, tasaIva: newTasaIva});
           }
       });
   }, [isComprobanteC, update, watchDetalles]);
@@ -427,7 +432,7 @@ export default function ComprobanteCompraPage() {
                                         <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
                                             <FormItem><FormLabel>Cantidad</FormLabel><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <FormItem><FormLabel>Unitario</FormLabel><Controller name={`detalles.${index}.unitario`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
-                                            <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} defaultValue={String(field.value)} disabled={isComprobanteC}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
+                                            <FormItem><FormLabel>Tasa IVA</FormLabel><Controller name={`detalles.${index}.tasaIva`} control={form.control} render={({ field }) => (<Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value)} disabled={isComprobanteC}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{[0, 2.5, 10.5, 21, 27].map(t => <SelectItem key={t} value={String(t)}>{t}%</SelectItem>)}</SelectContent></Select>)} /></FormItem>
                                             <FormItem><FormLabel>Exento</FormLabel><Controller name={`detalles.${index}.exento`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></FormItem>
                                             <div className="text-right font-medium"><p className="text-sm text-muted-foreground">Subtotal</p><p className="font-bold text-lg">${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
                                         </div>
