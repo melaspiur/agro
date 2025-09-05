@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId, getDoc } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -189,7 +189,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
     const q = query(
         collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId)
+        where("proveedorId", "==", proveedorId),
     );
     const snap = await getDocs(q);
 
@@ -251,14 +251,15 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             : regimen.noInscripto;
         const montoNoSujeto = regimen.montoNoSujeto;
         const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
         
-        if (baseAcumuladaMes > montoNoSujeto) {
+        const baseTotalAcumulada = pagosAnterioresAcum + baseImponiblePagoActual;
+
+        if (baseTotalAcumulada > montoNoSujeto) {
             let baseDeCalculo;
             if (pagosAnterioresAcum >= montoNoSujeto) {
                 baseDeCalculo = baseImponiblePagoActual;
             } else {
-                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
+                baseDeCalculo = baseTotalAcumulada - montoNoSujeto;
             }
             ganancias = baseDeCalculo * (alicuota / 100);
         }
@@ -306,9 +307,9 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcum;
     const montoNoSujeto = regimen?.montoNoSujeto || 0;
     
-    const alicuota = regimen && proveedor
-        ? (proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto)
-        : 0;
+    const alicuota = regimen
+    ? (proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto)
+    : 0;
 
     let baseDeCalculoDetallado;
     if (baseAcumuladaMes <= montoNoSujeto) {
@@ -326,9 +327,9 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
       ["Pagos Anteriores en el Mes", pagosAnterioresAcum.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["Base Acumulada del Mes", baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["Monto No Sujeto a Retención", montoNoSujeto.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Alícuota Aplicable", `${alicuota}%`],
       ["Base de Cálculo Detallada", baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["Retención Final", retencionCalculadaFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Alícuota Aplicable", `${alicuota}%`],
+      ["Retención Final Calculada", retencionCalculadaFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
     ];
 
     (doc as any).autoTable({
@@ -461,13 +462,14 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
   
   let baseDeCalculoDetallado;
-  if(baseAcumuladaMes <= montoNoSujeto) {
+   if(baseAcumuladaMes <= montoNoSujeto) {
       baseDeCalculoDetallado = 0;
   } else if (basePagosAnteriores >= montoNoSujeto) {
       baseDeCalculoDetallado = baseImponiblePagoActual;
   } else {
       baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
   }
+
 
   const retencionFinal = retencionesCalculadas.ganancias;
 
@@ -620,16 +622,20 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
         </AlertDialogHeader>
         <div className="text-sm space-y-2">
             <div className="flex justify-between">
-                <span className="text-muted-foreground">Alícuota Aplicable:</span>
-                <span className="font-medium">{alicuotaGanancias}%</span>
+                <span className="text-muted-foreground">Base Acumulada del Mes:</span>
+                <span className="font-medium">{baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
                 <span className="font-medium">{(montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
-             <div className="flex justify-between border-t pt-2 mt-2">
-                <span className="text-muted-foreground">Cálculo Detallado:</span>
+            <div className="flex justify-between">
+                <span className="text-muted-foreground">Base de Cálculo:</span>
                 <span className="font-medium">{baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+             <div className="flex justify-between">
+                <span className="text-muted-foreground">Alícuota Aplicable:</span>
+                <span className="font-medium">{alicuotaGanancias}%</span>
             </div>
             <div className="flex justify-between border-t pt-2 mt-2 font-bold">
                 <span className="text-foreground">Retención Calculada (Final):</span>
@@ -645,3 +651,5 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     </>
   )
 }
+
+    
