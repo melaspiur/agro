@@ -96,33 +96,60 @@ export default function ArticulosPage() {
   
     try {
       const articulosCollection = collection(db, "articulos");
-      const snapshot = await getCountFromServer(articulosCollection);
+      const snapshot = await getDocs(articulosCollection);
   
-      if (snapshot.data().count === 0) {
+      const batch = writeBatch(db);
+
+      // Seed if empty
+      if (snapshot.empty) {
         const categoriasCollection = collection(db, "categorias");
         const catSnapshot = await getCountFromServer(categoriasCollection);
         if (catSnapshot.data().count === 0) {
-            const catRef = doc(collection(db, "categorias"));
-            await addDoc(categoriasCollection, { id: '1', codigo: 1, nombre: "Insumos" });
+            const catRef = doc(categoriasCollection);
+            batch.set(catRef, { id: '1', codigo: 1, nombre: "Insumos" });
         }
 
-        const batch = writeBatch(db);
         initialArticulos.forEach((articulo) => {
           const docRef = doc(collection(db, "articulos"));
           batch.set(docRef, articulo);
         });
+
         await batch.commit();
         toast({
           title: "Éxito",
           description: "Los artículos iniciales han sido cargados.",
         });
-        await fetchArticulos(); 
+      } else {
+        // If not empty, update existing articles that are missing categoriaId
+        let updatedCount = 0;
+        snapshot.docs.forEach(doc => {
+            const data = doc.data();
+            if (!data.categoriaId) {
+                batch.update(doc.ref, { categoriaId: '1' });
+                updatedCount++;
+            }
+        });
+
+        if (updatedCount > 0) {
+            await batch.commit();
+            toast({
+                title: "Actualización",
+                description: `${updatedCount} artículo(s) han sido actualizados a la categoría "Insumos".`,
+            });
+        } else {
+            toast({
+                title: "Sin cambios",
+                description: "Todos los artículos ya tienen una categoría asignada.",
+            });
+        }
       }
+
+      await fetchArticulos(); // Re-fetch after any operation
     } catch (error: any) {
-      console.error("Error seeding database: ", error);
+      console.error("Error seeding or updating database: ", error);
       toast({
-        title: "Error de Carga Inicial",
-        description: `No se pudo cargar la lista de artículos. Error: ${error.message}`,
+        title: "Error de Operación",
+        description: `No se pudo completar la operación. Error: ${error.message}`,
         variant: "destructive",
         duration: 9000
       });
