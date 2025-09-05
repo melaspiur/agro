@@ -186,22 +186,19 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const { db } = getFirebaseInstances(company);
     
     const inicioMes = startOfMonth(fechaPago);
-    const finMes = endOfMonth(fechaPago); // Usar fin de mes para el intervalo
+    const finMes = endOfMonth(fechaPago);
     
-    // Consulta simplificada para evitar errores de índice
     const q = query(
         collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId)
+        where("proveedorId", "==", proveedorId),
     );
     const snap = await getDocs(q);
-
-    // Filtrado por fecha en el cliente
+    
     const pagosDelMes = snap.docs
         .map(d => d.data() as PagoAnterior)
         .filter(pago => {
             const fechaRecibo = pago.fecha.toDate();
-            // Incluir solo pagos dentro del mes actual y antes de la fecha del pago que se está creando
-            return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes }) && fechaRecibo < fechaPago;
+            return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
         });
 
     setPagosAnterioresMes(pagosDelMes);
@@ -256,23 +253,17 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             : regimen.noInscripto;
         
         const montoNoSujeto = regimen.montoNoSujeto;
-        const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
         
         let baseDeCalculo = 0;
-        if (baseAcumuladaMes > montoNoSujeto) {
-            if (pagosAnterioresAcum < montoNoSujeto) {
-                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
-            } else {
-                baseDeCalculo = baseImponiblePagoActual;
-            }
+        if (baseImponiblePagoActual > montoNoSujeto) {
+            baseDeCalculo = baseImponiblePagoActual - montoNoSujeto;
         }
         
         ganancias = baseDeCalculo * (alicuota / 100);
     }
     
     setRetencionesCalculadas({ iibb: iibb || 0, ganancias: Math.max(0, ganancias) });
-}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
+}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas]);
 
   
   const handleCheckChange = (checked: boolean) => {
@@ -419,14 +410,9 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
   
     let baseDeCalculoDetallado = 0;
-    if (baseAcumuladaMes > montoNoSujeto) {
-        if (basePagosAnteriores < montoNoSujeto) {
-            baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
-        } else {
-            baseDeCalculoDetallado = baseImponiblePagoActual;
-        }
+    if (baseImponiblePagoActual > montoNoSujeto) {
+        baseDeCalculoDetallado = baseImponiblePagoActual - montoNoSujeto;
     }
-
 
   const retencionFinal = Math.max(0, baseDeCalculoDetallado) * (alicuotaGanancias / 100);
 
@@ -572,9 +558,9 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     <AlertDialog open={isRetencionInfoDialogOpen} onOpenChange={setIsRetencionInfoDialogOpen}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Parámetros de Retención de Ganancias</AlertDialogTitle>
+          <AlertDialogTitle>Cálculo Detallado de Retención de Ganancias</AlertDialogTitle>
           <AlertDialogDescription>
-            Se utilizarán los siguientes valores para el cálculo según el régimen.
+            Valores utilizados para determinar la retención.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="text-sm space-y-2">
@@ -583,19 +569,11 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
                 <span className="font-medium">{baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
             <div className="flex justify-between">
-                <span className="text-muted-foreground">Pagos Anteriores en el Mes:</span>
-                <span className="font-medium">{basePagosAnteriores.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-            <div className="flex justify-between">
-                <span className="text-muted-foreground">Base Acumulada del Mes:</span>
-                <span className="font-medium">{baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-            <div className="flex justify-between">
                 <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
                 <span className="font-medium">{(montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
              <div className="flex justify-between">
-                <span className="text-muted-foreground">Base de Cálculo Detallada:</span>
+                <span className="text-muted-foreground">Base de Cálculo:</span>
                 <span className="font-medium">{baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
              <div className="flex justify-between">
