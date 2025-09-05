@@ -27,7 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Library, AlertTriangle } from "lucide-react";
 import { ArticuloFormDialog, Articulo } from "@/components/articulo-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -46,8 +46,10 @@ export default function ArticulosPage() {
   const [categorias, setCategorias] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
+  const [isUpdatingCategories, setIsUpdatingCategories] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
+  const [isBulkUpdateDialogOpen, setIsBulkUpdateDialogOpen] = useState(false);
   const [selectedArticulo, setSelectedArticulo] = useState<Articulo | null>(null);
   const [articuloToDelete, setArticuloToDelete] = useState<Articulo | null>(null);
   const { toast } = useToast();
@@ -100,7 +102,6 @@ export default function ArticulosPage() {
   
       const batch = writeBatch(db);
 
-      // Seed if empty
       if (snapshot.empty) {
         const categoriasCollection = collection(db, "categorias");
         const catSnapshot = await getCountFromServer(categoriasCollection);
@@ -120,31 +121,13 @@ export default function ArticulosPage() {
           description: "Los artículos iniciales han sido cargados.",
         });
       } else {
-        // If not empty, update existing articles that are missing categoriaId
-        let updatedCount = 0;
-        snapshot.docs.forEach(doc => {
-            const data = doc.data();
-            if (!data.categoriaId) {
-                batch.update(doc.ref, { categoriaId: '1' });
-                updatedCount++;
-            }
+        toast({
+            title: "Información",
+            description: "La base de datos de artículos ya contiene datos. No se realizó ninguna carga inicial.",
         });
-
-        if (updatedCount > 0) {
-            await batch.commit();
-            toast({
-                title: "Actualización",
-                description: `${updatedCount} artículo(s) han sido actualizados a la categoría "Insumos".`,
-            });
-        } else {
-            toast({
-                title: "Sin cambios",
-                description: "Todos los artículos ya tienen una categoría asignada.",
-            });
-        }
       }
 
-      await fetchArticulos(); // Re-fetch after any operation
+      await fetchArticulos(); 
     } catch (error: any) {
       console.error("Error seeding or updating database: ", error);
       toast({
@@ -157,6 +140,39 @@ export default function ArticulosPage() {
       setSeeding(false);
     }
   }, [seeding, company, fetchArticulos, toast]);
+
+  const handleBulkUpdateCategory = async () => {
+    if (!company) return;
+    const { db } = getFirebaseInstances(company);
+    setIsBulkUpdateDialogOpen(false);
+    setIsUpdatingCategories(true);
+    
+    try {
+        const articulosCollection = collection(db, "articulos");
+        const snapshot = await getDocs(articulosCollection);
+
+        if(snapshot.empty) {
+            toast({ title: "No hay artículos", description: "No se encontraron artículos para actualizar.", variant: "destructive" });
+            return;
+        }
+
+        const batch = writeBatch(db);
+        snapshot.docs.forEach(doc => {
+            batch.update(doc.ref, { categoriaId: '1' });
+        });
+
+        await batch.commit();
+        toast({ title: "Éxito", description: `Se han actualizado ${snapshot.size} artículos a la categoría "Insumos".` });
+        await fetchArticulos();
+
+    } catch (error: any) {
+        console.error("Error updating categories in bulk: ", error);
+        toast({ title: "Error de Actualización", description: `No se pudo completar la actualización en lote. Error: ${error.message}`, variant: "destructive" });
+    } finally {
+        setIsUpdatingCategories(false);
+    }
+  };
+
 
   useEffect(() => {
     if (company) {
@@ -276,11 +292,15 @@ export default function ArticulosPage() {
         <div className="flex gap-2">
             <Button onClick={handleExportPDF} variant="outline" disabled={articulos.length === 0}>
                 <FileText className="mr-2 h-4 w-4" />
-                Exportar a PDF
+                PDF
             </Button>
             <Button onClick={handleExportExcel} variant="outline" disabled={articulos.length === 0}>
                 <FileDown className="mr-2 h-4 w-4" />
-                Exportar a Excel
+                Excel
+            </Button>
+            <Button onClick={() => setIsBulkUpdateDialogOpen(true)} variant="secondary" disabled={articulos.length === 0} loading={isUpdatingCategories}>
+                <Library className="mr-2 h-4 w-4" />
+                Asignar Categoría en Lote
             </Button>
             <Button onClick={handleAddArticulo}>
                 <PlusCircle className="mr-2 h-4 w-4" />
@@ -373,6 +393,26 @@ export default function ArticulosPage() {
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeleteArticulo} className="bg-destructive hover:bg-destructive/90">
               Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+       <AlertDialog open={isBulkUpdateDialogOpen} onOpenChange={setIsBulkUpdateDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="text-destructive" />
+                ¿Actualizar todos los artículos?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción asignará la categoría "Insumos" a TODOS los artículos de la base de datos.
+              Esta operación no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleBulkUpdateCategory} className="bg-destructive hover:bg-destructive/90">
+              Sí, actualizar todos
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
