@@ -186,7 +186,9 @@ export default function SaldosArticulosPage() {
                 ...data,
                 saldo: data.entradas - data.salidas,
                 valorSaldo: data.valorEntradas - data.valorSalidas,
-            })).sort((a,b) => a.articuloCodigo.localeCompare(b.articuloCodigo));
+            }))
+            .filter(item => item.entradas !== 0 || item.salidas !== 0)
+            .sort((a,b) => a.articuloCodigo.localeCompare(b.articuloCodigo));
             
             setReportData(dataList);
             
