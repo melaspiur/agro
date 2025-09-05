@@ -188,10 +188,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(fechaPago);
     const finMes = endOfMonth(fechaPago);
     
-    const q = query(
-        collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId),
-    );
+    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
     
     const pagosDelMes = snap.docs
@@ -253,17 +250,23 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             : regimen.noInscripto;
         
         const montoNoSujeto = regimen.montoNoSujeto;
+        const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
         
         let baseDeCalculo = 0;
-        if (baseImponiblePagoActual > montoNoSujeto) {
-            baseDeCalculo = baseImponiblePagoActual - montoNoSujeto;
+        if (baseAcumuladaMes > montoNoSujeto) {
+            if (pagosAnterioresAcum < montoNoSujeto) {
+                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
+            } else {
+                baseDeCalculo = baseImponiblePagoActual;
+            }
         }
         
         ganancias = baseDeCalculo * (alicuota / 100);
     }
     
     setRetencionesCalculadas({ iibb: iibb || 0, ganancias: Math.max(0, ganancias) });
-}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas]);
+}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
 
   
   const handleCheckChange = (checked: boolean) => {
@@ -409,11 +412,15 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
   const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
   
-    let baseDeCalculoDetallado = 0;
-    if (baseImponiblePagoActual > montoNoSujeto) {
-        baseDeCalculoDetallado = baseImponiblePagoActual - montoNoSujeto;
+  let baseDeCalculoDetallado = 0;
+    if (baseAcumuladaMes > montoNoSujeto) {
+        if (basePagosAnteriores < montoNoSujeto) {
+            baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
+        } else {
+            baseDeCalculoDetallado = baseImponiblePagoActual;
+        }
     }
-
+    
   const retencionFinal = Math.max(0, baseDeCalculoDetallado) * (alicuotaGanancias / 100);
 
 
@@ -567,6 +574,14 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Base Imponible del Pago Actual:</span>
                 <span className="font-medium">{baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+            <div className="flex justify-between">
+                <span className="text-muted-foreground">Pagos Anteriores en el Mes:</span>
+                <span className="font-medium">{(basePagosAnteriores || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+             <div className="flex justify-between font-semibold">
+                <span className="text-muted-foreground">Base Acumulada del Mes:</span>
+                <span className="font-medium">{(baseAcumuladaMes || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
