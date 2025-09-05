@@ -11,29 +11,24 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFoo
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
+import { format } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, HelpCircle, PlusCircle, Trash2 } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
-import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
-import jsPDF from "jspdf";
-import "jspdf-autotable";
 
 // Types
 type FacturaPendiente = {
@@ -45,18 +40,6 @@ type FacturaPendiente = {
   Aplicacion: number;
   tipoComprobanteNombre?: string;
 };
-
-type PagoAnterior = {
-    fecha: Timestamp;
-    baseImponible: number;
-}
-
-
-type RetencionesConfig = {
-    obligadoARetenerIIBB?: boolean;
-    alicuotaNoEmpadronado?: number;
-};
-
 
 // Zod Schemas
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
@@ -77,7 +60,6 @@ const pagoSchemaBase = z.object({
   fecha: z.date({ required_error: "La fecha es requerida" }),
   descripcionGeneral: z.string().max(50, "Máximo 50 caracteres.").optional(),
   detalles: z.array(detallePagoSchema).min(1, "Debe haber al menos un instrumento de pago"),
-  calcularRetencion: z.boolean().default(false),
 });
 
 // Main Component
@@ -91,7 +73,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const { company } = useCompany();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
-  const [pagosAnterioresMes, setPagosAnterioresMes] = useState<PagoAnterior[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -102,13 +83,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
-  const [retencionesConfig, setRetencionesConfig] = useState<RetencionesConfig>({});
-  const [retencionesGananciasData, setRetencionesGananciasData] = useState<Retencion[]>([]);
-
-  const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
-  const [isRetencionInfoDialogOpen, setIsRetencionInfoDialogOpen] = useState(false);
   const [adelanto, setAdelanto] = useState({ activo: false, monto: 0 });
-
 
   // Form setup
   const pagoSchema = useMemo(() => {
@@ -122,7 +97,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const form = useForm<z.infer<typeof pagoSchema>>({
     resolver: zodResolver(pagoSchema),
-    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }], calcularRetencion: false },
+    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }] },
     mode: "onChange"
   });
 
@@ -135,15 +110,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
-        getDoc(doc(db, "configuracion", "retencionesConfig")),
-        getDocs(collection(db, "retencionesGanancias")),
       ]);
       
       if (provSnap.exists()) {
@@ -167,10 +140,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       }
 
       if (numConfigSnap.exists()) setUltimoRecibo(numConfigSnap.data().ultimoReciboCompra || 0);
-      if (retConfigSnap.exists()) setRetencionesConfig(retConfigSnap.data());
       
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
-      setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)).sort((a,b)=>a.codigo - b.codigo));
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -180,43 +151,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
   }, [proveedorId, company, toast, form]);
 
-   const fetchPagosAnteriores = useCallback(async (fechaPago: Date) => {
-    if (!company || !proveedorId) return;
-    const { db } = getFirebaseInstances(company);
-    
-    const inicioMes = startOfMonth(fechaPago);
-    const finMes = endOfMonth(fechaPago);
-    
-    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
-    const snap = await getDocs(q);
-    
-    const pagosDelMes = snap.docs
-        .map(d => {
-             const data = d.data();
-             return {
-                 fecha: data.fecha,
-                 baseImponible: data.baseImponible || 0
-             }
-        })
-        .filter(pago => {
-            const fechaRecibo = pago.fecha.toDate();
-            return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
-        });
-
-    setPagosAnterioresMes(pagosDelMes);
-
-  }, [company, proveedorId]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
-
-  const watchFecha = form.watch("fecha");
-  const watchCalcularRetencion = form.watch("calcularRetencion");
-
-  useEffect(() => {
-      fetchPagosAnteriores(watchFecha);
-  }, [watchFecha, fetchPagosAnteriores]);
 
   const totalAPagar = useMemo(() => {
     const totalFacturas = Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0);
@@ -226,66 +164,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
   
-  const baseImponiblePagoActual = useMemo(() => {
-    const baseFacturas = Object.keys(selectedFacturas).reduce((sum, id) => {
-        const factura = facturas.find(f => f.id === id);
-        return sum + (factura?.totalGravado || 0);
-    }, 0);
-    const baseAdelanto = adelanto.activo ? adelanto.monto : 0;
-    return baseFacturas + baseAdelanto;
-}, [selectedFacturas, facturas, adelanto]);
-
-const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
-    if (!calcular || !proveedor) {
-        setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
-        return;
-    }
-
-    const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
-        ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
-        : 0;
-
-    let ganancias = 0;
-    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
-    
-    const esRegimenBienesYComprobanteC = proveedor.retencionGanancias === 78 && 
-        Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
-
-    if (regimen && !esRegimenBienesYComprobanteC) {
-        const alicuota = proveedor.condicionGanancias === 'Inscripto' 
-            ? regimen.inscripto 
-            : regimen.noInscripto;
-        
-        const montoNoSujeto = regimen.montoNoSujeto;
-        const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
-        
-        let baseDeCalculo = 0;
-        if (baseAcumuladaMes > montoNoSujeto) {
-            if (pagosAnterioresAcum < montoNoSujeto) {
-                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
-            } else {
-                baseDeCalculo = baseImponiblePagoActual;
-            }
-        }
-        
-        ganancias = baseDeCalculo * (alicuota / 100);
-    }
-    
-    setRetencionesCalculadas({ iibb: iibb || 0, ganancias: Math.max(0, ganancias) });
-}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
-
-  useEffect(() => {
-    calcularYActualizarRetenciones(watchCalcularRetencion);
-  }, [watchCalcularRetencion, baseImponiblePagoActual, pagosAnterioresMes, calcularYActualizarRetenciones]);
-
-  const handleCheckChange = (checked: boolean) => {
-    form.setValue('calcularRetencion', checked, { shouldValidate: true });
-  };
-  
-  const { iibb: retencionIIBB, ganancias: retencionGanancias } = retencionesCalculadas;
-
-  const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
+  const netoAPagar = totalAPagar;
 
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
@@ -333,8 +212,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
-            Aplicacion: totalAPagar, 
-            baseImponible: baseImponiblePagoActual,
+            Aplicacion: totalAPagar,
         });
 
         data.detalles.forEach(detalle => {
@@ -367,16 +245,6 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
                 proveedorId: proveedorId,
             });
         });
-        
-        if (retencionIIBB > 0) {
-            const retencionIIBBRef = doc(collection(db, "RetencionPago"));
-            batch.set(retencionIIBBRef, { pagoId: reciboPagoRef.id, retencionId: "iibb", importe: retencionIIBB });
-        }
-        if (retencionGanancias > 0) {
-            const retencionGananciasRef = doc(collection(db, "RetencionPago"));
-            batch.set(retencionGananciasRef, { pagoId: reciboPagoRef.id, retencionId: "ganancias", importe: retencionGanancias });
-        }
-
 
         const configRef = doc(db, "configuracion", "numeracion");
         batch.update(configRef, { ultimoReciboCompra: nuevoNumeroRecibo });
@@ -396,27 +264,6 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
 
 
   if (loading) return <Loader />;
-  
-  const regimenGanancias = retencionesGananciasData.find(r => r.codigo === proveedor?.retencionGanancias);
-  const alicuotaGanancias = regimenGanancias && proveedor 
-    ? (proveedor.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto)
-    : 0;
-
-  const pagosAnterioresAcumulados = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-  const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcumulados;
-  const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
-  
-  let baseDeCalculoDetallado = 0;
-    if (baseAcumuladaMes > montoNoSujeto) {
-        if (pagosAnterioresAcumulados < montoNoSujeto) {
-            baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
-        } else {
-            baseDeCalculoDetallado = baseImponiblePagoActual;
-        }
-    }
-    
-  const retencionFinal = Math.max(0, baseDeCalculoDetallado) * (alicuotaGanancias / 100);
-
 
   return (
     <>
@@ -461,26 +308,8 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
             {totalAPagar > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <Card>
-                        <CardHeader><CardTitle>2. Retenciones y Forma de Pago</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>2. Forma de Pago</CardTitle></CardHeader>
                         <CardContent className="space-y-6">
-                             <FormField
-                                control={form.control}
-                                name="calcularRetencion"
-                                render={({ field }) => (
-                                    <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                                        <div className="space-y-0.5">
-                                            <FormLabel className="text-base">Calcular Retenciones</FormLabel>
-                                            <FormDescription>Activa para calcular retenciones de Ganancias e IIBB.</FormDescription>
-                                        </div>
-                                        <FormControl>
-                                            <Checkbox 
-                                                checked={field.value} 
-                                                onCheckedChange={handleCheckChange} 
-                                            />
-                                        </FormControl>
-                                    </FormItem>
-                                )}
-                            />
                              <div className="space-y-2">
                                 <Label>Instrumentos de Pago</Label>
                                 <Table>
@@ -520,14 +349,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
 
                     <Card>
                          <CardHeader>
-                            <div className="flex justify-between items-center">
-                                <CardTitle>3. Resumen del Recibo</CardTitle>
-                                {form.getValues('calcularRetencion') && (
-                                <Button type="button" variant="ghost" size="icon" onClick={() => setIsRetencionInfoDialogOpen(true)}>
-                                    <HelpCircle className="h-5 w-5 text-muted-foreground" />
-                                </Button>
-                                )}
-                            </div>
+                            <CardTitle>3. Resumen del Recibo</CardTitle>
                          </CardHeader>
                          <CardContent className="space-y-4 text-lg">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -535,11 +357,7 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
                                 <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
                             </div>
                             <div className="flex justify-between items-center font-medium border-t pt-4"><FormLabel className="text-sm">Total a Pagar:</FormLabel><span>{(totalAPagar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención IIBB:</FormLabel><span>- {(retencionIIBB || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            <div className="flex justify-between items-center font-medium text-destructive"><FormLabel className="text-sm">Retención Ganancias:</FormLabel><span>- {(retencionGanancias || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            
                             <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{(netoAPagar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            
                             <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
                                 "text-destructive": Math.abs(totalInstrumentos - netoAPagar) > 0.01,
                                 "text-green-600": Math.abs(totalInstrumentos - netoAPagar) < 0.01,
@@ -556,49 +374,6 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
          </form>
         </Form>
     </div>
-    <AlertDialog open={isRetencionInfoDialogOpen} onOpenChange={setIsRetencionInfoDialogOpen}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Cálculo Detallado de Retención de Ganancias</AlertDialogTitle>
-          <AlertDialogDescription>
-            Valores utilizados para determinar la retención.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <div className="text-sm space-y-2">
-            <div className="flex justify-between">
-                <span className="text-muted-foreground">Base Imponible del Pago Actual:</span>
-                <span className="font-medium">{baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-            <div className="flex justify-between">
-                <span className="text-muted-foreground">Pagos Anteriores en el Mes:</span>
-                <span className="font-medium">{(pagosAnterioresAcumulados || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-             <div className="flex justify-between font-semibold">
-                <span className="text-muted-foreground">Base Acumulada del Mes:</span>
-                <span className="font-medium">{(baseAcumuladaMes || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-            <div className="flex justify-between">
-                <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
-                <span className="font-medium">{(montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-             <div className="flex justify-between">
-                <span className="text-muted-foreground">Base de Cálculo:</span>
-                <span className="font-medium">{baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-             <div className="flex justify-between">
-                <span className="text-muted-foreground">Alícuota Aplicable:</span>
-                <span className="font-medium">{alicuotaGanancias}%</span>
-            </div>
-            <div className="flex justify-between border-t pt-2 mt-2 font-bold">
-                <span className="text-foreground">Retención Calculada (Final):</span>
-                <span className="font-mono">{retencionFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
-            </div>
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogAction onClick={() => setIsRetencionInfoDialogOpen(false)}>Aceptar</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
     </>
   )
 }
