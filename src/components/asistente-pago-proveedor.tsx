@@ -137,7 +137,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       const [
         provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap
       ] = await Promise.all([
-        getDoc(doc(db, "proveedores", proveedorId)),
+        getDoc(db, "proveedores", proveedorId),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
@@ -185,16 +185,21 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const { db } = getFirebaseInstances(company);
     
     const inicioMes = startOfMonth(fechaPago);
+    const finMes = endOfMonth(fechaPago); // Usado para el filtro en cliente
     
     const q = query(
         collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId),
-        where("fecha", ">=", Timestamp.fromDate(inicioMes)),
-        where("fecha", "<", Timestamp.fromDate(fechaPago))
+        where("proveedorId", "==", proveedorId)
     );
     const snap = await getDocs(q);
 
-    const pagosDelPeriodo = snap.docs.map(d => d.data() as PagoAnterior);
+    const pagosDelPeriodo = snap.docs
+        .map(d => d.data() as PagoAnterior)
+        .filter(p => {
+            const fechaRecibo = p.fecha.toDate();
+            return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
+        });
+
     setPagosAnterioresMes(pagosDelPeriodo);
   }, [company, proveedorId]);
 
@@ -224,33 +229,42 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     return baseFacturas + baseAdelanto;
 }, [selectedFacturas, facturas, adelanto]);
 
-  const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
+const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     if (!calcular || !proveedor) {
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
         return;
     }
 
+    // Cálculo IIBB
     const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
         ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
         : 0;
 
+    // Cálculo Ganancias
     let ganancias = 0;
     const regimen = retencionesGananciasData.find(r => r.codigo === 78);
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
-    
+
     if (regimen && !tieneComprobanteC) {
         const alicuota = proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto;
         const montoNoSujeto = regimen.montoNoSujeto;
         const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
 
-        if ((pagosAnterioresAcum + baseImponiblePagoActual) > montoNoSujeto) {
-            const baseDeCalculo = Math.max(0, (pagosAnterioresAcum + baseImponiblePagoActual) - montoNoSujeto) - Math.max(0, pagosAnterioresAcum - montoNoSujeto);
-            ganancias = baseDeCalculo * (alicuota / 100);
+        if (baseAcumuladaMes > montoNoSujeto) {
+            let baseCalculo;
+            if (pagosAnterioresAcum >= montoNoSujeto) {
+                baseCalculo = baseImponiblePagoActual;
+            } else {
+                baseCalculo = baseAcumuladaMes - montoNoSujeto;
+            }
+            ganancias = baseCalculo * (alicuota / 100);
         }
     }
     
     setRetencionesCalculadas({ iibb: iibb || 0, ganancias: Math.max(0, ganancias) });
-  }, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
+}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
+
   
   const handleCheckChange = (checked: boolean) => {
     if (checked) {
@@ -290,22 +304,31 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcum;
     const montoNoSujeto = regimen?.montoNoSujeto || 0;
     
-    const baseDeCalculo = Math.max(0, (pagosAnterioresAcum + baseImponiblePagoActual) - montoNoSujeto) - Math.max(0, pagosAnterioresAcum - montoNoSujeto);
+    let baseDeCalculoDetallado;
+    if (baseAcumuladaMes > montoNoSujeto) {
+      if (pagosAnterioresAcum >= montoNoSujeto) {
+        baseDeCalculoDetallado = baseImponiblePagoActual;
+      } else {
+        baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
+      }
+    } else {
+      baseDeCalculoDetallado = 0;
+    }
     
     const alicuota = regimen && proveedor 
         ? proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto 
         : 0;
 
-    const retencionCalculadaFinal = Math.max(0, baseDeCalculo) * (alicuota / 100);
+    const retencionCalculadaFinal = Math.max(0, baseDeCalculoDetallado) * (alicuota / 100);
 
     const tableData = [
-      ["A. Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["B. Pagos Anteriores en el Mes", pagosAnterioresAcum.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["C. Base Acumulada del Mes (A + B)", baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["D. Monto No Sujeto a Retención", montoNoSujeto.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["E. Base de Cálculo (Lógica aplicada)", baseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["F. Alícuota", `${alicuota}%`],
-      ["G. Retención Calculada (E * F)", retencionCalculadaFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Pagos Anteriores en el Mes", pagosAnterioresAcum.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Base Acumulada del Mes", baseAcumuladaMes.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Monto No Sujeto a Retención", montoNoSujeto.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Alícuota Aplicable", `${alicuota}%`],
+      ["Base de Cálculo Detallada", baseDeCalculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["Retención Final", retencionCalculadaFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
     ];
 
     (doc as any).autoTable({
@@ -436,7 +459,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
   const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
   const montoNoSujeto = regimenGanancias?.montoNoSujeto || 0;
-  const baseDeCalculoDetallado = Math.max(0, baseAcumuladaMes - montoNoSujeto) - Math.max(0, basePagosAnteriores - montoNoSujeto);
+  
+  let baseDeCalculoDetallado;
+  if(baseAcumuladaMes < montoNoSujeto) {
+      baseDeCalculoDetallado = 0;
+  } else if (basePagosAnteriores >= montoNoSujeto) {
+      baseDeCalculoDetallado = baseImponiblePagoActual;
+  } else {
+      baseDeCalculoDetallado = baseAcumuladaMes - montoNoSujeto;
+  }
+
   const calculoDetallado = baseDeCalculoDetallado * (alicuotaGanancias / 100);
 
   const retencionFinal = retencionesCalculadas.ganancias;
@@ -595,7 +627,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             </div>
             <div className="flex justify-between">
                 <span className="text-muted-foreground">Monto No Sujeto a Retención:</span>
-                <span className="font-medium">{(regimenGanancias?.montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+                <span className="font-medium">{(montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
              <div className="flex justify-between border-t pt-2 mt-2">
                 <span className="text-muted-foreground">Cálculo Detallado:</span>
