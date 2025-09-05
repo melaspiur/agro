@@ -131,7 +131,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
+    const q = query(
+        collection(db, "ReciboPago"), 
+        where("proveedorId", "==", proveedorId),
+    );
     const recibosSnap = await getDocs(q);
     
     const recibosDelMes = recibosSnap.docs.filter(doc => {
@@ -140,25 +143,39 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     });
 
     const pagosDelMes: PagoAnterior[] = [];
-    const promesasFacturas = recibosDelMes.map(async (reciboDoc) => {
-        const aplicacionQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id));
-        const aplicacionSnap = await getDocs(aplicacionQuery);
-        const facturaIds = [...new Set(aplicacionSnap.docs.map(d => d.data().facturaId))];
+    if (recibosDelMes.length === 0) return pagosDelMes;
+    
+    const aplicacionPromises = recibosDelMes.map(reciboDoc => 
+        getDocs(query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id)))
+    );
+    
+    const aplicacionesSnaps = await Promise.all(aplicacionPromises);
+    
+    const allFacturaIds = aplicacionesSnaps.flatMap(snap => 
+        snap.docs.map(d => d.data().facturaId)
+    );
 
-        if (facturaIds.length > 0) {
-             const facturasAnterioresDocs = await fetchDocsInBatches(facturaIds, "ComprobanteCompra", documentId(), db);
-            const baseImponibleRecibo = facturasAnterioresDocs.reduce((sum, fac) => sum + (fac.data().totalGravado || 0), 0);
-             if (baseImponibleRecibo > 0) {
-                pagosDelMes.push({
-                    id: reciboDoc.id,
-                    fecha: (reciboDoc.data().fecha as Timestamp).toDate(),
-                    baseImponible: baseImponibleRecibo,
-                });
-            }
+    if (allFacturaIds.length === 0) return pagosDelMes;
+
+    const facturasAnterioresDocs = await fetchDocsInBatches([...new Set(allFacturaIds)], "ComprobanteCompra", documentId(), db);
+    const facturasMap = new Map(facturasAnterioresDocs.map(doc => [doc.id, doc.data()]));
+
+    recibosDelMes.forEach((reciboDoc, index) => {
+        const aplicaciones = aplicacionesSnaps[index];
+        const baseImponibleRecibo = aplicaciones.docs.reduce((sum, appDoc) => {
+            const facturaData = facturasMap.get(appDoc.data().facturaId);
+            return sum + (facturaData?.totalGravado || 0);
+        }, 0);
+
+        if (baseImponibleRecibo > 0) {
+            pagosDelMes.push({
+                id: reciboDoc.id,
+                fecha: (reciboDoc.data().fecha as Timestamp).toDate(),
+                baseImponible: baseImponibleRecibo,
+            });
         }
     });
 
-    await Promise.all(promesasFacturas);
     return pagosDelMes;
 }, [company, proveedorId]);
 
@@ -426,14 +443,14 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                         </TableBody>
                          <TableFooter>
                             <TableRow>
-                                <TableCell className="text-right">
+                                <TableCell>
                                     <Checkbox id="adelanto-check" checked={adelanto.activo} onCheckedChange={(checked) => setAdelanto(prev => ({...prev, activo: !!checked}))} />
                                 </TableCell>
                                 <TableCell>
                                     <CurrencyInput value={adelanto.monto} onChange={(monto) => setAdelanto(prev => ({...prev, monto}))} disabled={!adelanto.activo}/>
                                 </TableCell>
-                                <TableCell colSpan={4} className="text-left font-semibold">
-                                    <Label htmlFor="adelanto-check">Adelanto a Proveedor</Label>
+                                <TableCell colSpan={4}>
+                                    <Label htmlFor="adelanto-check" className="font-semibold">Adelanto a Proveedor</Label>
                                 </TableCell>
                             </TableRow>
                         </TableFooter>
@@ -543,6 +560,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <AlertDialogCancel onClick={onFinish}>Cancelar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                      setShowAsistenteDialog(false);
+                     // The parent component will handle the view change
                 }}>
                     Abrir
                 </AlertDialogAction>
