@@ -11,6 +11,9 @@ import {
   doc,
   writeBatch,
   getCountFromServer,
+  query,
+  where,
+  limit,
 } from "firebase/firestore";
 import {
   Table,
@@ -148,21 +151,33 @@ export default function ArticulosPage() {
     setIsUpdatingCategories(true);
     
     try {
-        const articulosCollection = collection(db, "articulos");
-        const snapshot = await getDocs(articulosCollection);
+        // First, find the ID of the category with codigo: 1
+        const categoriaQuery = query(collection(db, "categorias"), where("codigo", "==", 1), limit(1));
+        const categoriaSnap = await getDocs(categoriaQuery);
 
-        if(snapshot.empty) {
+        if (categoriaSnap.empty) {
+            toast({ title: "Error", description: "La categoría 'Insumos' (código 1) no existe. Por favor, créela primero.", variant: "destructive" });
+            setIsUpdatingCategories(false);
+            return;
+        }
+        const categoriaId = categoriaSnap.docs[0].id;
+
+        const articulosCollection = collection(db, "articulos");
+        const articulosSnapshot = await getDocs(articulosCollection);
+
+        if(articulosSnapshot.empty) {
             toast({ title: "No hay artículos", description: "No se encontraron artículos para actualizar.", variant: "destructive" });
+            setIsUpdatingCategories(false);
             return;
         }
 
         const batch = writeBatch(db);
-        snapshot.docs.forEach(doc => {
-            batch.update(doc.ref, { categoriaId: '1' });
+        articulosSnapshot.docs.forEach(doc => {
+            batch.update(doc.ref, { categoriaId: categoriaId });
         });
 
         await batch.commit();
-        toast({ title: "Éxito", description: `Se han actualizado ${snapshot.size} artículos a la categoría "Insumos".` });
+        toast({ title: "Éxito", description: `Se han actualizado ${articulosSnapshot.size} artículos a la categoría "Insumos".` });
         await fetchArticulos();
 
     } catch (error: any) {
@@ -405,8 +420,8 @@ export default function ArticulosPage() {
                 ¿Actualizar todos los artículos?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción asignará la categoría "Insumos" a TODOS los artículos de la base de datos.
-              Esta operación no se puede deshacer.
+              Esta acción asignará la categoría "Insumos" (con código 1) a TODOS los artículos de la base de datos. 
+              Esta operación no se puede deshacer. Asegúrese de que exista una categoría con código 1.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
