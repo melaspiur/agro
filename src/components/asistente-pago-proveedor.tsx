@@ -186,7 +186,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
     const inicioMes = startOfMonth(fechaPago);
     
-    // Simplificamos la consulta a Firestore y filtramos en el cliente para evitar problemas de índices.
     const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
 
@@ -247,7 +246,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         
         if (excedente > 0) {
             const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-            const alicuota = proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto;
+            let alicuota;
+            if(proveedor.condicionGanancias === 'Inscripto') {
+                alicuota = regimen.inscripto;
+            } else {
+                alicuota = regimen.noInscripto;
+            }
             ganancias = baseDeCalculo * (alicuota / 100);
         }
     }
@@ -293,7 +297,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
     const excedente = regimen ? baseAcumuladaMes - regimen.montoNoSujeto : 0;
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
-    const alicuota = regimen ? (proveedor.condicionGanancias !== 'Inscripto' ? regimen.noInscripto : regimen.inscripto) : 0;
+    
+    let alicuota = 0;
+    if(regimen){
+      if(proveedor.condicionGanancias === 'Inscripto') {
+          alicuota = regimen.inscripto;
+      } else {
+          alicuota = regimen.noInscripto;
+      }
+    }
     
     const tableData = [
       ["A. Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
@@ -426,8 +438,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   if (loading) return <Loader />;
   
   const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
-  const alicuotaGanancias = regimenGanancias ? (proveedor?.condicionGanancias !== 'Inscripto' ? regimenGanancias.noInscripto : regimenGanancias.inscripto) : 0;
-  
+  const alicuotaGanancias = regimenGanancias ? (proveedor?.condicionGanancias === 'Inscripto' ? regimenGanancias.inscripto : regimenGanancias.noInscripto) : 0;
   const calculoEjemplo = baseImponiblePagoActual * (alicuotaGanancias / 100);
   const calculoDetallado = Math.max(0, baseImponiblePagoActual - (regimenGanancias?.montoNoSujeto || 0)) * (alicuotaGanancias / 100);
   const retencionFinal = retencionesCalculadas.ganancias;
@@ -581,7 +592,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         </AlertDialogHeader>
         <div className="text-sm space-y-2">
             <div className="flex justify-between">
-                <span className="text-muted-foreground">Alícuota Inscripto:</span>
+                <span className="text-muted-foreground">Alícuota Aplicable:</span>
                 <span className="font-medium">{alicuotaGanancias}%</span>
             </div>
             <div className="flex justify-between">
@@ -610,5 +621,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
-
-    
