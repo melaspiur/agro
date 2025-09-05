@@ -26,6 +26,7 @@ import type { Articulo } from "@/components/articulo-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
+import { Almacen } from "@/components/almacen-form-dialog";
 
 type ReportData = {
     fecha: Date;
@@ -43,6 +44,7 @@ type ReportData = {
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
   articuloId: z.string().min(1, "Debes seleccionar un artículo."),
+  almacenId: z.string().optional(),
   todosLosPeriodos: z.boolean().default(false),
   valorizado: z.boolean().default(false),
 }).refine(data => {
@@ -65,6 +67,8 @@ export default function MayorPorArticuloPage() {
     const [showReport, setShowReport] = useState(false);
     const [articulos, setArticulos] = useState<ComboboxOption[]>([]);
     const [loadingArticulos, setLoadingArticulos] = useState(true);
+    const [almacenes, setAlmacenes] = useState<Almacen[]>([]);
+    const [loadingAlmacenes, setLoadingAlmacenes] = useState(true);
     const { company } = useCompany();
 
     const form = useForm<FormData>({
@@ -72,31 +76,42 @@ export default function MayorPorArticuloPage() {
         defaultValues: {
             periodo: format(new Date(), "MM/yyyy"),
             articuloId: "",
+            almacenId: "",
             todosLosPeriodos: false,
             valorizado: false,
         },
     });
 
-    const fetchArticulos = useCallback(async () => {
+    const fetchDependencies = useCallback(async () => {
         if (!company) return;
         const { db } = getFirebaseInstances(company);
+        setLoadingArticulos(true);
+        setLoadingAlmacenes(true);
         try {
-            const querySnapshot = await getDocs(collection(db, "articulos"));
-            const articulosList = querySnapshot.docs
+            const [articulosSnap, almacenesSnap] = await Promise.all([
+                getDocs(collection(db, "articulos")),
+                getDocs(collection(db, "almacenes"))
+            ]);
+            
+            const articulosList = articulosSnap.docs
                 .map(doc => ({id: doc.id, ...doc.data()} as Articulo))
                 .sort((a,b) => a.codigo.localeCompare(b.codigo))
                 .map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }));
             setArticulos(articulosList);
+            
+            setAlmacenes(almacenesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Almacen)).sort((a,b) => a.codigo - b.codigo));
+
         } catch (error) {
-             toast({ title: "Error", description: "No se pudieron cargar los artículos.", variant: "destructive" });
+             toast({ title: "Error", description: "No se pudieron cargar los artículos o almacenes.", variant: "destructive" });
         } finally {
             setLoadingArticulos(false);
+            setLoadingAlmacenes(false);
         }
     }, [company, toast]);
 
     useEffect(() => {
-        fetchArticulos();
-    }, [fetchArticulos]);
+        fetchDependencies();
+    }, [fetchDependencies]);
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
@@ -106,7 +121,10 @@ export default function MayorPorArticuloPage() {
         setReportData([]);
         try {
             // Fetch Purchase Details
-            const detallesCompraQuery = query(collection(db, "DetalleCompra"), where("articuloId", "==", data.articuloId));
+            let detallesCompraQuery = query(collection(db, "DetalleCompra"), where("articuloId", "==", data.articuloId));
+            if (data.almacenId) {
+                detallesCompraQuery = query(detallesCompraQuery, where("almacenId", "==", data.almacenId));
+            }
             const detallesCompraSnap = await getDocs(detallesCompraQuery);
 
             const compraDetails = detallesCompraSnap.docs.map(doc => doc.data());
@@ -130,7 +148,10 @@ export default function MayorPorArticuloPage() {
             }).filter(Boolean) as any[];
 
             // Fetch Sale Details
-            const detallesVentaQuery = query(collection(db, "DetalleVenta"), where("articuloId", "==", data.articuloId));
+            let detallesVentaQuery = query(collection(db, "DetalleVenta"), where("articuloId", "==", data.articuloId));
+             if (data.almacenId) {
+                detallesVentaQuery = query(detallesVentaQuery, where("almacenId", "==", data.almacenId));
+            }
             const detallesVentaSnap = await getDocs(detallesVentaQuery);
             
             const ventaDetails = detallesVentaSnap.docs.map(doc => doc.data());
@@ -259,7 +280,15 @@ export default function MayorPorArticuloPage() {
 
   const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
   const watchValorizado = form.watch("valorizado");
+  const watchAlmacenId = form.watch("almacenId");
+
   const saldoFinalValorizado = reportData.length > 0 ? reportData[reportData.length - 1].saldoValorizado : 0;
+  
+  const selectedAlmacenName = React.useMemo(() => {
+    if (!watchAlmacenId) return "Todos";
+    const almacen = almacenes.find(a => a.id === watchAlmacenId);
+    return almacen ? `${almacen.codigo} - ${almacen.nombre}` : "Todos";
+  }, [watchAlmacenId, almacenes]);
 
 
   return (
@@ -272,12 +301,12 @@ export default function MayorPorArticuloPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
-                    <FormField
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 items-end">
+                     <FormField
                         control={form.control}
                         name="articuloId"
                         render={({ field }) => (
-                            <FormItem><FormLabel>Artículo</FormLabel><FormControl>
+                            <FormItem className="lg:col-span-2"><FormLabel>Artículo</FormLabel><FormControl>
                                <Combobox
                                     options={articulos}
                                     value={field.value}
@@ -291,6 +320,22 @@ export default function MayorPorArticuloPage() {
                     />
                     <FormField
                         control={form.control}
+                        name="almacenId"
+                        render={({ field }) => (
+                            <FormItem><FormLabel>Almacén</FormLabel><FormControl>
+                               <Combobox
+                                    options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    placeholder={loadingAlmacenes ? "Cargando..." : "Todos"}
+                                    notfoundtext="No encontrado"
+                                    disabled={loadingAlmacenes}
+                                />
+                            </FormControl><FormMessage /></FormItem>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
                         name="periodo"
                         render={({ field }) => (
                             <FormItem><FormLabel>Período</FormLabel><FormControl>
@@ -298,44 +343,46 @@ export default function MayorPorArticuloPage() {
                             </FormControl><FormMessage /></FormItem>
                         )}
                     />
-                     <FormField
-                        control={form.control}
-                        name="todosLosPeriodos"
-                        render={({ field }) => (
-                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
-                            <FormControl>
-                                <Checkbox
-                                checked={field.value}
-                                onCheckedChange={field.onChange}
-                                />
-                            </FormControl>
-                            <div className="space-y-1 leading-none">
-                                <FormLabel>
-                                Incluir todos los períodos
-                                </FormLabel>
-                            </div>
-                            </FormItem>
-                        )}
-                        />
-                     <FormField
-                        control={form.control}
-                        name="valorizado"
-                        render={({ field }) => (
-                            <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
-                            <FormControl>
-                                <Checkbox
-                                checked={field.value}
-                                onCheckedChange={field.onChange}
-                                />
-                            </FormControl>
-                            <div className="space-y-1 leading-none">
-                                <FormLabel>
-                                Valorizado
-                                </FormLabel>
-                            </div>
-                            </FormItem>
-                        )}
-                        />
+                    <div className="flex flex-col gap-2">
+                        <FormField
+                            control={form.control}
+                            name="todosLosPeriodos"
+                            render={({ field }) => (
+                                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                                <FormControl>
+                                    <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                    />
+                                </FormControl>
+                                <div className="space-y-1 leading-none">
+                                    <FormLabel>
+                                    Todos los períodos
+                                    </FormLabel>
+                                </div>
+                                </FormItem>
+                            )}
+                            />
+                        <FormField
+                            control={form.control}
+                            name="valorizado"
+                            render={({ field }) => (
+                                <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10">
+                                <FormControl>
+                                    <Checkbox
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                    />
+                                </FormControl>
+                                <div className="space-y-1 leading-none">
+                                    <FormLabel>
+                                    Valorizado
+                                    </FormLabel>
+                                </div>
+                                </FormItem>
+                            )}
+                            />
+                    </div>
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={loading}>Generar Informe</Button>
@@ -347,9 +394,12 @@ export default function MayorPorArticuloPage() {
       {showReport && (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>
-                    Movimientos del Artículo - Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
-                </CardTitle>
+                 <div>
+                    <CardTitle>Movimientos del Artículo</CardTitle>
+                    <p className="text-sm text-muted-foreground mt-1">
+                        Período: {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')} | Almacén: {selectedAlmacenName}
+                    </p>
+                </div>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>
                     <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}><FileDown className="mr-2 h-4 w-4" />Excel</Button>
