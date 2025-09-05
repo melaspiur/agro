@@ -86,6 +86,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const { company } = useCompany();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [facturas, setFacturas] = useState<FacturaPendiente[]>([]);
+  const [pagosAnterioresMes, setPagosAnterioresMes] = useState<PagoAnterior[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -99,6 +100,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
   const [retencionesConfig, setRetencionesConfig] = useState<RetencionesConfig>({});
+  const [retencionesGananciasData, setRetencionesGananciasData] = useState<RetencionGanancias[]>([]);
 
   // Form setup
   const pagoSchema = useMemo(() => {
@@ -125,7 +127,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
@@ -133,6 +135,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
         getDoc(doc(db, "configuracion", "retencionesConfig")),
+        getDocs(collection(db, "retencionesGanancias")),
       ]);
       
       if (provSnap.exists()) {
@@ -159,6 +162,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       if (retConfigSnap.exists()) setRetencionesConfig(retConfigSnap.data());
       
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
+      setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -168,10 +172,31 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
   }, [proveedorId, company, toast, form]);
 
+   const fetchPagosAnteriores = useCallback(async (fechaPago: Date) => {
+    if (!company || !proveedorId) return;
+    const { db } = getFirebaseInstances(company);
+    
+    const inicioMes = startOfMonth(fechaPago);
+    const finMes = endOfMonth(fechaPago);
+
+    const q = query(
+        collection(db, "ReciboPago"),
+        where("proveedorId", "==", proveedorId),
+        where("fecha", ">=", inicioMes),
+        where("fecha", "<", fechaPago)
+    );
+    const snap = await getDocs(q);
+    setPagosAnterioresMes(snap.docs.map(d => d.data() as PagoAnterior));
+  }, [company, proveedorId]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const watchFecha = form.watch("fecha");
+  useEffect(() => {
+      fetchPagosAnteriores(watchFecha);
+  }, [watchFecha, fetchPagosAnteriores]);
 
   const totalFacturas = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
   const totalAPagar = totalFacturas + (adelantoActivado ? montoAdelanto : 0);
@@ -188,7 +213,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
 
   const { retencionIIBB, retencionGanancias } = useMemo(() => {
-    if (!watchCalcularRetencion || !proveedor) {
+    if (!watchCalcularRetencion || !proveedor || totalAPagar <= 0) {
         return { retencionIIBB: 0, retencionGanancias: 0 };
     }
 
@@ -196,10 +221,22 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
         : 0;
 
-    const ganancias = baseImponiblePagoActual * 0.02; // Fixed 2% rate
+    let ganancias = 0;
+    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
+    if (regimen) {
+        const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
+        const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
+        const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
+
+        if (excedente > 0) {
+            const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
+            const alicuota = regimen.inscripto / 100;
+            ganancias = baseDeCalculo * alicuota;
+        }
+    }
     
     return { retencionIIBB: iibb, retencionGanancias: ganancias };
-  }, [watchCalcularRetencion, proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual]);
+  }, [watchCalcularRetencion, proveedor, totalAPagar, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, pagosAnterioresMes]);
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
 
@@ -453,5 +490,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
