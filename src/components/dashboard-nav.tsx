@@ -183,8 +183,14 @@ const menuItems = [
     icon: Boxes,
     href: "/dashboard/inventory",
     subItems: [
-      { href: "/dashboard/inventory/articulos", label: "Articulos" },
-      { href: "/dashboard/inventory/almacenes", label: "Almacenes" },
+      {
+        label: "Tablas de Inventarios",
+        subItems: [
+          { href: "/dashboard/inventory/articulos", label: "Artículos" },
+          { href: "/dashboard/inventory/almacenes", label: "Almacenes" },
+          { href: "/dashboard/inventory/categorias", label: "Categorías" },
+        ]
+      },
       { href: "/dashboard/inventory/ajustes", label: "Ajustes" },
       { href: "/dashboard/inventory/saldos-articulos", label: "Saldos por Artículo" },
       { href: "/dashboard/inventory/mayor-por-articulo", label: "Mayor por Artículo" },
