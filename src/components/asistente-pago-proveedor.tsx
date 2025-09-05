@@ -26,6 +26,7 @@ import { Combobox } from "./ui/combobox";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { FormDescription } from "./ui/form";
 
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
@@ -34,7 +35,6 @@ import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import jsPDF from "jspdf";
 import "jspdf-autotable";
-import { FormDescription } from "./ui/form";
 
 // Types
 type FacturaPendiente = {
@@ -100,8 +100,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [ultimoRecibo, setUltimoRecibo] = useState(0);
 
   const [selectedFacturas, setSelectedFacturas] = useState<Record<string, { monto: number }>>({});
-  const [montoAdelanto, setMontoAdelanto] = useState(0);
-  const [adelantoActivado, setAdelantoActivado] = useState(false);
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
   const [retencionesConfig, setRetencionesConfig] = useState<RetencionesConfig>({});
@@ -185,19 +183,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (!company || !proveedorId) return;
     const { db } = getFirebaseInstances(company);
     
-    const inicioMes = startOfMonth(fechaPago);
-    const finMes = endOfMonth(fechaPago);
-
-    // This query is now more efficient as it doesn't filter by date range in the backend
+    // Filter by date on the client side
     const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const snap = await getDocs(q);
 
-    // Filter by date on the client side
     const pagosDelPeriodo = snap.docs
         .map(d => d.data() as PagoAnterior)
         .filter(pago => {
             const fechaRecibo = pago.fecha.toDate();
-            // We want payments from the start of the month UP TO (but not including) the current payment date
+            const inicioMes = startOfMonth(fechaPago);
             return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
         });
 
@@ -213,17 +207,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       fetchPagosAnteriores(watchFecha);
   }, [watchFecha, fetchPagosAnteriores]);
 
-  const totalFacturas = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
-  const totalAPagar = totalFacturas + (adelantoActivado ? montoAdelanto : 0);
+  const totalAPagar = useMemo(() => Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0), [selectedFacturas]);
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
   
   const baseImponiblePagoActual = useMemo(() => {
-    const totalGravadoFacturas = Object.keys(selectedFacturas).reduce((sum, id) => {
+    return Object.keys(selectedFacturas).reduce((sum, id) => {
         const factura = facturas.find(f => f.id === id);
         return sum + (factura?.totalGravado || 0);
     }, 0);
-    return totalGravadoFacturas + (adelantoActivado ? montoAdelanto : 0);
-}, [selectedFacturas, facturas, adelantoActivado, montoAdelanto]);
+}, [selectedFacturas, facturas]);
 
   const calcularYActualizarRetenciones = (calcular: boolean) => {
     if (!calcular || !proveedor) {
@@ -341,13 +333,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }));
   };
 
-  const handleAdelantoCheck = (checked: boolean) => {
-      setAdelantoActivado(checked);
-      if(!checked) {
-          setMontoAdelanto(0);
-      }
-  }
-
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
     if (!company || !proveedor) return;
     const { db } = getFirebaseInstances(company);
@@ -367,8 +352,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
             total: totalAPagar,
-            Aplicacion: totalFacturas, 
-            adelanto: (adelantoActivado ? montoAdelanto : 0),
+            Aplicacion: totalAPagar, 
             baseImponible: baseImponiblePagoActual,
         });
 
@@ -435,6 +419,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const regimenGanancias = retencionesGananciasData.find(r => r.codigo === 78);
   const calculoEjemplo = baseImponiblePagoActual * ((regimenGanancias?.inscripto || 0) / 100);
   const calculoDetallado = Math.max(0, baseImponiblePagoActual - (regimenGanancias?.montoNoSujeto || 0)) * ((regimenGanancias?.inscripto || 0) / 100);
+  const retencionFinal = retencionesCalculadas.ganancias;
+
 
   return (
     <>
@@ -465,19 +451,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 </TableRow>
                             )) : <TableRow><TableCell colSpan={6} className="h-24 text-center">No hay facturas pendientes.</TableCell></TableRow>}
                         </TableBody>
-                         <TableFooter>
-                            <TableRow>
-                                <TableCell><Checkbox checked={adelantoActivado} onCheckedChange={handleAdelantoCheck} /></TableCell>
-                                <TableCell>
-                                    <CurrencyInput 
-                                        value={montoAdelanto}
-                                        onChange={setMontoAdelanto}
-                                        disabled={!adelantoActivado}
-                                    />
-                                </TableCell>
-                                <TableCell colSpan={4} className="text-left font-medium">Adelanto a Proveedores</TableCell>
-                            </TableRow>
-                        </TableFooter>
                     </Table>
                 </CardContent>
             </Card>
@@ -585,7 +558,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         <AlertDialogHeader>
           <AlertDialogTitle>Parámetros de Retención de Ganancias</AlertDialogTitle>
           <AlertDialogDescription>
-            Se utilizarán los siguientes valores para el cálculo según el régimen 78.
+            Se utilizarán los siguientes valores para el cálculo según el régimen.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="text-sm space-y-2">
@@ -601,9 +574,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <span className="text-muted-foreground">Cálculo de Ejemplo:</span>
                 <span className="font-medium">{calculoEjemplo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
-            <div className="flex justify-between border-t pt-2 mt-2">
+            <div className="flex justify-between">
                 <span className="text-muted-foreground">Cálculo Detallado:</span>
                 <span className="font-medium">{calculoDetallado.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
+            </div>
+            <div className="flex justify-between border-t pt-2 mt-2 font-bold">
+                <span className="text-foreground">Retención Calculada (Final):</span>
+                <span className="font-mono">{retencionFinal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
             </div>
         </div>
         <AlertDialogFooter>
@@ -615,5 +592,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
-
-    
