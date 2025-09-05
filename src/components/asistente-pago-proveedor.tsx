@@ -171,7 +171,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       if (retConfigSnap.exists()) setRetencionesConfig(retConfigSnap.data());
       
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
-      setRetencionesGananciasData(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)).sort((a,b)=>a.codigo - b.codigo));
+      setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)).sort((a,b)=>a.codigo - b.codigo));
 
     } catch (error) {
       console.error("Error fetching data: ", error);
@@ -190,17 +190,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const q = query(
         collection(db, "ReciboPago"), 
         where("proveedorId", "==", proveedorId),
+        where("fecha", ">=", Timestamp.fromDate(inicioMes)),
+        where("fecha", "<", Timestamp.fromDate(fechaPago))
     );
     const snap = await getDocs(q);
 
-    const pagosDelPeriodo = snap.docs
-        .map(d => d.data() as PagoAnterior)
-        .filter(p => {
-            const fechaRecibo = p.fecha.toDate();
-            return fechaRecibo >= inicioMes && fechaRecibo < fechaPago;
-        });
+    setPagosAnterioresMes(snap.docs.map(d => d.data() as PagoAnterior));
 
-    setPagosAnterioresMes(pagosDelPeriodo);
   }, [company, proveedorId]);
 
   useEffect(() => {
@@ -235,12 +231,10 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
         return;
     }
 
-    // Cálculo IIBB
     const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
         ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
         : 0;
 
-    // Cálculo Ganancias
     let ganancias = 0;
     const regimen = retencionesGananciasData.find(r => r.codigo === 78);
     const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
@@ -249,17 +243,17 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
         const alicuota = proveedor.condicionGanancias === 'Inscripto' 
             ? regimen.inscripto 
             : regimen.noInscripto;
+        
         const montoNoSujeto = regimen.montoNoSujeto;
         const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-        
-        const baseTotalAcumulada = pagosAnterioresAcum + baseImponiblePagoActual;
+        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
 
-        if (baseTotalAcumulada > montoNoSujeto) {
+        if (baseAcumuladaMes > montoNoSujeto) {
             let baseDeCalculo;
             if (pagosAnterioresAcum >= montoNoSujeto) {
                 baseDeCalculo = baseImponiblePagoActual;
             } else {
-                baseDeCalculo = baseTotalAcumulada - montoNoSujeto;
+                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
             }
             ganancias = baseDeCalculo * (alicuota / 100);
         }
@@ -651,5 +645,3 @@ const calcularYActualizarRetenciones = useCallback((calcular: boolean) => {
     </>
   )
 }
-
-    
