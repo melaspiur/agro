@@ -95,7 +95,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
   const [retencionesGananciasData, setRetencionesGananciasData] = useState<RetencionGanancias[]>([]);
-  const [retencionesConfig, setRetencionesConfig] = useState({ obligadoARetenerIIBB: false, alicuotaNoEmpadronado: 7 });
 
   const [pagosAnterioresMes, setPagosAnterioresMes] = useState<PagoAnterior[]>([]);
   const [adelanto, setAdelanto] = useState({ activo: false, monto: 0 });
@@ -169,15 +168,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retGananciasSnap, retConfigSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
         getDocs(query(collection(db, "ejercicios"), where("activado", "==", true))),
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "numeracion")),
-        getDocs(collection(db, "retencionesGanancias")),
-        getDoc(doc(db, "configuracion", "retencionesConfig")),
       ]);
       
       if (provSnap.exists()) {
@@ -204,12 +201,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
       
-      setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
-
-      if (retConfigSnap.exists()) {
-          setRetencionesConfig(retConfigSnap.data() as { obligadoARetenerIIBB: boolean, alicuotaNoEmpadronado: number });
-      }
-
       const pagosAnteriores = await fetchPagosAnteriores();
       setPagosAnterioresMes(pagosAnteriores);
 
@@ -257,39 +248,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         return;
     }
 
-    const iibb = (retencionesConfig.obligadoARetenerIIBB && proveedor.retencionIIBB)
-        ? baseImponiblePagoActual * (proveedor.retencionIIBB / 100)
-        : 0;
-    
-    let ganancias = 0;
-    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
-    
-    const esRegimenBienesYComprobanteC = proveedor.retencionGanancias === 78 && 
-        Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
+    const baseAcumuladaMes = pagosAnterioresAcumulados + baseImponiblePagoActual;
+    const ganancias = baseAcumuladaMes; // As per user request
 
-    if (regimen && !esRegimenBienesYComprobanteC) {
-        const alicuota = proveedor.condicionGanancias === 'Inscripto' 
-            ? regimen.inscripto 
-            : regimen.noInscripto;
-        
-        const montoNoSujeto = regimen.montoNoSujeto;
-        const pagosAnterioresAcum = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
-        const baseAcumuladaMes = pagosAnterioresAcum + baseImponiblePagoActual;
-        
-        let baseDeCalculo = 0;
-        if (baseAcumuladaMes > montoNoSujeto) {
-            if (pagosAnterioresAcum < montoNoSujeto) {
-                baseDeCalculo = baseAcumuladaMes - montoNoSujeto;
-            } else {
-                baseDeCalculo = baseImponiblePagoActual;
-            }
-        }
-        
-        ganancias = baseDeCalculo * (alicuota / 100);
-    }
-    
-    setRetencionesCalculadas({ iibb: iibb || 0, ganancias: Math.max(0, ganancias) });
-}, [proveedor, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, selectedFacturas, facturas, pagosAnterioresMes]);
+    setRetencionesCalculadas({ iibb: 0, ganancias: Math.max(0, ganancias) });
+}, [proveedor, baseImponiblePagoActual, pagosAnterioresAcumulados]);
 
 
   useEffect(() => {
@@ -305,7 +268,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
   
-  const netoAPagar = totalAPagar - retencionesCalculadas.ganancias - retencionesCalculadas.iibb;
+  const netoAPagar = totalAPagar - retencionesCalculadas.ganancias;
 
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
@@ -387,15 +350,10 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             });
         });
         
-        if (retencionesCalculadas.iibb > 0) {
-            const retRef = doc(collection(db, "RetencionPago"));
-            batch.set(retRef, { pagoId: reciboPagoRef.id, retencionId: "iibb", importe: retencionesCalculadas.iibb });
-        }
         if (retencionesCalculadas.ganancias > 0) {
             const retRef = doc(collection(db, "RetencionPago"));
              batch.set(retRef, { pagoId: reciboPagoRef.id, retencionId: "ganancias", importe: retencionesCalculadas.ganancias });
         }
-
 
         const configRef = doc(db, "configuracion", "numeracion");
         batch.update(configRef, { ultimoReciboCompra: nuevoNumeroRecibo });
