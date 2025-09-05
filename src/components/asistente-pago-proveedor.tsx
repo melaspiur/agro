@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFoo
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format, startOfMonth, endOfMonth } from "date-fns";
+import { format, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -186,17 +186,24 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const { db } = getFirebaseInstances(company);
     
     const inicioMes = startOfMonth(fechaPago);
-    const finMes = endOfMonth(fechaPago);
+    const finMes = endOfMonth(fechaPago); // Usar fin de mes para el intervalo
     
+    // Consulta simplificada para evitar errores de índice
     const q = query(
         collection(db, "ReciboPago"), 
-        where("proveedorId", "==", proveedorId),
-        where("fecha", ">=", Timestamp.fromDate(inicioMes)),
-        where("fecha", "<", Timestamp.fromDate(fechaPago)) // Use < to exclude the current payment date
+        where("proveedorId", "==", proveedorId)
     );
     const snap = await getDocs(q);
 
-    const pagosDelMes = snap.docs.map(d => d.data() as PagoAnterior);
+    // Filtrado por fecha en el cliente
+    const pagosDelMes = snap.docs
+        .map(d => d.data() as PagoAnterior)
+        .filter(pago => {
+            const fechaRecibo = pago.fecha.toDate();
+            // Incluir solo pagos dentro del mes actual y antes de la fecha del pago que se está creando
+            return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes }) && fechaRecibo < fechaPago;
+        });
+
     setPagosAnterioresMes(pagosDelMes);
 
   }, [company, proveedorId]);
