@@ -180,7 +180,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     
     const inicioMes = startOfMonth(fechaPago);
     
-    // Simplified query to avoid composite index
     const q = query(
         collection(db, "ReciboPago"),
         where("proveedorId", "==", proveedorId)
@@ -231,21 +230,24 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         : 0;
 
     let ganancias = 0;
-    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
-    if (regimen) {
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+    
+    const tieneComprobanteC = Object.keys(selectedFacturas).some(id => facturas.find(f => f.id === id)?.tipoComprobanteNombre?.includes('C'));
+
+    if (regimen && !tieneComprobanteC) {
         const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
         const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
         const excedente = baseAcumuladaMes - regimen.montoNoSujeto;
 
         if (excedente > 0) {
             const baseDeCalculo = Math.min(baseImponiblePagoActual, excedente);
-            const alicuota = regimen.inscripto / 100;
-            ganancias = baseDeCalculo * alicuota;
+            const alicuota = proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto;
+            ganancias = baseDeCalculo * (alicuota / 100);
         }
     }
     
     return { retencionIIBB: iibb, retencionGanancias: ganancias };
-  }, [watchCalcularRetencion, proveedor, totalAPagar, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, pagosAnterioresMes]);
+  }, [watchCalcularRetencion, proveedor, totalAPagar, retencionesConfig.obligadoARetenerIIBB, baseImponiblePagoActual, retencionesGananciasData, pagosAnterioresMes, facturas, selectedFacturas]);
 
   const netoAPagar = totalAPagar - retencionIIBB - retencionGanancias;
 
@@ -258,17 +260,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     doc.text(`Proveedor: ${proveedor.nombre} - ${proveedor.cuit}`, 14, 26);
     doc.text(`Fecha de Pago: ${format(form.getValues("fecha"), 'dd/MM/yyyy')}`, 14, 32);
 
-    const regimen = retencionesGananciasData.find(r => r.codigo === 78);
+    const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
     const basePagosAnteriores = pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
     const baseAcumuladaMes = baseImponiblePagoActual + basePagosAnteriores;
     const excedente = regimen ? baseAcumuladaMes - regimen.montoNoSujeto : 0;
     const baseDeCalculo = Math.min(baseImponiblePagoActual, Math.max(0, excedente));
-    const alicuota = regimen ? regimen.inscripto / 100 : 0;
-    const retencionCalculada = baseDeCalculo * alicuota;
-
-    const pruebaAlicuota = alicuota * 100;
-    const pruebaBaseDeCalculo = 10 * baseDeCalculo;
-
+    const alicuota = regimen ? (proveedor.condicionGanancias === 'Inscripto' ? regimen.inscripto : regimen.noInscripto) : 0;
+    
     const tableData = [
       ["A. Base Imponible del Pago Actual", baseImponiblePagoActual.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["B. Pagos Anteriores en el Mes", basePagosAnteriores.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
@@ -276,10 +274,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
       ["D. Monto No Sujeto a Retención", (regimen?.montoNoSujeto || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["E. Excedente Sujeto a Retención (C - D)", Math.max(0, excedente).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
       ["F. Base de Cálculo (Menor entre A y E)", baseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["G. Alícuota", `${(regimen?.inscripto || 0)}%`],
-      ["H. Retención Calculada", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
-      ["I. Prueba Alícuota", pruebaAlicuota.toString()],
-      ["J. Prueba Base de Cálculo", pruebaBaseDeCalculo.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
+      ["G. Alícuota Aplicada", `${alicuota}%`],
+      ["H. Retención Calculada (F * G)", retencionGanancias.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })],
     ];
 
     (doc as any).autoTable({
@@ -550,5 +546,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </div>
   )
 }
-
-    
