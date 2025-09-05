@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc, documentId } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,6 @@ import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
 import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
-import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 
@@ -126,18 +125,15 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
   
-    // 1. Fetch all receipts for the provider
     const recibosQuery = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
     const recibosSnap = await getDocs(recibosQuery);
-
-    // 2. Filter receipts for the current month in the client
+    
     const recibosDelMes = recibosSnap.docs.filter(doc => {
         const fechaRecibo = (doc.data().fecha as Timestamp).toDate();
         return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
     });
 
     const pagosDelMes: PagoAnterior[] = [];
-
     const promesasFacturas = recibosDelMes.map(async (reciboDoc) => {
         const aplicacionQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id));
         const aplicacionSnap = await getDocs(aplicacionQuery);
@@ -217,19 +213,28 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     fetchData();
   }, [fetchData]);
   
-  const baseImponiblePagoActual = useMemo(() => {
-      const totalGravadoFacturas = Object.keys(selectedFacturas).reduce((sum, id) => {
-          const factura = facturas.find(f => f.id === id);
-          if (!factura) return sum;
-          const pendiente = factura.totalComprobante - (factura.Aplicacion || 0);
-          const montoSeleccionado = selectedFacturas[id].monto;
-          const proporcion = factura.totalComprobante > 0 ? montoSeleccionado / factura.totalComprobante : 0;
-          return sum + (factura.totalGravado * proporcion);
-      }, 0);
-      
-      const montoAdelanto = adelanto.activo ? adelanto.monto : 0;
-      return totalGravadoFacturas + montoAdelanto;
-  }, [selectedFacturas, facturas, adelanto]);
+ const baseImponiblePagoActual = useMemo(() => {
+    const totalGravadoFacturas = Object.keys(selectedFacturas).reduce((sum, id) => {
+        const factura = facturas.find(f => f.id === id);
+        if (!factura) return sum;
+        
+        const pendiente = factura.totalComprobante - (factura.Aplicacion || 0);
+        const montoSeleccionado = selectedFacturas[id].monto;
+        
+        // Ensure not to calculate with more than what's pending
+        const montoAConsiderar = Math.min(montoSeleccionado, pendiente);
+
+        // Calculate proportion only if total is not zero
+        const proporcion = factura.totalComprobante > 0 ? montoAConsiderar / factura.totalComprobante : 0;
+        
+        return sum + (factura.totalGravado * proporcion);
+    }, 0);
+    
+    const montoAdelanto = adelanto.activo ? adelanto.monto : 0;
+    
+    return totalGravadoFacturas + montoAdelanto;
+}, [selectedFacturas, facturas, adelanto]);
+
   
   const pagosAnterioresAcumulados = useMemo(() => {
       return pagosAnterioresMes.reduce((sum, p) => sum + p.baseImponible, 0);
@@ -237,8 +242,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   useEffect(() => {
     if (calcularRetenciones) {
-        const baseAcumulada = baseImponiblePagoActual + pagosAnterioresAcumulados;
-        setRetencionesCalculadas({ iibb: 0, ganancias: baseAcumulada });
+        const baseAcumuladaMes = baseImponiblePagoActual + pagosAnterioresAcumulados;
+        setRetencionesCalculadas({ iibb: 0, ganancias: baseAcumuladaMes });
     } else {
         setRetencionesCalculadas({ iibb: 0, ganancias: 0 });
     }
@@ -253,7 +258,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const totalInstrumentos = form.watch("detalles").reduce((sum, d) => sum + (d.importe || 0), 0);
   
-  const netoAPagar = totalAPagar - retencionesCalculadas.iibb - retencionesCalculadas.ganancias;
+  const netoAPagar = totalAPagar - retencionesCalculadas.ganancias;
 
   const handleFacturaSelect = (id: string, checked: boolean) => {
     const factura = facturas.find(f => f.id === id);
@@ -347,7 +352,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         await batch.commit();
 
         toast({ title: "Éxito", description: `El pago N° ${nuevoNumeroRecibo} ha sido guardado.` });
-        onFinish();
+        setShowAsistenteDialog(true);
 
     } catch (error) {
         console.error("Error saving payment:", error);
@@ -487,10 +492,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogCancel onClick={resetAndClose}>Cancelar</AlertDialogCancel>
+                <AlertDialogCancel onClick={onFinish}>Cancelar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                      setShowAsistenteDialog(false);
-                     // The parent component will handle the view change
                 }}>
                     Abrir
                 </AlertDialogAction>
@@ -500,3 +504,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
+
+    
