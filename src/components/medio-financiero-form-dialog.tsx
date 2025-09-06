@@ -37,6 +37,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 
+const tiposDeMedio = ["Efectivo", "Mon.Extrang.", "Banco", "Tarjeta", "Cheque Terc."] as const;
+
 const medioFinancieroSchema = z.object({
   codigo: z.coerce
     .number()
@@ -46,6 +48,9 @@ const medioFinancieroSchema = z.object({
   nombre: z.string()
     .min(1, { message: "El nombre es requerido." })
     .max(50, { message: "El nombre no puede tener más de 50 caracteres." }),
+  tipo: z.enum(tiposDeMedio, {
+    required_error: "Debe seleccionar un tipo.",
+  }),
   cuentaContable: z.string()
     .length(8, { message: "Debes seleccionar una cuenta contable." })
     .min(1, { message: "Debes seleccionar una cuenta contable." }),
@@ -101,6 +106,7 @@ export function MedioFinancieroFormDialog({ open, onOpenChange, onSave, medio }:
       codigo: undefined,
       nombre: "",
       cuentaContable: "",
+      tipo: undefined,
     },
   });
 
@@ -110,6 +116,7 @@ export function MedioFinancieroFormDialog({ open, onOpenChange, onSave, medio }:
         codigo: '' as any,
         nombre: "",
         cuentaContable: "",
+        tipo: undefined,
       });
     }
   }, [open, medio, form]);
@@ -151,6 +158,28 @@ export function MedioFinancieroFormDialog({ open, onOpenChange, onSave, medio }:
                   <FormControl>
                     <Input placeholder="Ej: Tarjeta de Crédito Visa" {...field} />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="tipo"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Tipo</FormLabel>
+                   <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecciona un tipo" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {tiposDeMedio.map(tipo => (
+                        <SelectItem key={tipo} value={tipo}>{tipo}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <FormMessage />
                 </FormItem>
               )}

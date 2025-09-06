@@ -186,10 +186,11 @@ export default function MediosFinancierosPage() {
     const doc = new jsPDF();
     doc.text("Listado de Medios Financieros", 14, 16);
     (doc as any).autoTable({
-      head: [['Código', 'Nombre', 'Cuenta Contable']],
+      head: [['Código', 'Nombre', 'Tipo', 'Cuenta Contable']],
       body: sortedMedios.map(m => [
         m.codigo,
         m.nombre,
+        m.tipo,
         m.cuentaContable,
       ]),
       startY: 20,
@@ -202,6 +203,7 @@ export default function MediosFinancierosPage() {
       sortedMedios.map(m => ({
         'Código': m.codigo,
         'Nombre': m.nombre,
+        'Tipo': m.tipo,
         'Cuenta Contable': m.cuentaContable,
       }))
     );
@@ -241,6 +243,7 @@ export default function MediosFinancierosPage() {
             <TableRow>
               <TableHead>Código</TableHead>
               <TableHead>Nombre</TableHead>
+              <TableHead>Tipo</TableHead>
               <TableHead>Cuenta Contable</TableHead>
               <TableHead>
                 <span className="sr-only">Acciones</span>
@@ -250,7 +253,7 @@ export default function MediosFinancierosPage() {
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={4}>
+                    <TableCell colSpan={5}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -261,6 +264,7 @@ export default function MediosFinancierosPage() {
                 <TableRow key={medio.id}>
                   <TableCell className="font-medium">{medio.codigo}</TableCell>
                   <TableCell>{medio.nombre}</TableCell>
+                  <TableCell>{medio.tipo}</TableCell>
                   <TableCell>{medio.cuentaContable}</TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -284,7 +288,7 @@ export default function MediosFinancierosPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={4} className="text-center h-48">
+                    <TableCell colSpan={5} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron medios financieros</h3>
