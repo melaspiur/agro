@@ -1,4 +1,3 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -37,7 +36,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 
-const tiposDeMedio = ["Efectivo", "Mon.Extrang.", "Banco", "Tarjeta", "Cheque Terc."] as const;
+const tiposDeMedio = ["Efectivo", "Mon.Extranj.", "Banco", "Tarjeta", "Cheque Terc."] as const;
 
 const medioFinancieroSchema = z.object({
   codigo: z.coerce
