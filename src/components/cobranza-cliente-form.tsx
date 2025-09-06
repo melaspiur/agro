@@ -40,10 +40,9 @@ const retencionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo
 const detalleCobranzaSchema = z.object({
   cuenta: medioFinancieroSchemaRef,
   importe: z.coerce.number().min(0, "El importe no puede ser negativo."),
-  chequeTerceros: z.string().optional(),
-  chequePropio: z.string().optional(),
+  chequeNumero: z.string().optional(),
   banco: z.string().optional(),
-  descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
+  fechaVto: z.date().optional(),
 });
 
 const retencionCobranzaSchema = z.object({
@@ -192,10 +191,9 @@ export function CobranzaClienteForm() {
                 cuentaId: detalle.cuenta?.id || null,
                 cuentaNombre: detalle.cuenta?.nombre || '',
                 importe: detalle.importe,
-                chequeTerceros: detalle.chequeTerceros || "",
-                chequePropio: detalle.chequePropio || "",
+                chequeNumero: detalle.chequeNumero || "",
                 banco: detalle.banco || "",
-                descripcion: detalle.descripcion || "",
+                fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
             });
         });
 
@@ -251,7 +249,7 @@ export function CobranzaClienteForm() {
   return (
     <>
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Nueva Cobranza de Cliente</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Cobranza de Cliente</h1>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <Card>
@@ -273,12 +271,11 @@ export function CobranzaClienteForm() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[20%]">Cuenta</TableHead>
+                      <TableHead className="w-[20%]">Fondo</TableHead>
                       <TableHead className="w-[15%]">Importe</TableHead>
-                      <TableHead>Cheque Terceros</TableHead>
-                      <TableHead>Cheque Propio</TableHead>
+                      <TableHead>Cheque Número</TableHead>
                       <TableHead>Banco</TableHead>
-                      <TableHead>Descripción</TableHead>
+                      <TableHead>Vencimiento</TableHead>
                       <TableHead><span className="sr-only">Acción</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -287,10 +284,9 @@ export function CobranzaClienteForm() {
                       <TableRow key={field.id}>
                         <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                         <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
-                        <TableCell><Controller name={`detalles.${index}.chequeTerceros`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
-                        <TableCell><Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
                         <TableCell><Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} defaultValue={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} /></TableCell>
-                        <TableCell><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} /></TableCell>
                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                       </TableRow>
                     ))}
