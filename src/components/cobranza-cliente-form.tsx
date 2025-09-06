@@ -34,7 +34,7 @@ import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 
 // Zod Schemas
 const clienteSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
-const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
+const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number(), tipo: z.string() }).optional();
 const retencionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
 const detalleCobranzaSchema = z.object({
@@ -176,6 +176,7 @@ export function CobranzaClienteForm() {
         batch.set(reciboCobranzaRef, {
             clienteId: data.cliente.id,
             clienteNombre: data.cliente.nombre,
+            clienteCuit: data.cliente.cuit,
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
             descripcionGeneral: data.descripcionGeneral || "",
@@ -259,7 +260,7 @@ export function CobranzaClienteForm() {
                 <FormField control={form.control} name="cliente" render={({ field }) => (<FormItem><FormLabel>Cliente</FormLabel><Combobox options={clientes.map(p => ({ value: p.id!, label: `${p.cuit} - ${p.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = clientes.find(p => p.id === id); field.onChange(selected ? { id: selected.id!, nombre: selected.nombre, cuit: selected.cuit } : null); }} placeholder="Buscar cliente..." notfoundtext="No se encontró el cliente." disabled={loading} /><FormMessage /></FormItem>)} />
                 <FormItem><FormLabel>Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono" /></FormItem>
                 <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha de Cobranza</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione una fecha</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="descripcionGeneral" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input placeholder="Descripción..." {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="descripcionGeneral" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input placeholder="Descripción..." {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
               </div>
             </CardContent>
           </Card>
@@ -271,7 +272,7 @@ export function CobranzaClienteForm() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[20%]">Fondo</TableHead>
+                      <TableHead className="w-[25%]">Fondo</TableHead>
                       <TableHead className="w-[15%]">Importe</TableHead>
                       <TableHead>Cheque Número</TableHead>
                       <TableHead>Banco</TableHead>
@@ -280,16 +281,20 @@ export function CobranzaClienteForm() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {detalleFields.map((field, index) => (
+                    {detalleFields.map((field, index) => {
+                      const selectedCuenta = form.watch(`detalles.${index}.cuenta`);
+                      const tipo = selectedCuenta?.tipo;
+                      const showExtendedFields = tipo === "Banco" || tipo === "Tarjeta" || tipo === "Cheque Terc.";
+                      return (
                       <TableRow key={field.id}>
-                        <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                        <TableCell><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                         <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
-                        <TableCell><Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} /> } /></TableCell>
-                        <TableCell><Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} defaultValue={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} /></TableCell>
-                        <TableCell><Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} /></TableCell>
+                        <TableCell>{showExtendedFields && <Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Número..." /> } />}</TableCell>
+                        <TableCell>{showExtendedFields && <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />}</TableCell>
+                        <TableCell>{showExtendedFields && <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />}</TableCell>
                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                       </TableRow>
-                    ))}
+                    )})}
                   </TableBody>
                 </Table>
               </div>
