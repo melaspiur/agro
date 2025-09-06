@@ -35,6 +35,8 @@ import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
+import { AsistenteAplicacionPago } from "./asistente-aplicacion-pago";
+
 
 // Types
 type FacturaPendiente = {
@@ -63,7 +65,7 @@ type DatosEmpresa = {
 
 // Zod Schemas
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
-const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
+const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), tipo: z.string(), codigo: z.number() }).optional();
 const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
 const detallePagoSchema = z.object({
@@ -72,6 +74,7 @@ const detallePagoSchema = z.object({
   chequeTerceros: z.string().optional(),
   chequePropio: z.string().optional(),
   banco: z.string().optional(),
+  fechaVto: z.date().optional(),
   descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
 });
 
@@ -117,6 +120,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
   const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
   const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
+  const [view, setView] = useState<'form' | 'asistente'>('form');
 
 
   // Form setup
@@ -144,19 +148,17 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    const q = query(collection(db, "ReciboPago"), where("proveedorId", "==", proveedorId));
+    const q = query(collection(db, "ComprobanteFondo"), 
+        where("proveedorId", "==", proveedorId),
+        where("tipo", "==", "REC"),
+        where("fecha", ">=", Timestamp.fromDate(inicioMes)),
+        where("fecha", "<=", Timestamp.fromDate(finMes))
+    );
     const recibosSnap = await getDocs(q);
-    
-    // Filter by date on the client side
-    const recibosDelMesSnap = recibosSnap.docs.filter(doc => {
-        const fecha = (doc.data().fecha as Timestamp).toDate();
-        return isWithinInterval(fecha, { start: inicioMes, end: finMes });
-    });
 
-
-    if (recibosDelMesSnap.length === 0) return [];
+    if (recibosSnap.empty) return [];
     
-    const aplicacionPromises = recibosDelMesSnap.map(reciboDoc => 
+    const aplicacionPromises = recibosSnap.docs.map(reciboDoc => 
         getDocs(query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id)))
     );
     const aplicacionesSnaps = await Promise.all(aplicacionPromises);
@@ -171,7 +173,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const facturasMap = new Map(facturasAnterioresDocs.map(doc => [doc.id, doc.data()]));
 
     const pagosDelMes: PagoAnterior[] = [];
-    recibosDelMesSnap.forEach((reciboDoc, index) => {
+    recibosSnap.docs.forEach((reciboDoc, index) => {
         const aplicaciones = aplicacionesSnaps[index];
         const baseImponibleRecibo = aplicaciones.docs.reduce((sum, appDoc) => {
             const facturaData = facturasMap.get(appDoc.data().facturaId);
@@ -391,34 +393,33 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     try {
         const batch = writeBatch(db);
         
-        const reciboPagoRef = doc(collection(db, "ReciboPago"));
-        batch.set(reciboPagoRef, {
+        const fondoRef = doc(collection(db, "ComprobanteFondo"));
+        batch.set(fondoRef, {
             proveedorId: proveedor.id,
-            proveedorNombre: proveedor.nombre,
-            proveedorCuit: proveedor.cuit,
+            clienteId: null,
+            propioId: null,
             numero: nuevoNumeroRecibo,
+            tipo: "REC",
             fecha: Timestamp.fromDate(data.fecha),
-            descripcionGeneral: data.descripcionGeneral || `Pago s/facturas`,
-            total: totalAPagar,
-            Aplicacion: totalAPagar,
+            importe: totalAPagar,
+            createdAt: Timestamp.now(),
         });
-
+        
         data.detalles.forEach(detalle => {
-            if (detalle.importe > 0) {
-                const detalleRef = doc(collection(db, "DetallePago"));
-                batch.set(detalleRef, {
-                    pagoId: reciboPagoRef.id,
-                    cuentaId: detalle.cuenta?.id || null,
-                    cuentaNombre: detalle.cuenta?.nombre || '',
+            if(detalle.importe > 0 && detalle.cuenta) {
+                const detalleRef = doc(collection(db, "DetalleFondo"));
+                 batch.set(detalleRef, {
+                    comprobanteFondoId: fondoRef.id,
+                    medioFinancieroId: detalle.cuenta.id,
                     importe: detalle.importe,
-                    chequeTerceros: detalle.chequeTerceros || "",
-                    chequePropio: detalle.chequePropio || "",
+                    importeMoneda: detalle.cuenta.tipo === "Mon.Extranj." ? 0 : detalle.importe, // Placeholder for currency conversion
+                    numeroCheque: detalle.chequePropio || detalle.chequeTerceros || "",
+                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
                     banco: detalle.banco || "",
-                    descripcion: detalle.descripcion || "",
                 });
             }
         });
-        
+
         Object.entries(selectedFacturas).forEach(([facturaId, { monto }]) => {
             const factura = facturas.find(f => f.id === facturaId)!;
             const facturaRef = doc(db, "ComprobanteCompra", facturaId);
@@ -427,7 +428,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             const aplicacionRef = doc(collection(db, "aplicacionesPago"));
             batch.set(aplicacionRef, {
                 fecha: Timestamp.fromDate(data.fecha),
-                reciboId: reciboPagoRef.id,
+                reciboId: fondoRef.id, // Link to new ComprobanteFondo id
                 facturaId: facturaId,
                 monto: monto,
                 proveedorId: proveedorId,
@@ -436,12 +437,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         
         if (retencionesCalculadas.ganancias > 0) {
             const retRef = doc(collection(db, "RetencionPago"));
-             batch.set(retRef, { pagoId: reciboPagoRef.id, retencionId: "ganancias", importe: retencionesCalculadas.ganancias });
+             batch.set(retRef, { pagoId: fondoRef.id, retencionId: "ganancias", importe: retencionesCalculadas.ganancias });
         }
         
         if (retencionesCalculadas.iibb > 0) {
             const retRef = doc(collection(db, "RetencionPago"));
-             batch.set(retRef, { pagoId: reciboPagoRef.id, retencionId: "iibb", importe: retencionesCalculadas.iibb });
+             batch.set(retRef, { pagoId: fondoRef.id, retencionId: "iibb", importe: retencionesCalculadas.iibb });
         }
 
 
@@ -462,6 +463,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setIsSaving(false);
     }
   }
+  
+  const resetAndGoToForm = () => {
+    setShowAsistenteDialog(false);
+    setView('form');
+    onFinish(); // To refresh the parent component list
+  }
+
 
   const handlePrintIIBB = () => {
     if (!proveedor || !datosEmpresa) return;
@@ -521,6 +529,11 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 };
 
   if (loading) return <Loader />;
+  
+  if (view === 'asistente') {
+      return <AsistenteAplicacionPago proveedorId={proveedorId} onFinish={resetAndGoToForm} />
+  }
+
 
   return (
     <>
@@ -589,7 +602,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                                             <Combobox
                                                                 options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))}
                                                                 value={field.value?.id}
-                                                                onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo } : undefined); }}
+                                                                onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }}
                                                                 placeholder="Medio..."
                                                                 notfoundtext="No encontrado"
                                                                 disabled={loading}
@@ -686,13 +699,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogCancel onClick={onFinish}>Cerrar</AlertDialogCancel>
+                <AlertDialogCancel onClick={resetAndGoToForm}>Cerrar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                      setShowAsistenteDialog(false);
-                     // setView('asistente'); // This will be handled by the parent
-                     onFinish(); // Notify parent to handle the view change or re-fetch
+                     setView('asistente');
                 }}>
-                    Aceptar
+                    Aplicar Pago
                 </AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
