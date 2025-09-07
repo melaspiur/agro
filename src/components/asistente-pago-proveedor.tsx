@@ -31,11 +31,9 @@ import "jspdf-autotable";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
-import type { Retencion } from "@/components/retencion-form-dialog";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
-import { AsistenteAplicacionPago } from "./asistente-aplicacion-pago";
 
 
 // Types
@@ -46,7 +44,6 @@ type FacturaPendiente = {
   totalComprobante: number;
   totalGravado: number;
   Aplicacion: number;
-  tipoComprobanteNombre?: string;
 };
 
 type PagoAnterior = {
@@ -71,11 +68,9 @@ const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 const detallePagoSchema = z.object({
   cuenta: medioFinancieroSchemaRef,
   importe: z.coerce.number().positive("El importe debe ser mayor a 0."),
-  chequeTerceros: z.string().optional(),
   chequePropio: z.string().optional(),
   banco: z.string().optional(),
   fechaVto: z.date().optional(),
-  descripcion: z.string().max(40, "Máximo 40 caracteres.").optional(),
 });
 
 const pagoSchemaBase = z.object({
@@ -120,7 +115,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
   const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
   const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
-  const [view, setView] = useState<'form' | 'asistente'>('form');
 
 
   // Form setup
@@ -148,9 +142,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    const q = query(collection(db, "ComprobanteFondo"), 
+    const q = query(collection(db, "ReciboPago"), 
         where("proveedorId", "==", proveedorId),
-        where("tipo", "==", "REC"),
         where("fecha", ">=", Timestamp.fromDate(inicioMes)),
         where("fecha", "<=", Timestamp.fromDate(finMes))
     );
@@ -387,35 +380,42 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     if (!company || !proveedor) return;
     const { db } = getFirebaseInstances(company);
     setIsSaving(true);
+    
+    if (Math.abs(totalInstrumentos - netoAPagar) > 0.01) {
+        toast({ title: "Error de Validación", description: "El total de instrumentos no coincide con el neto a pagar.", variant: "destructive" });
+        setIsSaving(false);
+        return;
+    }
 
     const nuevoNumeroRecibo = ultimoRecibo + 1;
     
     try {
         const batch = writeBatch(db);
         
-        const fondoRef = doc(collection(db, "ComprobanteFondo"));
-        batch.set(fondoRef, {
+        const reciboRef = doc(collection(db, "ReciboPago"));
+        batch.set(reciboRef, {
             proveedorId: proveedor.id,
-            clienteId: null,
-            propioId: null,
+            proveedorNombre: proveedor.nombre,
+            proveedorCuit: proveedor.cuit,
             numero: nuevoNumeroRecibo,
-            tipo: "REC",
             fecha: Timestamp.fromDate(data.fecha),
-            importe: totalAPagar,
+            descripcionGeneral: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
+            total: totalAPagar,
+            Aplicacion: totalAPagar, // Se asume que el recibo se aplica en su totalidad
             createdAt: Timestamp.now(),
         });
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
-                const detalleRef = doc(collection(db, "DetalleFondo"));
+                const detalleRef = doc(collection(db, "DetallePago"));
                  batch.set(detalleRef, {
-                    comprobanteFondoId: fondoRef.id,
-                    medioFinancieroId: detalle.cuenta.id,
+                    pagoId: reciboRef.id,
+                    cuentaId: detalle.cuenta.id,
+                    cuentaNombre: detalle.cuenta.nombre,
                     importe: detalle.importe,
-                    importeMoneda: detalle.cuenta.tipo === "Mon.Extranj." ? 0 : detalle.importe, // Placeholder for currency conversion
-                    numeroCheque: detalle.chequePropio || detalle.chequeTerceros || "",
-                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
+                    chequePropio: detalle.chequePropio || "",
                     banco: detalle.banco || "",
+                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
                 });
             }
         });
@@ -428,7 +428,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             const aplicacionRef = doc(collection(db, "aplicacionesPago"));
             batch.set(aplicacionRef, {
                 fecha: Timestamp.fromDate(data.fecha),
-                reciboId: fondoRef.id, // Link to new ComprobanteFondo id
+                reciboId: reciboRef.id,
                 facturaId: facturaId,
                 monto: monto,
                 proveedorId: proveedorId,
@@ -437,12 +437,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         
         if (retencionesCalculadas.ganancias > 0) {
             const retRef = doc(collection(db, "RetencionPago"));
-             batch.set(retRef, { pagoId: fondoRef.id, retencionId: "ganancias", importe: retencionesCalculadas.ganancias });
+             batch.set(retRef, { pagoId: reciboRef.id, retencionId: "ganancias", importe: retencionesCalculadas.ganancias });
         }
         
         if (retencionesCalculadas.iibb > 0) {
             const retRef = doc(collection(db, "RetencionPago"));
-             batch.set(retRef, { pagoId: fondoRef.id, retencionId: "iibb", importe: retencionesCalculadas.iibb });
+             batch.set(retRef, { pagoId: reciboRef.id, retencionId: "iibb", importe: retencionesCalculadas.iibb });
         }
 
 
@@ -463,13 +463,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setIsSaving(false);
     }
   }
-  
-  const resetAndGoToForm = () => {
-    setShowAsistenteDialog(false);
-    setView('form');
-    onFinish(); // To refresh the parent component list
-  }
-
 
   const handlePrintIIBB = () => {
     if (!proveedor || !datosEmpresa) return;
@@ -530,11 +523,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   if (loading) return <Loader />;
   
-  if (view === 'asistente') {
-      return <AsistenteAplicacionPago proveedorId={proveedorId} onFinish={resetAndGoToForm} />
-  }
-
-
   return (
     <>
     <div className="flex flex-1 flex-col gap-4 mt-4">
@@ -585,41 +573,37 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <Card>
                         <CardHeader><CardTitle>2. Forma de Pago</CardTitle></CardHeader>
-                        <CardContent className="space-y-6">
-                             <div className="space-y-2">
-                                <Label>Instrumentos de Pago</Label>
-                                <Table>
-                                    <TableHeader><TableRow><TableHead>Cuenta</TableHead><TableHead>Importe</TableHead><TableHead><span className="sr-only">Del</span></TableHead></TableRow></TableHeader>
-                                    <TableBody>
-                                    {detalleFields.map((field, index) => (
-                                        <TableRow key={field.id}>
-                                            <TableCell>
-                                                <Controller
-                                                    control={form.control}
-                                                    name={`detalles.${index}.cuenta`}
-                                                    render={({ field }) => (
-                                                        <FormItem>
-                                                            <Combobox
-                                                                options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))}
-                                                                value={field.value?.id}
-                                                                onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }}
-                                                                placeholder="Medio..."
-                                                                notfoundtext="No encontrado"
-                                                                disabled={loading}
-                                                            />
-                                                            <FormMessage />
-                                                        </FormItem>
-                                                    )}
-                                                />
-                                            </TableCell>
-                                            <TableCell><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
-                                            <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
-                                        </TableRow>
-                                    ))}
-                                    </TableBody>
-                                </Table>
-                                 <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => appendDetalle({ importe: 0 })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar</Button>
-                            </div>
+                        <CardContent>
+                            <Table>
+                                <TableHeader><TableRow><TableHead>Cuenta</TableHead><TableHead>Importe</TableHead><TableHead><span className="sr-only">Del</span></TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                {detalleFields.map((field, index) => {
+                                    const selectedCuenta = form.watch(`detalles.${index}.cuenta`);
+                                    const tipo = selectedCuenta?.tipo;
+                                    const showExtendedFields = tipo === "Banco";
+                                    return (
+                                        <React.Fragment key={field.id}>
+                                            <TableRow>
+                                                <TableCell className="pb-0"><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                                                <TableCell className="pb-0"><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
+                                                <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+                                            </TableRow>
+                                             {showExtendedFields && (
+                                                <TableRow>
+                                                    <TableCell colSpan={3} className="pt-2">
+                                                        <div className="grid grid-cols-3 gap-2">
+                                                            <Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Propio Nro..." /> } />
+                                                            <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
+                                                            <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </React.Fragment>
+                                )})}
+                                </TableBody>
+                            </Table>
+                            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => appendDetalle({ importe: 0 })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar</Button>
                         </CardContent>
                     </Card>
 
@@ -627,7 +611,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                          <CardHeader><CardTitle>3. Resumen del Recibo</CardTitle></CardHeader>
                          <CardContent className="space-y-4 text-lg">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha del Pago</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
+                                <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                                 <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
                             </div>
                             <div className="flex justify-between items-center font-medium border-t pt-4"><FormLabel className="text-sm">Total a Pagar:</FormLabel><span>{(totalAPagar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
@@ -690,22 +674,16 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
          </form>
         </Form>
     </div>
-    <AlertDialog open={showAsistenteDialog} onOpenChange={setShowAsistenteDialog}>
+    <AlertDialog open={showAsistenteDialog}>
         <AlertDialogContent>
             <AlertDialogHeader>
                 <AlertDialogTitle>Pago Guardado</AlertDialogTitle>
                 <AlertDialogDescription>
-                    ¿Desea abrir el asistente de aplicaciones para vincular la transacción a alguna factura?
+                    Se ha generado el Recibo de Pago N° {String(ultimoRecibo).padStart(8, '0')}.
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogCancel onClick={resetAndGoToForm}>Cerrar</AlertDialogCancel>
-                <AlertDialogAction onClick={() => {
-                     setShowAsistenteDialog(false);
-                     setView('asistente');
-                }}>
-                    Aplicar Pago
-                </AlertDialogAction>
+                <AlertDialogAction onClick={() => onFinish()}>Cerrar</AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
     </AlertDialog>
