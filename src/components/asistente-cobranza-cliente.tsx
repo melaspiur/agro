@@ -229,30 +229,32 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
     try {
         const batch = writeBatch(db);
         
-        const reciboRef = doc(collection(db, "ReciboCobranza"));
+        const reciboRef = doc(collection(db, "ComprobanteFondo"));
         batch.set(reciboRef, {
             clienteId: cliente.id,
-            clienteNombre: cliente.nombre,
-            clienteCuit: cliente.cuit,
+            proveedorId: null,
+            propioId: null,
+            tipo: "REV",
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
-            descripcionGeneral: data.descripcionGeneral || `Cobranza a ${cliente.nombre}`,
-            total: netoCobrado,
-            Aplicacion: totalFacturasSeleccionadas, 
+            importe: totalACobrar,
+            descripcion: data.descripcionGeneral || `Cobranza de ${cliente.nombre}`,
             createdAt: Timestamp.now(),
         });
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
-                const detalleRef = doc(collection(db, "DetalleCobranza"));
+                const detalleRef = doc(collection(db, "DetalleFondo"));
                  batch.set(detalleRef, {
-                    cobranzaId: reciboRef.id,
-                    cuentaId: detalle.cuenta.id,
-                    cuentaNombre: detalle.cuenta.nombre,
+                    comprobanteFondoId: reciboRef.id,
+                    medioFinancieroId: detalle.cuenta.id,
                     importe: detalle.importe,
-                    chequeNumero: detalle.chequeNumero || "",
+                    importeMoneda: detalle.importe,
+                    numeroCheque: detalle.chequeNumero || "",
                     banco: detalle.banco || "",
                     fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
+                    aplicado: false,
+                    fechaAplicado: null,
                 });
             }
         });
@@ -290,7 +292,8 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
         await batch.commit();
 
         toast({ title: "Éxito", description: `La cobranza N° ${nuevoNumeroRecibo} ha sido guardada.` });
-        onFinish();
+        setShowAsistenteDialog(true);
+        setUltimoRecibo(nuevoNumeroRecibo);
 
     } catch (error) {
         console.error("Error saving payment:", error);

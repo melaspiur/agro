@@ -142,8 +142,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    const q = query(collection(db, "ReciboPago"), 
+    const q = query(collection(db, "ComprobanteFondo"), 
         where("proveedorId", "==", proveedorId),
+        where("tipo", "==", "REC"),
         where("fecha", ">=", Timestamp.fromDate(inicioMes)),
         where("fecha", "<=", Timestamp.fromDate(finMes))
     );
@@ -392,30 +393,32 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     try {
         const batch = writeBatch(db);
         
-        const reciboRef = doc(collection(db, "ReciboPago"));
+        const reciboRef = doc(collection(db, "ComprobanteFondo"));
         batch.set(reciboRef, {
             proveedorId: proveedor.id,
-            proveedorNombre: proveedor.nombre,
-            proveedorCuit: proveedor.cuit,
+            clienteId: null,
+            propioId: null,
+            tipo: "REC",
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
-            descripcionGeneral: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
-            total: totalAPagar,
-            Aplicacion: totalAPagar, // Se asume que el recibo se aplica en su totalidad
+            importe: totalAPagar,
+            descripcion: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
             createdAt: Timestamp.now(),
         });
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
-                const detalleRef = doc(collection(db, "DetallePago"));
+                const detalleRef = doc(collection(db, "DetalleFondo"));
                  batch.set(detalleRef, {
-                    pagoId: reciboRef.id,
-                    cuentaId: detalle.cuenta.id,
-                    cuentaNombre: detalle.cuenta.nombre,
+                    comprobanteFondoId: reciboRef.id,
+                    medioFinancieroId: detalle.cuenta.id,
                     importe: detalle.importe,
-                    chequePropio: detalle.chequePropio || "",
+                    importeMoneda: detalle.importe,
+                    numeroCheque: detalle.chequePropio || "",
                     banco: detalle.banco || "",
                     fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
+                    aplicado: false,
+                    fechaAplicado: null,
                 });
             }
         });
@@ -584,7 +587,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                     return (
                                         <React.Fragment key={field.id}>
                                             <TableRow>
-                                                <TableCell className="pb-0"><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
+                                                <TableCell className="pb-0"><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                                                 <TableCell className="pb-0"><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
                                                 <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                             </TableRow>
@@ -658,7 +661,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                 </div>
                             </div>
                             <div className="flex justify-between items-center font-bold text-xl border-t pt-4 mt-4"><FormLabel>NETO A PAGAR:</FormLabel><span>{(netoAPagar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
-                            <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
+                             <div className={cn("flex justify-between items-center font-bold text-xl pt-4 border-t", {
                                 "text-destructive": Math.abs(totalInstrumentos - netoAPagar) > 0.01,
                                 "text-green-600": Math.abs(totalInstrumentos - netoAPagar) < 0.01,
                             })}>
