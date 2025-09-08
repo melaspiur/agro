@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, writeBatch } from "firebase/firestore";
+import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, writeBatch, documentId } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 
@@ -165,7 +165,7 @@ export default function AsignacionGrupalOrdenesPage() {
             }
 
             const compraIds = [...new Set(detalleSnap.docs.map(d => d.data().compraId))];
-            const comprasDocs = await fetchDocsInBatches(compraIds, "ComprobanteCompra", 'id', db);
+            const comprasDocs = await fetchDocsInBatches(compraIds, "ComprobanteCompra", documentId(), db);
 
             if (comprasDocs.length === 0) {
                  form.setValue("precio", 0);
@@ -292,5 +292,7 @@ export default function AsignacionGrupalOrdenesPage() {
         </>
     );
 }
+
+    
 
     
