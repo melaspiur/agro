@@ -97,6 +97,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
   const [retencionesData, setRetencionesData] = useState<RetencionSufrida[]>([]);
 
   const [adelanto, setAdelanto] = useState({ activo: false, monto: 0 });
+  const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
   
   // Form setup
   const cobranzaSchema = useMemo(() => {
@@ -435,7 +436,6 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
                 <AlertDialogCancel onClick={() => onFinish()}>Cerrar</AlertDialogCancel>
                 <AlertDialogAction onClick={() => {
                     setShowAsistenteDialog(false);
-                    setView('asistente');
                 }}>
                     Ir a Aplicaciones
                 </AlertDialogAction>
