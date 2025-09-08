@@ -12,6 +12,7 @@ import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { useRouter } from "next/navigation";
 
 type ComprobanteVenta = {
   id: string;
@@ -29,12 +30,14 @@ type ReciboCobranza = {
 };
 
 type Transaccion = {
+  id: string;
   fecha: Date;
   tipo: string;
   numero: string;
   debito: number;
   credito: number;
   saldo: number;
+  documentType: 'factura' | 'recibo';
 };
 
 export default function CuentasCorrientesClientesPage() {
@@ -45,6 +48,7 @@ export default function CuentasCorrientesClientesPage() {
   const [loadingTransactions, setLoadingTransactions] = useState(false);
   const { toast } = useToast();
   const { company } = useCompany();
+  const router = useRouter();
 
   const fetchClientes = useCallback(async () => {
     if (!company) return;
@@ -84,28 +88,32 @@ export default function CuentasCorrientesClientesPage() {
       // Fetch Comprobantes (debits)
       const comprobantesQuery = query(collection(db, "ComprobanteVenta"), where("clienteId", "==", clienteId));
       const comprobantesSnap = await getDocs(comprobantesQuery);
-      const comprobantesList = comprobantesSnap.docs.map(doc => doc.data() as ComprobanteVenta);
+      const comprobantesList = comprobantesSnap.docs.map(doc => ({id: doc.id, ...doc.data()} as ComprobanteVenta));
 
       // Fetch Cobranzas (credits)
       const cobranzasQuery = query(collection(db, "ReciboCobranza"), where("clienteId", "==", clienteId));
       const cobranzasSnap = await getDocs(cobranzasQuery);
-      const cobranzasList = cobranzasSnap.docs.map(doc => doc.data() as ReciboCobranza);
+      const cobranzasList = cobranzasSnap.docs.map(doc => ({id: doc.id, ...doc.data()} as ReciboCobranza));
 
       // Combine and sort transactions
       const combined = [
         ...comprobantesList.map(c => ({
+          id: c.id,
           fecha: c.fecha.toDate(),
           tipo: c.tipoComprobanteNombre,
           numero: c.numero,
           debito: c.totalComprobante,
           credito: 0,
+          documentType: 'factura' as const,
         })),
         ...cobranzasList.map(p => ({
+          id: p.id,
           fecha: p.fecha.toDate(),
           tipo: 'Recibo de Cobranza',
           numero: String(p.numero).padStart(8, '0'),
           debito: 0,
           credito: p.total,
+          documentType: 'recibo' as const,
         })),
       ].sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
 
@@ -126,6 +134,14 @@ export default function CuentasCorrientesClientesPage() {
     }
   }, [company, toast]);
   
+  const handleDoubleClick = (transaccion: Transaccion) => {
+    if (transaccion.documentType === 'factura') {
+      router.push(`/dashboard/sales/comprobantes/modificar?id=${transaccion.id}`);
+    } else {
+      router.push(`/dashboard/sales/aplicaciones?reciboId=${transaccion.id}&clienteId=${selectedClienteId}`);
+    }
+  };
+
   const saldoFinal = transacciones.length > 0 ? transacciones[transacciones.length - 1].saldo : 0;
 
   if (loading) return <Loader />;
@@ -172,7 +188,7 @@ export default function CuentasCorrientesClientesPage() {
                                 <TableRow><TableCell colSpan={6}><Loader /></TableCell></TableRow>
                             ) : transacciones.length > 0 ? (
                                 transacciones.map((t, index) => (
-                                    <TableRow key={index}>
+                                    <TableRow key={index} onDoubleClick={() => handleDoubleClick(t)} className="cursor-pointer">
                                         <TableCell>{format(t.fecha, 'dd/MM/yyyy')}</TableCell>
                                         <TableCell>{t.tipo}</TableCell>
                                         <TableCell className="font-mono">{t.numero}</TableCell>
