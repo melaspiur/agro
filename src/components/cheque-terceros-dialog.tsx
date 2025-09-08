@@ -64,13 +64,15 @@ export function ChequeTercerosDialog({ open, onOpenChange, onSelectCheques, mont
       const q = query(
         collection(db, "DetalleFondo"),
         where("medioFinancieroId", "==", medioChequeId),
-        where("aplicado", "==", false),
-        where("importe", ">", 0) // Look for incoming checks (cobranzas)
       );
 
       const chequesSnap = await getDocs(q);
-      const chequesList = chequesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChequeTercero));
-      setCheques(chequesList.sort((a,b) => (a.fechaVto as Timestamp).toMillis() - (b.fechaVto as Timestamp).toMillis()));
+      const chequesList = chequesSnap.docs
+        .map(doc => ({ id: doc.id, ...doc.data() } as ChequeTercero & { aplicado: boolean, importe: number }))
+        .filter(cheque => cheque.aplicado === false && cheque.importe > 0)
+        .sort((a,b) => (a.fechaVto as Timestamp).toMillis() - (b.fechaVto as Timestamp).toMillis());
+        
+      setCheques(chequesList);
 
     } catch (error) {
       console.error("Error fetching third-party checks:", error);
