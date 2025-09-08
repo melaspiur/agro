@@ -13,12 +13,17 @@ import * as XLSX from 'xlsx';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { FileDown, FileText } from "lucide-react";
+import { FileDown, FileText, CalendarIcon } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
+import { Combobox } from "@/components/ui/combobox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
+import { Label } from "@/components/ui/label";
+
 
 type Movimiento = {
     id: string;
@@ -37,7 +42,10 @@ export default function MovimientosPage() {
     const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
     const [medios, setMedios] = useState<MedioFinanciero[]>([]);
     const [loading, setLoading] = useState(true);
-    const [selectedMedios, setSelectedMedios] = useState<Record<string, boolean>>({});
+    const [selectedMedioId, setSelectedMedioId] = useState<string | null>(null);
+    const [fechaDesde, setFechaDesde] = useState<Date | null>(null);
+    const [fechaHasta, setFechaHasta] = useState<Date | null>(null);
+
 
     const fetchData = useCallback(async () => {
         if (!company) return;
@@ -69,20 +77,22 @@ export default function MovimientosPage() {
                 
                 let referencia = recibo?.numero || "N/A";
                 if (data.numeroCheque) {
-                    referencia = `${referencia} / Ch: ${data.numeroCheque}`;
+                     referencia = `${recibo?.numero || ''} / Ch: ${data.numeroCheque}`.trim();
                 }
 
                 const movimientosGenerados = [];
 
                 // Movimiento original (cobranza o pago)
-                movimientosGenerados.push({
-                    id: doc.id,
-                    fecha: recibo?.fecha || new Date(),
-                    medioFinancieroId: data.medioFinancieroId,
-                    medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
-                    referencia: referencia,
-                    importe: data.importe || 0,
-                });
+                 if (data.importe !== 0) { // No incluir movimientos de saldo cero
+                    movimientosGenerados.push({
+                        id: doc.id,
+                        fecha: recibo?.fecha || new Date(),
+                        medioFinancieroId: data.medioFinancieroId,
+                        medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
+                        referencia: referencia,
+                        importe: data.importe || 0,
+                    });
+                }
                 
                 // Si un cheque de tercero fue usado (aplicado), generar un segundo movimiento de crédito
                 if (esChequeTercero && data.aplicado === true && data.fechaAplicado) {
@@ -129,36 +139,15 @@ export default function MovimientosPage() {
         fetchData();
     }, [fetchData]);
 
-    const handleMedioSelect = (medioId: string, checked: boolean) => {
-        setSelectedMedios(prev => {
-            const newSelected = { ...prev };
-            if (checked) {
-                newSelected[medioId] = true;
-            } else {
-                delete newSelected[medioId];
-            }
-            return newSelected;
-        });
-    };
-    
-    const handleSelectAll = (checked: boolean) => {
-        if(checked) {
-            const allSelected = medios.reduce((acc, medio) => {
-                acc[medio.id!] = true;
-                return acc;
-            }, {} as Record<string, boolean>);
-            setSelectedMedios(allSelected);
-        } else {
-            setSelectedMedios({});
-        }
-    }
-
     const filteredMovimientos = useMemo(() => {
-        if (Object.keys(selectedMedios).length === 0) {
-            return movimientos;
-        }
-        return movimientos.filter(mov => selectedMedios[mov.medioFinancieroId]);
-    }, [movimientos, selectedMedios]);
+        return movimientos.filter(mov => {
+            const byMedio = !selectedMedioId || mov.medioFinancieroId === selectedMedioId;
+            const byFechaDesde = !fechaDesde || mov.fecha >= fechaDesde;
+            // Add 1 day to fechaHasta to include the whole day
+            const byFechaHasta = !fechaHasta || mov.fecha < new Date(fechaHasta.getTime() + 24 * 60 * 60 * 1000);
+            return byMedio && byFechaDesde && byFechaHasta;
+        });
+    }, [movimientos, selectedMedioId, fechaDesde, fechaHasta]);
     
     const formatCurrency = (value: number) => value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
 
@@ -208,21 +197,51 @@ export default function MovimientosPage() {
                 <CardHeader>
                     <CardTitle>Filtros</CardTitle>
                 </CardHeader>
-                <CardContent className="flex flex-wrap gap-4 items-center">
-                    <div className="flex items-center space-x-2">
-                        <Checkbox id="select-all" onCheckedChange={(checked) => handleSelectAll(!!checked)} checked={Object.keys(selectedMedios).length === medios.length} />
-                        <label htmlFor="select-all" className="text-sm font-medium leading-none">
-                            Todos
-                        </label>
+                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                    <div className="flex flex-col gap-2">
+                        <Label>Medio Financiero</Label>
+                         <Combobox
+                            options={medios.map(m => ({ value: m.id!, label: m.nombre }))}
+                            value={selectedMedioId || ''}
+                            onChange={(value) => setSelectedMedioId(value || null)}
+                            placeholder="Todos"
+                            notfoundtext="No encontrado."
+                        />
                     </div>
-                   {medios.map(medio => (
-                       <div key={medio.id} className="flex items-center space-x-2">
-                            <Checkbox id={medio.id} checked={!!selectedMedios[medio.id!]} onCheckedChange={(checked) => handleMedioSelect(medio.id!, !!checked)} />
-                            <label htmlFor={medio.id} className="text-sm font-medium leading-none">
-                                {medio.nombre}
-                            </label>
-                       </div>
-                   ))}
+                     <div className="flex flex-col gap-2">
+                        <Label>Fecha Desde</Label>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button
+                                variant={"outline"}
+                                className={cn("justify-start text-left font-normal", !fechaDesde && "text-muted-foreground")}
+                                >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {fechaDesde ? format(fechaDesde, "dd/MM/yyyy") : <span>Seleccione fecha</span>}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                                <Calendar mode="single" selected={fechaDesde} onSelect={setFechaDesde} initialFocus />
+                            </PopoverContent>
+                        </Popover>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                        <Label>Fecha Hasta</Label>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button
+                                variant={"outline"}
+                                className={cn("justify-start text-left font-normal", !fechaHasta && "text-muted-foreground")}
+                                >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {fechaHasta ? format(fechaHasta, "dd/MM/yyyy") : <span>Seleccione fecha</span>}
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                                <Calendar mode="single" selected={fechaHasta} onSelect={setFechaHasta} initialFocus />
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                 </CardContent>
             </Card>
 
