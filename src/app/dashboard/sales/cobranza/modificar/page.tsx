@@ -50,6 +50,7 @@ type DetalleFondo = {
   chequeNumero?: string;
   banco?: string;
   fechaVto?: Timestamp;
+  aplicado?: boolean;
 };
 
 type RetencionCobranza = {
@@ -189,16 +190,31 @@ export default function ModificarCobranzaPage() {
     const { db } = getFirebaseInstances(company);
 
     setLoading(true);
-    setEditingRecibo(recibo);
 
     try {
-      const [detallesSnap, retencionesSnap] = await Promise.all([
-        getDocs(query(collection(db, "DetalleFondo"), where("comprobanteFondoId", "==", recibo.id))),
+      const detallesQuery = query(collection(db, "DetalleFondo"), where("comprobanteFondoId", "==", recibo.id));
+      const detallesSnap = await getDocs(detallesQuery);
+      const detallesData: DetalleFondo[] = detallesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DetalleFondo));
+      
+      const chequeTerceroUtilizado = detallesData.some(d => d.aplicado === true);
+      
+      if (chequeTerceroUtilizado) {
+        toast({
+          title: "Acción Bloqueada",
+          description: "Este recibo no puede ser modificado o eliminado porque contiene cheques de terceros que ya han sido utilizados en pagos.",
+          variant: "destructive",
+          duration: 7000
+        });
+        setLoading(false);
+        return;
+      }
+      
+      setEditingRecibo(recibo);
+      const [anexosSnap] = await Promise.all([
         getDocs(query(collection(db, "RetencionesCobranza"), where("cobranzaId", "==", recibo.id)))
       ]);
 
-      const detallesData: DetalleFondo[] = detallesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DetalleFondo));
-      const retencionesDataList: RetencionCobranza[] = retencionesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionCobranza));
+      const retencionesDataList: RetencionCobranza[] = anexosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionCobranza));
 
       form.reset({
         cliente: { id: recibo.clienteId, nombre: recibo.clienteNombre, cuit: recibo.clienteCuit },
