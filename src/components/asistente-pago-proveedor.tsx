@@ -18,7 +18,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, PlusCircle, Trash2, HelpCircle, FileText } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2, HelpCircle, FileText, Banknote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -34,6 +34,7 @@ import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog"
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
+import { ChequeTercerosDialog, ChequeTercero } from "./cheque-terceros-dialog";
 
 
 // Types
@@ -66,6 +67,7 @@ const medioFinancieroSchemaRef = z.object({ id: z.string(), nombre: z.string(), 
 const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
 const detallePagoSchema = z.object({
+  idDetalleFondo: z.string().optional(), // To link to the original Cheque Tercero
   cuenta: medioFinancieroSchemaRef,
   importe: z.coerce.number().positive("El importe debe ser mayor a 0."),
   chequePropio: z.string().optional(),
@@ -115,6 +117,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
   const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
   const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
+  const [isChequeDialogOpen, setIsChequeDialogOpen] = useState(false);
 
 
   // Form setup
@@ -384,6 +387,25 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }));
   };
 
+  const handleSelectCheques = (cheques: ChequeTercero[]) => {
+    const medioCheque = mediosPago.find(m => m.tipo === 'Cheque Terc.');
+    if (!medioCheque) {
+        toast({ title: "Error de Configuración", description: "No se encontró un medio financiero de tipo 'Cheque Terc.'", variant: "destructive"});
+        return;
+    }
+
+    cheques.forEach(cheque => {
+        appendDetalle({
+            idDetalleFondo: cheque.id,
+            cuenta: { id: medioCheque.id!, nombre: medioCheque.nombre, codigo: medioCheque.codigo, tipo: medioCheque.tipo },
+            importe: cheque.importe,
+            chequePropio: cheque.numeroCheque,
+            banco: cheque.banco,
+            fechaVto: cheque.fechaVto instanceof Timestamp ? cheque.fechaVto.toDate() : cheque.fechaVto,
+        })
+    });
+  };
+
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
     if (!company || !proveedor) return;
     const { db } = getFirebaseInstances(company);
@@ -400,36 +422,42 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     try {
         const batch = writeBatch(db);
         
-        const reciboRef = doc(collection(db, "ComprobanteFondo"));
+        const reciboRef = doc(collection(db, "ReciboPago"));
         batch.set(reciboRef, {
             proveedorId: proveedor.id,
-            clienteId: null,
-            propioId: null,
-            tipo: "REC",
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
-            importe: totalAPagar,
-            descripcion: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
+            total: totalAPagar,
+            Aplicacion: totalAPagar - (adelanto.activo ? adelanto.monto : 0),
+            descripcionGeneral: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
             createdAt: Timestamp.now(),
         });
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
-                const detalleRef = doc(collection(db, "DetalleFondo"));
-                 batch.set(detalleRef, {
-                    comprobanteFondoId: reciboRef.id,
-                    medioFinancieroId: detalle.cuenta.id,
-                    importe: detalle.importe,
-                    importeMoneda: detalle.importe,
-                    numeroCheque: detalle.chequePropio || "",
-                    banco: detalle.banco || "",
-                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
-                    aplicado: false,
-                    fechaAplicado: null,
-                });
+                 if (detalle.idDetalleFondo) { // It's a third-party check being used
+                    const chequeRef = doc(db, "DetalleFondo", detalle.idDetalleFondo);
+                    batch.update(chequeRef, {
+                        aplicado: true,
+                        fechaAplicado: Timestamp.fromDate(data.fecha),
+                    });
+                } else { // It's a new fund movement
+                    const detalleRef = doc(collection(db, "DetalleFondo"));
+                    batch.set(detalleRef, {
+                        comprobanteFondoId: reciboRef.id,
+                        medioFinancieroId: detalle.cuenta.id,
+                        importe: detalle.importe * -1, // Pagos son negativos
+                        importeMoneda: detalle.importe * -1,
+                        numeroCheque: detalle.chequePropio || "",
+                        banco: detalle.banco || "",
+                        fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
+                        aplicado: false,
+                        fechaAplicado: null,
+                    });
+                }
             }
         });
-
+        
         Object.entries(selectedFacturas).forEach(([facturaId, { monto }]) => {
             const factura = facturas.find(f => f.id === facturaId)!;
             const facturaRef = doc(db, "ComprobanteCompra", facturaId);
@@ -591,14 +619,28 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                     const selectedCuenta = form.watch(`detalles.${index}.cuenta`);
                                     const tipo = selectedCuenta?.tipo;
                                     const showExtendedFields = tipo === "Banco";
+                                    const isChequeTercero = tipo === "Cheque Terc.";
                                     return (
                                         <React.Fragment key={field.id}>
                                             <TableRow>
-                                                <TableCell className="pb-0"><Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (<Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
-                                                <TableCell className="pb-0"><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
+                                                <TableCell className="pb-0">
+                                                    <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (
+                                                        <Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading || !!field.value?.idDetalleFondo} />
+                                                    )} />
+                                                </TableCell>
+                                                <TableCell className="pb-0">
+                                                    {isChequeTercero ? (
+                                                        <div className="flex gap-2 items-center">
+                                                            <CurrencyInput value={form.watch(`detalles.${index}.importe`)} onChange={(v) => form.setValue(`detalles.${index}.importe`, v)} disabled={!!form.watch(`detalles.${index}.idDetalleFondo`)} />
+                                                            <Button type="button" variant="outline" size="icon" onClick={() => setIsChequeDialogOpen(true)}><Banknote className="h-4 w-4" /></Button>
+                                                        </div>
+                                                    ) : (
+                                                        <Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} />
+                                                    )}
+                                                </TableCell>
                                                 <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                             </TableRow>
-                                             {showExtendedFields && (
+                                            {showExtendedFields && (
                                                 <TableRow>
                                                     <TableCell colSpan={3} className="pt-2">
                                                         <div className="grid grid-cols-3 gap-2">
@@ -684,6 +726,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
          </form>
         </Form>
     </div>
+     <ChequeTercerosDialog
+        open={isChequeDialogOpen}
+        onOpenChange={setIsChequeDialogOpen}
+        onSelectCheques={handleSelectCheques}
+        montoMaximo={netoAPagar - totalInstrumentos}
+    />
     <AlertDialog open={showAsistenteDialog}>
         <AlertDialogContent>
             <AlertDialogHeader>
