@@ -260,7 +260,7 @@ export default function AsignacionGrupalArticulosPage() {
                                         <TableCell><Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: f }) => (<Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={f.value?.id} onChange={(id) => { const s = articulos.find(a => a.id === id); f.onChange(s || null);}} placeholder="Artículo..." notfoundtext="No encontrado" disabled={loading} />)} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.cantidad`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
                                         <TableCell><Controller name={`detalles.${index}.precio`} control={form.control} render={({ field: f }) => <CurrencyInput value={f.value} onChange={f.onChange} />} /></TableCell>
-                                        <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...field} value={f.value ?? ''} /> } /></TableCell>
+                                        <TableCell><Controller name={`detalles.${index}.concepto`} control={form.control} render={({ field: f }) => <Input {...f} value={f.value ?? ''} /> } /></TableCell>
                                         <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} disabled={fields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                     </TableRow>
                                 ))}
@@ -286,7 +286,5 @@ export default function AsignacionGrupalArticulosPage() {
         </div>
     );
 }
-
-    
 
     
