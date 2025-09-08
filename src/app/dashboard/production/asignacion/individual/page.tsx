@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, addDoc, documentId } from "firebase/firestore";
+import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, addDoc, documentId, writeBatch } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 
@@ -212,9 +212,12 @@ export default function AsignacionIndividualPage() {
         
         setIsSaving(true);
         try {
+            const batch = writeBatch(db);
+
+            // 1. Create the cost movement document
             const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
-            
-            await addDoc(collection(db, "MovimientoCostoOP"), {
+            const movRef = doc(collection(db, "MovimientoCostoOP"));
+            batch.set(movRef, {
                 ordenProduccionId: data.ordenProduccion!.id,
                 fecha: Timestamp.fromDate(data.fecha),
                 concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
@@ -226,7 +229,50 @@ export default function AsignacionIndividualPage() {
                 costoUnitario: data.precio,
             });
 
-            toast({ title: "Éxito", description: "La asignación individual se ha guardado correctamente." });
+             // 2. Create a dummy sales document (ComprobanteVenta) for inventory tracking
+            const ventaRef = doc(collection(db, "ComprobanteVenta"));
+            batch.set(ventaRef, {
+                clienteId: "CONSUMO_INTERNO",
+                clienteNombre: `OP N° ${data.ordenProduccion!.numero}`,
+                clienteCuit: "00000000000",
+                tipoComprobanteNombre: "Consumo OP",
+                tipoComprobanteCodigo: 99, // Internal code for this type of movement
+                numero: `OP-${data.ordenProduccion!.numero}-${format(new Date(), 'yyyyMMddHHmmss')}`,
+                fecha: Timestamp.fromDate(data.fecha),
+                periodo: format(data.fecha, "MM/yyyy"),
+                totalGravado: 0,
+                totalIva: 0,
+                totalExento: 0,
+                totalRetenciones: 0,
+                totalComprobante: 0,
+                Aplicacion: 0,
+                createdAt: Timestamp.now(),
+            });
+
+            // 3. Create the inventory issue document (DetalleVenta)
+            const detalleVentaRef = doc(collection(db, "DetalleVenta"));
+            batch.set(detalleVentaRef, {
+                ventaId: ventaRef.id,
+                cuentaId: cuentaContable?.id || null,
+                cuentaNombre: cuentaContable?.nombre || '',
+                cuentaCodigo: cuentaContable?.codigo || '',
+                articuloId: data.articulo!.id,
+                articuloNombre: data.articulo!.nombre,
+                articuloCodigo: data.articulo!.codigo,
+                almacenId: data.almacen!.id,
+                almacenNombre: data.almacen!.nombre,
+                almacenCodigo: data.almacen!.codigo,
+                descripcion: data.concepto || `Consumo para OP ${data.ordenProduccion!.numero}`,
+                cantidad: data.cantidad,
+                unitario: 0, // Cost is handled in MovimientoCostoOP
+                tasaIva: 0,
+                exento: 0,
+            });
+
+
+            await batch.commit();
+
+            toast({ title: "Éxito", description: "La asignación individual se ha guardado correctamente y el stock ha sido actualizado." });
             form.reset(defaultFormValues);
             
         } catch (error) {

@@ -154,11 +154,27 @@ export default function AsignacionGrupalArticulosPage() {
         setIsSaving(true);
         try {
             const batch = writeBatch(db);
+            const op = ordenes.find(o => o.id === data.ordenProduccionId);
             
+            // Create a single dummy sales document for all movements in this operation
+            const ventaRef = doc(collection(db, "ComprobanteVenta"));
+            batch.set(ventaRef, {
+                clienteId: "CONSUMO_INTERNO",
+                clienteNombre: `OP N° ${op?.numero}`,
+                clienteCuit: "00000000000",
+                tipoComprobanteNombre: "Consumo OP",
+                tipoComprobanteCodigo: 99,
+                numero: `OP-${op?.numero}-${format(new Date(), 'yyyyMMddHHmmss')}`,
+                fecha: Timestamp.fromDate(data.fecha),
+                periodo: format(data.fecha, "MM/yyyy"),
+                totalGravado: 0, totalIva: 0, totalExento: 0, totalRetenciones: 0, totalComprobante: 0,
+                Aplicacion: 0, createdAt: Timestamp.now(),
+            });
+
             data.detalles.forEach(detalle => {
+                // Create Cost Movement
                 const movRef = doc(collection(db, "MovimientoCostoOP"));
                 const cuentaContable = cuentas.find(c => c.codigo === detalle.articulo?.cuentaContable);
-                
                 batch.set(movRef, {
                     ordenProduccionId: data.ordenProduccionId,
                     fecha: Timestamp.fromDate(data.fecha),
@@ -170,11 +186,31 @@ export default function AsignacionGrupalArticulosPage() {
                     cantidad: detalle.cantidad,
                     costoUnitario: detalle.precio,
                 });
+
+                // Create Inventory Issue (DetalleVenta) linked to the dummy sale
+                const detalleVentaRef = doc(collection(db, "DetalleVenta"));
+                batch.set(detalleVentaRef, {
+                    ventaId: ventaRef.id,
+                    cuentaId: cuentaContable?.id || null,
+                    cuentaNombre: cuentaContable?.nombre || '',
+                    cuentaCodigo: cuentaContable?.codigo || '',
+                    articuloId: detalle.articulo!.id,
+                    articuloNombre: detalle.articulo!.nombre,
+                    articuloCodigo: detalle.articulo!.codigo,
+                    almacenId: detalle.almacen!.id,
+                    almacenNombre: detalle.almacen!.nombre,
+                    almacenCodigo: detalle.almacen!.codigo,
+                    descripcion: detalle.concepto || `Consumo para OP ${op?.numero}`,
+                    cantidad: detalle.cantidad,
+                    unitario: 0, // Cost is handled in MovimientoCostoOP, not here
+                    tasaIva: 0,
+                    exento: 0,
+                });
             });
 
             await batch.commit();
 
-            toast({ title: "Éxito", description: "La asignación grupal se ha guardado correctamente." });
+            toast({ title: "Éxito", description: "La asignación grupal se ha guardado correctamente y el stock ha sido actualizado." });
             form.reset(defaultFormValues);
             
         } catch (error) {

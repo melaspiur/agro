@@ -203,6 +203,42 @@ export default function AsignacionGrupalOrdenesPage() {
             const batch = writeBatch(db);
             const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
             
+             // Create a single dummy sales document for the total quantity
+            const ventaRef = doc(collection(db, "ComprobanteVenta"));
+            batch.set(ventaRef, {
+                clienteId: "CONSUMO_INTERNO",
+                clienteNombre: `Consumo Grupal OP`,
+                clienteCuit: "00000000000",
+                tipoComprobanteNombre: "Consumo OP",
+                tipoComprobanteCodigo: 99,
+                numero: `OPG-${format(new Date(), 'yyyyMMddHHmmss')}`,
+                fecha: Timestamp.fromDate(data.fecha),
+                periodo: format(data.fecha, "MM/yyyy"),
+                totalGravado: 0, totalIva: 0, totalExento: 0, totalRetenciones: 0, totalComprobante: 0,
+                Aplicacion: 0, createdAt: Timestamp.now(),
+            });
+
+            // Create one inventory issue for the total quantity
+            const detalleVentaRef = doc(collection(db, "DetalleVenta"));
+             batch.set(detalleVentaRef, {
+                ventaId: ventaRef.id,
+                cuentaId: cuentaContable?.id || null,
+                cuentaNombre: cuentaContable?.nombre || '',
+                cuentaCodigo: cuentaContable?.codigo || '',
+                articuloId: data.articulo!.id,
+                articuloNombre: data.articulo!.nombre,
+                articuloCodigo: data.articulo!.codigo,
+                almacenId: data.almacen!.id,
+                almacenNombre: data.almacen!.nombre,
+                almacenCodigo: data.almacen!.codigo,
+                descripcion: data.concepto || `Consumo de ${data.articulo?.nombre}`,
+                cantidad: data.cantidad,
+                unitario: 0, // Cost is handled in MovimientoCostoOP
+                tasaIva: 0,
+                exento: 0,
+            });
+
+            // Create multiple cost movements, one for each OP
             data.asignacionesOP.forEach(asignacion => {
                 if (asignacion.porcentaje > 0) {
                     const movRef = doc(collection(db, "MovimientoCostoOP"));
@@ -223,7 +259,7 @@ export default function AsignacionGrupalOrdenesPage() {
 
             await batch.commit();
 
-            toast({ title: "Éxito", description: "La asignación se ha guardado correctamente." });
+            toast({ title: "Éxito", description: "La asignación se ha guardado correctamente y el stock ha sido actualizado." });
             form.reset(defaultFormValues);
             
         } catch (error) {
