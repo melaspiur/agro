@@ -167,7 +167,14 @@ const menuItems = [
           },
         ],
       },
-      { href: "/dashboard/sales/cobranza", label: "Cobranza" },
+      { 
+        label: "Cobranza",
+        href: "/dashboard/sales/cobranza",
+        subItems: [
+           { href: "/dashboard/sales/cobranza/nuevo", label: "Nueva Cobranza" },
+           { href: "/dashboard/sales/cobranza/modificar", label: "Modificar Cobranza" },
+        ]
+      },
        {
         href: "/dashboard/sales/aplicaciones",
         label: "Aplicaciones",
