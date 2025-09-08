@@ -119,6 +119,7 @@ export default function ListadoOpEnCursoPage() {
         if (ordenesSnap.empty) {
             toast({ title: "Sin Resultados", description: "No se encontraron órdenes de producción con los filtros seleccionados." });
             setOrdenes([]);
+            setIsSearching(false);
             return;
         }
 
