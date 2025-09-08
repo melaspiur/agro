@@ -11,13 +11,13 @@ import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Form, FormControl, FormMessage, FormItem } from "@/components/ui/form";
+import { Form, FormControl, FormMessage, FormItem, FormLabel } from "@/components/ui/form";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CurrencyInput } from "./currency-input";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "./loader";
 import type { OrdenProduccion } from "./orden-produccion-form-dialog";
-import { Combobox, ComboboxOption } from "./ui/combobox";
+import { Combobox } from "./ui/combobox";
 import { PlusCircle, Trash2 } from "lucide-react";
 
 const asignacionSchema = z.object({
@@ -27,16 +27,16 @@ const asignacionSchema = z.object({
       fechaInicio: z.date(),
       fechaCierre: z.date(),
     }).nullable().refine(val => val !== null, "Requerido"),
-  monto: z.coerce.number().positive("El monto debe ser mayor a cero."),
+  cantidad: z.coerce.number().positive("La cantidad debe ser mayor a cero."),
 });
 
-const createFormSchema = (montoTotal: number) => z.object({
+const createFormSchema = (totalQuantity: number) => z.object({
     asignaciones: z.array(asignacionSchema).min(1, "Debe agregar al menos una asignación."),
 }).refine(data => {
-    const totalAsignado = data.asignaciones.reduce((sum, item) => sum + (item.monto || 0), 0);
-    return Math.abs(totalAsignado - montoTotal) < 0.01;
+    const totalAsignado = data.asignaciones.reduce((sum, item) => sum + (item.cantidad || 0), 0);
+    return Math.abs(totalAsignado - totalQuantity) < 0.01;
 }, {
-    message: `La suma de los montos imputados debe ser igual al total de ${montoTotal.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`,
+    message: `La suma de las cantidades debe ser igual a la cantidad total de ${totalQuantity.toLocaleString('es-AR')}.`,
     path: ["asignaciones"],
 });
 
@@ -51,18 +51,19 @@ interface AsignarCostoOPDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (asignaciones: AsignacionOP[]) => void;
-  montoTotalAImputar: number;
+  totalQuantityToAssign: number;
+  unitPrice: number;
   asignacionesPrevias: AsignacionOP[];
 }
 
-export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAImputar, asignacionesPrevias }: AsignarCostoOPDialogProps) {
+export function AsignarCostoOPDialog({ open, onOpenChange, onSave, totalQuantityToAssign, unitPrice, asignacionesPrevias }: AsignarCostoOPDialogProps) {
   const { toast } = useToast();
   const { company } = useCompany();
   const [ordenes, setOrdenes] = useState<(OrdenProduccion & { id: string })[]>([]);
   const [loading, setLoading] = useState(true);
-  const montoInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const cantidadInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  const formSchema = createFormSchema(montoTotalAImputar);
+  const formSchema = createFormSchema(totalQuantityToAssign);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -72,10 +73,10 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     mode: "onChange",
   });
 
-  const { fields, append, remove, update } = useFieldArray({
+  const { fields, append, remove } = useFieldArray({
     control: form.control,
     name: "asignaciones",
-    keyName: "key", // Use a different name for the key to avoid conflicts
+    keyName: "key", 
   });
   
   const fetchOrdenes = useCallback(async () => {
@@ -105,10 +106,10 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                   fechaInicio: orden.fechaInicio,
                   fechaCierre: orden.fechaCierre,
                 } : null,
-              monto: (p.porcentaje / 100) * montoTotalAImputar,
+              cantidad: (p.porcentaje / 100) * totalQuantityToAssign,
           }
       });
-      form.reset({ asignaciones: previas.length > 0 ? previas : [{ ordenProduccion: null, monto: montoTotalAImputar }] });
+      form.reset({ asignaciones: previas.length > 0 ? previas : [{ ordenProduccion: null, cantidad: totalQuantityToAssign }] });
 
 
     } catch (error) {
@@ -116,7 +117,7 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
     } finally {
       setLoading(false);
     }
-  }, [toast, company, form, asignacionesPrevias, montoTotalAImputar]);
+  }, [toast, company, form, asignacionesPrevias, totalQuantityToAssign]);
 
   useEffect(() => {
     if (open) {
@@ -125,12 +126,12 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
   }, [open, fetchOrdenes]);
   
   const watchAsignaciones = form.watch("asignaciones");
-  const totalMontoAsignado = watchAsignaciones.reduce((acc, item) => acc + (item.monto || 0), 0);
+  const totalCantidadAsignada = watchAsignaciones.reduce((acc, item) => acc + (item.cantidad || 0), 0);
 
   function onSubmit(data: z.infer<typeof formSchema>) {
     const resultado: AsignacionOP[] = data.asignaciones.map(a => ({
         ordenProduccionId: a.ordenProduccion!.id,
-        porcentaje: montoTotalAImputar > 0 ? (a.monto / montoTotalAImputar) * 100 : 0,
+        porcentaje: totalQuantityToAssign > 0 ? (a.cantidad / totalQuantityToAssign) * 100 : 0,
         fechaInicio: a.ordenProduccion!.fechaInicio,
         fechaCierre: a.ordenProduccion!.fechaCierre,
     }));
@@ -149,8 +150,8 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
         }, { shouldValidate: true });
         
         setTimeout(() => {
-            montoInputRefs.current[index]?.focus();
-            montoInputRefs.current[index]?.select();
+            cantidadInputRefs.current[index]?.focus();
+            cantidadInputRefs.current[index]?.select();
         }, 0);
     }
   };
@@ -158,11 +159,11 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Asignar Costo a Órdenes de Producción</DialogTitle>
+          <DialogTitle>Asignar Insumo a Órdenes de Producción</DialogTitle>
           <DialogDescription>
-            Agregue las órdenes y distribuya el costo total de {montoTotalAImputar.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.
+            Distribuya la cantidad total de {totalQuantityToAssign.toLocaleString('es-AR')} unidades entre las distintas órdenes.
           </DialogDescription>
         </DialogHeader>
         {loading ? <Loader /> : (
@@ -173,7 +174,8 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                     <TableHeader>
                         <TableRow>
                         <TableHead>Orden de Producción</TableHead>
-                        <TableHead className="w-[180px] text-right">Monto a Imputar</TableHead>
+                        <TableHead className="w-[150px] text-right">Cantidad</TableHead>
+                        <TableHead className="w-[180px] text-right">Costo Total</TableHead>
                         <TableHead className="w-[50px]"><span className="sr-only">Borrar</span></TableHead>
                         </TableRow>
                     </TableHeader>
@@ -198,15 +200,18 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                             <TableCell>
                                 <Controller
                                     control={form.control}
-                                    name={`asignaciones.${index}.monto`}
+                                    name={`asignaciones.${index}.cantidad`}
                                     render={({ field: controllerField }) => (
                                        <CurrencyInput 
                                             value={controllerField.value}
                                             onChange={controllerField.onChange}
-                                            ref={(el) => (montoInputRefs.current[index] = el)}
+                                            ref={(el) => (cantidadInputRefs.current[index] = el)}
                                        />
                                     )}
                                 />
+                            </TableCell>
+                            <TableCell className="text-right font-mono">
+                                {((form.watch(`asignaciones.${index}.cantidad`) || 0) * unitPrice).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
                             </TableCell>
                              <TableCell>
                                 <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} disabled={fields.length <= 1}>
@@ -224,13 +229,13 @@ export function AsignarCostoOPDialog({ open, onOpenChange, onSave, montoTotalAIm
                     variant="outline" 
                     size="sm" 
                     className="mt-4" 
-                    onClick={() => append({ ordenProduccion: null, monto: 0 })}
+                    onClick={() => append({ ordenProduccion: null, cantidad: 0 })}
                 >
                     <PlusCircle className="mr-2 h-4 w-4" /> Agregar Asignación
                 </Button>
 
                 <div className="font-bold text-right mt-4 pr-4">
-                    Total Asignado: {totalMontoAsignado.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})}
+                    Total Cantidad Asignada: {totalCantidadAsignada.toLocaleString('es-AR')}
                     {form.formState.errors.asignaciones?.root && (
                         <p className="text-sm font-normal text-destructive mt-1">{form.formState.errors.asignaciones.root?.message}</p>
                     )}

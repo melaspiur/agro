@@ -322,7 +322,8 @@ export default function AsignacionGrupalOrdenesPage() {
             open={isAssignDialogOpen}
             onOpenChange={setIsAssignDialogOpen}
             onSave={handleAssignSave}
-            montoTotalAImputar={totalMovimiento}
+            totalQuantityToAssign={cantidad}
+            unitPrice={precio}
             asignacionesPrevias={form.getValues('asignacionesOP') || []}
         />
         </>
@@ -332,3 +333,4 @@ export default function AsignacionGrupalOrdenesPage() {
     
 
     
+
