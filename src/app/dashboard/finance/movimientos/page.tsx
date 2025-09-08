@@ -66,6 +66,11 @@ export default function MovimientosPage() {
                 const data = doc.data();
                 const recibo = recibosMap.get(data.comprobanteFondoId);
                 const esChequeTercero = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id;
+                
+                let referencia = recibo?.numero || "N/A";
+                if (data.numeroCheque) {
+                    referencia = `${referencia} / Ch: ${data.numeroCheque}`;
+                }
 
                 const movimientosGenerados = [];
 
@@ -75,7 +80,7 @@ export default function MovimientosPage() {
                     fecha: recibo?.fecha || new Date(),
                     medioFinancieroId: data.medioFinancieroId,
                     medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
-                    referencia: data.numeroCheque ? `Ch: ${data.numeroCheque}` : recibo?.numero || "N/A",
+                    referencia: referencia,
                     importe: data.importe || 0,
                 });
                 
@@ -113,6 +118,7 @@ export default function MovimientosPage() {
             setMovimientos(movimientosConSaldo);
 
         } catch (error) {
+            console.error(error);
             toast({ title: "Error", description: "No se pudieron cargar los movimientos.", variant: "destructive" });
         } finally {
             setLoading(false);
