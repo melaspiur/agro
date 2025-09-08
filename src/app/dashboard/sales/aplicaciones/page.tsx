@@ -8,14 +8,18 @@ import { Combobox } from "@/components/ui/combobox";
 import { useToast } from "@/hooks/use-toast";
 import type { Cliente } from "@/components/cliente-form-dialog";
 import { AsistenteAplicacionCobranza } from "@/components/asistente-aplicacion-cobranza";
+import { AsistenteDesaplicacionCobranza } from "@/components/asistente-desaplicacion-cobranza";
 import Loader from "@/components/loader";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 
 export default function AplicacionesPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [selectedClienteId, setSelectedClienteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<"aplicar" | "desaplicar">("aplicar");
   const { toast } = useToast();
   const { company } = useCompany();
 
@@ -42,7 +46,6 @@ export default function AplicacionesPage() {
   }, [company, fetchClientes]);
 
   const handleFinish = () => {
-    // This is a bit of a trick to force the assistant to re-fetch data
     const currentId = selectedClienteId;
     setSelectedClienteId(null);
     setTimeout(() => setSelectedClienteId(currentId), 0);
@@ -52,11 +55,11 @@ export default function AplicacionesPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Aplicación de Cobranzas a Clientes</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Aplicación y Desaplicación de Cobranzas</h1>
       
       <Card>
         <CardHeader>
-          <CardTitle>Seleccionar Cliente</CardTitle>
+          <CardTitle>1. Seleccionar Cliente</CardTitle>
         </CardHeader>
         <CardContent>
           <Combobox
@@ -68,9 +71,33 @@ export default function AplicacionesPage() {
           />
         </CardContent>
       </Card>
-      
+
       {selectedClienteId && (
-        <AsistenteAplicacionCobranza clienteId={selectedClienteId} onFinish={handleFinish} />
+        <Card>
+           <CardHeader>
+             <CardTitle>2. Seleccionar Modo</CardTitle>
+           </CardHeader>
+            <CardContent>
+                <RadioGroup value={mode} onValueChange={(value) => setMode(value as "aplicar" | "desaplicar")} className="flex space-x-4">
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="aplicar" id="aplicar" />
+                        <Label htmlFor="aplicar">Aplicar Cobranzas</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="desaplicar" id="desaplicar" />
+                        <Label htmlFor="desaplicar">Desaplicar (Revertir)</Label>
+                    </div>
+                </RadioGroup>
+           </CardContent>
+        </Card>
+      )}
+      
+      {selectedClienteId && mode === 'aplicar' && (
+        <AsistenteAplicacionCobranza clienteId={selectedClienteId} onFinish={handleFinish} key={`aplicar-${selectedClienteId}`} />
+      )}
+
+      {selectedClienteId && mode === 'desaplicar' && (
+        <AsistenteDesaplicacionCobranza clienteId={selectedClienteId} onFinish={handleFinish} key={`desaplicar-${selectedClienteId}`} />
       )}
     </div>
   );

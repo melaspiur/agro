@@ -68,7 +68,7 @@ export default function AplicacionesPage() {
       </Card>
       
       {selectedProveedorId && (
-        <AsistenteAplicacionPago proveedorId={selectedProveedorId} onFinish={handleFinish} />
+        <AsistenteAplicacionPago proveedorId={selectedProveedorId} onFinish={handleFinish} key={selectedProveedorId}/>
       )}
     </div>
   );
