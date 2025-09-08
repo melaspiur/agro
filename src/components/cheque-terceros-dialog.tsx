@@ -64,7 +64,8 @@ export function ChequeTercerosDialog({ open, onOpenChange, onSelectCheques, mont
       const q = query(
         collection(db, "DetalleFondo"),
         where("medioFinancieroId", "==", medioChequeId),
-        where("aplicado", "==", false)
+        where("aplicado", "==", false),
+        where("importe", ">", 0) // Look for incoming checks (cobranzas)
       );
 
       const chequesSnap = await getDocs(q);
