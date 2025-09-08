@@ -58,26 +58,40 @@ export default function MovimientosPage() {
             const medioChequeTercero = mediosList.find(m => m.tipo === 'Cheque Terc.');
 
             const recibosMap = new Map([
-                ...recibosPagoSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `Rec. P N° ${String(doc.data().numero).padStart(8, '0')}` }]),
-                ...recibosCobranzaSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `Rec. C N° ${String(doc.data().numero).padStart(8, '0')}` }])
+                ...recibosPagoSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `P-${String(doc.data().numero).padStart(8, '0')}` }]),
+                ...recibosCobranzaSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `C-${String(doc.data().numero).padStart(8, '0')}` }])
             ]);
 
-            const allMovimientos = fondosSnap.docs.map(doc => {
+            const allMovimientos = fondosSnap.docs.flatMap(doc => {
                 const data = doc.data();
                 const recibo = recibosMap.get(data.comprobanteFondoId);
-                
-                // Invert the amount for third-party checks that have been used (aplicado)
-                const esChequeTerceroAplicado = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id && data.aplicado === true;
-                const importeFinal = esChequeTerceroAplicado ? (data.importe || 0) * -1 : (data.importe || 0);
-                
-                return {
+                const esChequeTercero = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id;
+
+                const movimientosGenerados = [];
+
+                // Movimiento original (cobranza o pago)
+                movimientosGenerados.push({
                     id: doc.id,
-                    fecha: esChequeTerceroAplicado ? (data.fechaAplicado as Timestamp)?.toDate() || recibo?.fecha || new Date() : recibo?.fecha || new Date(),
+                    fecha: recibo?.fecha || new Date(),
                     medioFinancieroId: data.medioFinancieroId,
                     medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
                     referencia: data.numeroCheque ? `Ch: ${data.numeroCheque}` : recibo?.numero || "N/A",
-                    importe: importeFinal,
-                };
+                    importe: data.importe || 0,
+                });
+                
+                // Si un cheque de tercero fue usado (aplicado), generar un segundo movimiento de crédito
+                if (esChequeTercero && data.aplicado === true && data.fechaAplicado) {
+                    movimientosGenerados.push({
+                        id: `${doc.id}-aplicado`,
+                        fecha: (data.fechaAplicado as Timestamp).toDate(),
+                        medioFinancieroId: data.medioFinancieroId,
+                        medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
+                        referencia: `Aplicación Ch: ${data.numeroCheque}`,
+                        importe: (data.importe || 0) * -1, // El crédito es un importe negativo
+                    });
+                }
+                
+                return movimientosGenerados;
             }).sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
             
             let saldosPorMedio: Record<string, number> = {};
