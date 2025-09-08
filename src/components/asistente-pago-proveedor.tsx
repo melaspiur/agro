@@ -142,17 +142,24 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    const q = query(collection(db, "ComprobanteFondo"), 
+    // Simplified query to avoid composite index
+    const q = query(
+        collection(db, "ComprobanteFondo"),
         where("proveedorId", "==", proveedorId),
-        where("tipo", "==", "REC"),
-        where("fecha", ">=", Timestamp.fromDate(inicioMes)),
-        where("fecha", "<=", Timestamp.fromDate(finMes))
+        where("tipo", "==", "REC")
     );
     const recibosSnap = await getDocs(q);
-
-    if (recibosSnap.empty) return [];
     
-    const aplicacionPromises = recibosSnap.docs.map(reciboDoc => 
+    // Filter by date on the client side
+    const recibosDelMesDocs = recibosSnap.docs.filter(doc => {
+        const fechaRecibo = (doc.data().fecha as Timestamp).toDate();
+        return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
+    });
+
+
+    if (recibosDelMesDocs.length === 0) return [];
+    
+    const aplicacionPromises = recibosDelMesDocs.map(reciboDoc => 
         getDocs(query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboDoc.id)))
     );
     const aplicacionesSnaps = await Promise.all(aplicacionPromises);
@@ -167,7 +174,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const facturasMap = new Map(facturasAnterioresDocs.map(doc => [doc.id, doc.data()]));
 
     const pagosDelMes: PagoAnterior[] = [];
-    recibosSnap.docs.forEach((reciboDoc, index) => {
+    recibosDelMesDocs.forEach((reciboDoc, index) => {
         const aplicaciones = aplicacionesSnaps[index];
         const baseImponibleRecibo = aplicaciones.docs.reduce((sum, appDoc) => {
             const facturaData = facturasMap.get(appDoc.data().facturaId);
