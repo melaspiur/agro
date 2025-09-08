@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, getDocs, query, where, documentId } from "firebase/firestore";
+import { collection, getDocs, query, where, documentId, Timestamp } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { format } from "date-fns";
@@ -55,6 +55,8 @@ export default function MovimientosPage() {
             setMedios(mediosList);
             
             const mediosMap = new Map(mediosList.map(m => [m.id, m.nombre]));
+            const medioChequeTercero = mediosList.find(m => m.tipo === 'Cheque Terc.');
+
             const recibosMap = new Map([
                 ...recibosPagoSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `Rec. P N° ${String(doc.data().numero).padStart(8, '0')}` }]),
                 ...recibosCobranzaSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `Rec. C N° ${String(doc.data().numero).padStart(8, '0')}` }])
@@ -63,24 +65,34 @@ export default function MovimientosPage() {
             const allMovimientos = fondosSnap.docs.map(doc => {
                 const data = doc.data();
                 const recibo = recibosMap.get(data.comprobanteFondoId);
+                
+                // Invert the amount for third-party checks that have been used (aplicado)
+                const esChequeTerceroAplicado = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id && data.aplicado === true;
+                const importeFinal = esChequeTerceroAplicado ? (data.importe || 0) * -1 : (data.importe || 0);
+                
                 return {
                     id: doc.id,
-                    fecha: recibo?.fecha || new Date(),
+                    fecha: esChequeTerceroAplicado ? (data.fechaAplicado as Timestamp)?.toDate() || recibo?.fecha || new Date() : recibo?.fecha || new Date(),
                     medioFinancieroId: data.medioFinancieroId,
                     medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
                     referencia: data.numeroCheque ? `Ch: ${data.numeroCheque}` : recibo?.numero || "N/A",
-                    importe: data.importe || 0,
+                    importe: importeFinal,
                 };
             }).sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
             
-            let saldoAcumulado = 0;
+            let saldosPorMedio: Record<string, number> = {};
+            
             const movimientosConSaldo = allMovimientos.map(mov => {
-                saldoAcumulado += mov.importe;
+                if (saldosPorMedio[mov.medioFinancieroId] === undefined) {
+                    saldosPorMedio[mov.medioFinancieroId] = 0;
+                }
+                saldosPorMedio[mov.medioFinancieroId] += mov.importe;
+
                 return {
                     ...mov,
                     debito: mov.importe > 0 ? mov.importe : 0,
                     credito: mov.importe < 0 ? Math.abs(mov.importe) : 0,
-                    saldo: saldoAcumulado
+                    saldo: saldosPorMedio[mov.medioFinancieroId]
                 }
             });
             
