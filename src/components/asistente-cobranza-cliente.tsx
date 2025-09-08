@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFoo
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
-import { format } from "date-fns";
+import { format, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -229,16 +229,14 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
     try {
         const batch = writeBatch(db);
         
-        const reciboRef = doc(collection(db, "ComprobanteFondo"));
+        const reciboRef = doc(collection(db, "ReciboCobranza"));
         batch.set(reciboRef, {
             clienteId: cliente.id,
-            proveedorId: null,
-            propioId: null,
-            tipo: "REV",
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
-            importe: totalACobrar,
-            descripcion: data.descripcionGeneral || `Cobranza de ${cliente.nombre}`,
+            total: totalACobrar,
+            Aplicacion: totalFacturasSeleccionadas,
+            descripcionGeneral: data.descripcionGeneral || `Cobranza de ${cliente.nombre}`,
             createdAt: Timestamp.now(),
         });
         
@@ -291,9 +289,8 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
         
         await batch.commit();
 
-        toast({ title: "Éxito", description: `La cobranza N° ${nuevoNumeroRecibo} ha sido guardada.` });
-        setShowAsistenteDialog(true);
-        setUltimoRecibo(nuevoNumeroRecibo);
+        toast({ title: "Éxito", description: `La cobranza N° ${String(nuevoNumeroRecibo).padStart(8, '0')} ha sido guardada.` });
+        onFinish();
 
     } catch (error) {
         console.error("Error saving payment:", error);
@@ -432,16 +429,11 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
             <AlertDialogHeader>
                 <AlertDialogTitle>Cobranza Guardada</AlertDialogTitle>
                 <AlertDialogDescription>
-                    Se ha generado el Recibo de Cobranza N° {String(ultimoRecibo).padStart(8, '0')}. ¿Desea aplicar este recibo a las facturas seleccionadas?
+                    Se ha generado el Recibo de Cobranza N° {String(ultimoRecibo).padStart(8, '0')}.
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogCancel onClick={() => onFinish()}>Cerrar</AlertDialogCancel>
-                <AlertDialogAction onClick={() => {
-                    setShowAsistenteDialog(false);
-                }}>
-                    Ir a Aplicaciones
-                </AlertDialogAction>
+                <AlertDialogAction onClick={() => onFinish()}>Cerrar</AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
     </AlertDialog>
