@@ -351,7 +351,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
             </Card>
 
             {totalACobrar > 0 && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="space-y-6">
                     <Card>
                         <CardHeader><CardTitle>2. Instrumentos de Cobro</CardTitle></CardHeader>
                         <CardContent>
@@ -427,5 +427,3 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
     </div>
   )
 }
-
-    
