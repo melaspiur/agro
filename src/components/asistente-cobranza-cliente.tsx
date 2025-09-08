@@ -361,7 +361,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
                                 {detalleFields.map((field, index) => {
                                     const selectedCuenta = form.watch(`detalles.${index}.cuenta`);
                                     const tipo = selectedCuenta?.tipo;
-                                    const showExtendedFields = tipo === "Banco" || tipo === "Tarjeta" || tipo === "Cheque Terc.";
+                                    const showExtendedFields = tipo === "Cheque Terc.";
                                     return (
                                         <React.Fragment key={field.id}>
                                             <TableRow>
@@ -427,3 +427,5 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
     </div>
   )
 }
+
+    
