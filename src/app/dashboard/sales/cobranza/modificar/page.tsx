@@ -23,6 +23,7 @@ import Loader from "@/components/loader";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/currency-input";
+import { Label } from "@/components/ui/label";
 
 import type { Cliente } from "@/components/cliente-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
@@ -124,6 +125,7 @@ export default function ModificarCobranzaPage() {
   
   const form = useForm<CobranzaFormData>({
     resolver: zodResolver(cobranzaSchema),
+    defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }], retenciones: [] },
     mode: "onChange" 
   });
 
@@ -256,7 +258,7 @@ export default function ModificarCobranzaPage() {
   const totalRetenciones = form.watch("retenciones")?.reduce((sum, r) => sum + (r.importe || 0), 0) || 0;
   const totalRecibo = totalInstrumentos + totalRetenciones;
 
-  async function onSubmit(data: CobranzaFormData) {
+  async function onSubmit(data: z.infer<typeof cobranzaSchema>) {
     if (!editingRecibo || !company) return;
     const { db } = getFirebaseInstances(company);
 
