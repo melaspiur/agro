@@ -232,6 +232,8 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
         const reciboRef = doc(collection(db, "ReciboCobranza"));
         batch.set(reciboRef, {
             clienteId: cliente.id,
+            clienteCuit: cliente.cuit,
+            clienteNombre: cliente.nombre,
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
             total: totalACobrar,
@@ -304,7 +306,6 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
   if (loading) return <Loader />;
 
   return (
-    <>
     <div className="flex flex-1 flex-col gap-4 mt-4">
         <Form {...form}>
          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -424,19 +425,5 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
          </form>
         </Form>
     </div>
-    <AlertDialog open={showAsistenteDialog}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Cobranza Guardada</AlertDialogTitle>
-                <AlertDialogDescription>
-                    Se ha generado el Recibo de Cobranza N° {String(ultimoRecibo).padStart(8, '0')}.
-                </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogAction onClick={() => onFinish()}>Cerrar</AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-    </AlertDialog>
-    </>
   )
 }

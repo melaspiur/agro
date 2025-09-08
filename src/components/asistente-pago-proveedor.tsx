@@ -147,9 +147,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
     // Simplified query to avoid composite index
     const q = query(
-        collection(db, "ComprobanteFondo"),
+        collection(db, "ReciboPago"),
         where("proveedorId", "==", proveedorId),
-        where("tipo", "==", "REC")
     );
     const recibosSnap = await getDocs(q);
     
@@ -425,6 +424,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         const reciboRef = doc(collection(db, "ReciboPago"));
         batch.set(reciboRef, {
             proveedorId: proveedor.id,
+            proveedorCuit: proveedor.cuit,
+            proveedorNombre: proveedor.nombre,
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
             total: totalAPagar,
