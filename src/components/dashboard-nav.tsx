@@ -14,6 +14,7 @@ import {
   BookCopy,
   LandPlot,
   FileDigit,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -262,6 +263,7 @@ const menuItems = [
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
       { href: "/dashboard/ajuste/recibo", label: "Recibo" },
+       { href: "/dashboard/ajuste/limpiar-movimientos", label: "Limpiar Movimientos", icon: Trash2 },
     ],
   },
 ];
@@ -291,10 +293,11 @@ const renderSubItems = (items: any[], pathname: string) => {
         key={subItem.href}
         href={subItem.href}
         className={cn(
-          "block rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+          "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
           { "bg-muted text-primary": pathname === subItem.href }
         )}
       >
+        {subItem.icon && <subItem.icon className="h-4 w-4" />}
         {subItem.label}
       </Link>
     );
@@ -335,6 +338,7 @@ const renderMenuItems = (items: any[], pathname: string) => {
               return (
                 <Link href={subItem.href} passHref key={subItem.href}>
                   <MenubarItem className={cn({ "font-bold": pathname === subItem.href })}>
+                    {subItem.icon && <subItem.icon className="h-4 w-4 mr-2"/>}
                     {subItem.label}
                   </MenubarItem>
                 </Link>
