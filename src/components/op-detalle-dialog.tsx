@@ -24,7 +24,7 @@ import { FileDown, FileText, Trash2 } from "lucide-react";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { useToast } from "./ui/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 interface OpDetalleDialogProps {
   open: boolean;
