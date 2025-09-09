@@ -88,7 +88,7 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
         
         await batch.commit();
 
-        toast({ title: "Éxito", description: "La asignación ha sido eliminada y el stock revertido." });
+        toast({ title: "Éxito", description: "La asignación ha sido eliminada y el stock revertido (si correspondía)." });
         setMovimientoToDelete(null);
         fetchMovimientos(); // Re-fetch the list
 
@@ -195,7 +195,7 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
                       <TableCell className="text-right font-mono">{formatCurrency(mov.costoUnitario || 0)}</TableCell>
                       <TableCell className="text-right font-mono font-bold">{formatCurrency((mov.cantidad || 0) * (mov.costoUnitario || 0))}</TableCell>
                       <TableCell>
-                        <Button variant="ghost" size="icon" onClick={() => setMovimientoToDelete(mov)} disabled={!mov.comprobanteId}>
+                        <Button variant="ghost" size="icon" onClick={() => setMovimientoToDelete(mov)}>
                             <Trash2 className="h-4 w-4 text-destructive"/>
                         </Button>
                       </TableCell>
