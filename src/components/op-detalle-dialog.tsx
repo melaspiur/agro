@@ -73,17 +73,26 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
         const movRef = doc(db, "MovimientoCostoOP", movimientoToDelete.id!);
         batch.delete(movRef);
         
-        // 2. If there's a linked consumption document, delete it and its details
-        if (movimientoToDelete.comprobanteId) {
-            const ventaRef = doc(db, "ComprobanteVenta", movimientoToDelete.comprobanteId);
-            const detalleVentaQuery = query(collection(db, "DetalleVenta"), where("ventaId", "==", movimientoToDelete.comprobanteId));
+        // 2. If there's a linked consumption document, find the specific detail and delete it.
+        // This correctly reverts the stock for THIS item only.
+        if (movimientoToDelete.comprobanteId && movimientoToDelete.articuloId) {
+            const detalleVentaQuery = query(
+                collection(db, "DetalleVenta"), 
+                where("ventaId", "==", movimientoToDelete.comprobanteId),
+                where("articuloId", "==", movimientoToDelete.articuloId)
+                // Note: This assumes one article per consumption. If multiple lines for the same article
+                // exist in one consumption, this might need refinement. For now, this is safer.
+            );
             
             const detalleVentaSnap = await getDocs(detalleVentaQuery);
-            detalleVentaSnap.forEach(detalleDoc => {
-                batch.delete(detalleDoc.ref);
-            });
-            
-            batch.delete(ventaRef);
+
+            if (!detalleVentaSnap.empty) {
+                 // Assuming there is only one matching detail line per assignment.
+                 const detalleDocToDelete = detalleVentaSnap.docs[0];
+                 batch.delete(detalleDocToDelete.ref);
+            } else {
+                 console.warn(`Could not find DetalleVenta to delete for MovimientoCostoOP ${movimientoToDelete.id}`);
+            }
         }
         
         await batch.commit();
@@ -209,8 +218,9 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
               </TableBody>
                <TableFooter>
                     <TableRow>
-                        <TableCell colSpan={6} className="text-right font-bold text-lg">COSTO TOTAL ACUMULADO</TableCell>
+                        <TableCell colSpan={5} className="text-right font-bold text-lg">COSTO TOTAL ACUMULADO</TableCell>
                         <TableCell className="text-right font-bold text-lg font-mono">{formatCurrency(costoTotal)}</TableCell>
+                        <TableCell></TableCell>
                     </TableRow>
                 </TableFooter>
             </Table>
