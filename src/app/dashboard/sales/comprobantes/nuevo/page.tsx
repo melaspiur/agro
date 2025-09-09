@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, addDoc, writeBatch, doc, Timestamp } from "firebase/firestore";
+import { collection, getDocs, addDoc, writeBatch, doc, Timestamp, query, where } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 
@@ -244,11 +244,30 @@ export default function ComprobanteVentaPage() {
     const { db } = getFirebaseInstances(company);
     setIsSaving(true);
     try {
-        const batch = writeBatch(db);
-
         if (!data.cliente || !data.tipoComprobante) {
             throw new Error("Cliente o Tipo de Comprobante no están seleccionados.");
         }
+
+        // Check for duplicates
+        const q = query(collection(db, "ComprobanteVenta"), 
+            where("clienteId", "==", data.cliente.id),
+            where("tipoComprobanteCodigo", "==", data.tipoComprobante.codigo),
+            where("numero", "==", data.numero)
+        );
+        const duplicateCheck = await getDocs(q);
+
+        if (!duplicateCheck.empty) {
+            toast({
+                title: "Error: Comprobante Duplicado",
+                description: "Ya existe un comprobante con el mismo cliente, tipo y número.",
+                variant: "destructive",
+                duration: 7000
+            });
+            setIsSaving(false);
+            return;
+        }
+
+        const batch = writeBatch(db);
 
         // 1. Create main comprobante document
         const comprobanteRef = doc(collection(db, "ComprobanteVenta"));
