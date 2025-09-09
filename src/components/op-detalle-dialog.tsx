@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
+import { collection, getDocs, query, where, Timestamp, writeBatch, doc, deleteDoc } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import {
@@ -13,16 +13,18 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { OrdenProduccion } from "./orden-produccion-form-dialog";
 import { MovimientoCostoOP } from "./movimiento-costo-op-form-dialog";
-import { FileDown, FileText } from "lucide-react";
+import { FileDown, FileText, Trash2 } from "lucide-react";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import { useToast } from "./ui/use-toast";
 
 interface OpDetalleDialogProps {
   open: boolean;
@@ -33,7 +35,10 @@ interface OpDetalleDialogProps {
 export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogProps) {
   const [movimientos, setMovimientos] = useState<MovimientoCostoOP[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [movimientoToDelete, setMovimientoToDelete] = useState<MovimientoCostoOP | null>(null);
   const { company } = useCompany();
+  const { toast } = useToast();
 
   const fetchMovimientos = useCallback(async () => {
     if (!orden.id || !company) return;
@@ -56,6 +61,43 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
       fetchMovimientos();
     }
   }, [open, fetchMovimientos]);
+  
+  const handleDelete = async () => {
+    if (!movimientoToDelete || !company) return;
+    setIsDeleting(true);
+    const { db } = getFirebaseInstances(company);
+    try {
+        const batch = writeBatch(db);
+        
+        // 1. Delete the MovimientoCostoOP document
+        const movRef = doc(db, "MovimientoCostoOP", movimientoToDelete.id!);
+        batch.delete(movRef);
+        
+        // 2. If there's a linked consumption document, delete it and its details
+        if (movimientoToDelete.comprobanteId) {
+            const ventaRef = doc(db, "ComprobanteVenta", movimientoToDelete.comprobanteId);
+            const detalleVentaQuery = query(collection(db, "DetalleVenta"), where("ventaId", "==", movimientoToDelete.comprobanteId));
+            
+            const detalleVentaSnap = await getDocs(detalleVentaQuery);
+            detalleVentaSnap.forEach(detalleDoc => {
+                batch.delete(detalleDoc.ref);
+            });
+            
+            batch.delete(ventaRef);
+        }
+        
+        await batch.commit();
+
+        toast({ title: "Éxito", description: "La asignación ha sido eliminada y el stock revertido." });
+        setMovimientoToDelete(null);
+        fetchMovimientos(); // Re-fetch the list
+
+    } catch (error: any) {
+        toast({ title: "Error", description: `No se pudo eliminar la asignación. ${error.message}`, variant: "destructive" });
+    } finally {
+        setIsDeleting(false);
+    }
+  };
 
   const costoTotal = movimientos.reduce((sum, mov) => sum + ((mov.cantidad || 0) * (mov.costoUnitario || 0)), 0);
 
@@ -112,6 +154,7 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
         <DialogHeader>
@@ -138,6 +181,7 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
                   <TableHead className="text-right">Cantidad</TableHead>
                   <TableHead className="text-right">Costo Unit.</TableHead>
                   <TableHead className="text-right">Costo Total</TableHead>
+                  <TableHead className="w-[50px]"><span className="sr-only">Acciones</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -150,17 +194,22 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
                       <TableCell className="text-right">{(mov.cantidad || 0).toLocaleString('es-AR')}</TableCell>
                       <TableCell className="text-right font-mono">{formatCurrency(mov.costoUnitario || 0)}</TableCell>
                       <TableCell className="text-right font-mono font-bold">{formatCurrency((mov.cantidad || 0) * (mov.costoUnitario || 0))}</TableCell>
+                      <TableCell>
+                        <Button variant="ghost" size="icon" onClick={() => setMovimientoToDelete(mov)} disabled={!mov.comprobanteId}>
+                            <Trash2 className="h-4 w-4 text-destructive"/>
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-24 text-center">No hay movimientos asignados a esta orden.</TableCell>
+                    <TableCell colSpan={7} className="h-24 text-center">No hay movimientos asignados a esta orden.</TableCell>
                   </TableRow>
                 )}
               </TableBody>
                <TableFooter>
                     <TableRow>
-                        <TableCell colSpan={5} className="text-right font-bold text-lg">COSTO TOTAL ACUMULADO</TableCell>
+                        <TableCell colSpan={6} className="text-right font-bold text-lg">COSTO TOTAL ACUMULADO</TableCell>
                         <TableCell className="text-right font-bold text-lg font-mono">{formatCurrency(costoTotal)}</TableCell>
                     </TableRow>
                 </TableFooter>
@@ -174,5 +223,22 @@ export function OpDetalleDialog({ open, onOpenChange, orden }: OpDetalleDialogPr
         </DialogFooter>
       </DialogContent>
     </Dialog>
+     <AlertDialog open={!!movimientoToDelete} onOpenChange={(open) => !open && setMovimientoToDelete(null)}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>¿Confirmar Eliminación?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Esta acción no se puede deshacer. Se eliminará la imputación de costo y se revertirá la salida de stock del artículo "{movimientoToDelete?.articuloNombre}".
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete} className="bg-destructive hover:bg-destructive/90" loading={isDeleting}>
+                    Eliminar
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

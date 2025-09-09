@@ -179,7 +179,7 @@ export default function AsignacionGrupalArticulosPage() {
                     ordenProduccionId: data.ordenProduccionId,
                     fecha: Timestamp.fromDate(data.fecha),
                     concepto: detalle.concepto || `Consumo de ${detalle.articulo?.nombre}`,
-                    comprobanteId: null,
+                    comprobanteId: ventaRef.id,
                     articuloId: detalle.articulo?.id || null,
                     articuloNombre: detalle.articulo?.nombre || '',
                     cuentaCodigo: cuentaContable?.codigo || '',

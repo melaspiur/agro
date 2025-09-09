@@ -213,23 +213,8 @@ export default function AsignacionIndividualPage() {
         setIsSaving(true);
         try {
             const batch = writeBatch(db);
-
-            // 1. Create the cost movement document
-            const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
-            const movRef = doc(collection(db, "MovimientoCostoOP"));
-            batch.set(movRef, {
-                ordenProduccionId: data.ordenProduccion!.id,
-                fecha: Timestamp.fromDate(data.fecha),
-                concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
-                comprobanteId: null,
-                articuloId: data.articulo?.id || null,
-                articuloNombre: data.articulo?.nombre || '',
-                cuentaCodigo: cuentaContable?.codigo || '',
-                cantidad: data.cantidad,
-                costoUnitario: data.precio,
-            });
-
-             // 2. Create a dummy sales document (ComprobanteVenta) for inventory tracking
+            
+            // 2. Create a dummy sales document (ComprobanteVenta) for inventory tracking
             const ventaRef = doc(collection(db, "ComprobanteVenta"));
             batch.set(ventaRef, {
                 clienteId: "CONSUMO_INTERNO",
@@ -247,6 +232,21 @@ export default function AsignacionIndividualPage() {
                 totalComprobante: 0,
                 Aplicacion: 0,
                 createdAt: Timestamp.now(),
+            });
+
+            // 1. Create the cost movement document
+            const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
+            const movRef = doc(collection(db, "MovimientoCostoOP"));
+            batch.set(movRef, {
+                ordenProduccionId: data.ordenProduccion!.id,
+                fecha: Timestamp.fromDate(data.fecha),
+                concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
+                comprobanteId: ventaRef.id,
+                articuloId: data.articulo?.id || null,
+                articuloNombre: data.articulo?.nombre || '',
+                cuentaCodigo: cuentaContable?.codigo || '',
+                cantidad: data.cantidad,
+                costoUnitario: data.precio,
             });
 
             // 3. Create the inventory issue document (DetalleVenta)

@@ -247,7 +247,7 @@ export default function AsignacionGrupalOrdenesPage() {
                         ordenProduccionId: asignacion.ordenProduccionId,
                         fecha: Timestamp.fromDate(data.fecha),
                         concepto: data.concepto || `Consumo de ${data.articulo?.nombre}`,
-                        comprobanteId: null,
+                        comprobanteId: ventaRef.id,
                         articuloId: data.articulo?.id || null,
                         articuloNombre: data.articulo?.nombre || '',
                         cuentaCodigo: cuentaContable?.codigo || '',
@@ -333,4 +333,5 @@ export default function AsignacionGrupalOrdenesPage() {
     
 
     
+
 
