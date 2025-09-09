@@ -9,6 +9,9 @@ import {
   updateDoc,
   deleteDoc,
   doc,
+  query,
+  where,
+  writeBatch,
 } from "firebase/firestore";
 import {
   Table,
@@ -39,6 +42,9 @@ import { TipoProduccion } from "@/components/tipo-produccion-form-dialog";
 import { Campo } from "@/components/campo-form-dialog";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { fetchDocsInBatches } from "@/lib/utils";
+import { documentId } from "firebase/firestore";
+
 
 export default function ProductionOrdersPage() {
   const [ordenes, setOrdenes] = useState<OrdenProduccion[]>([]);
@@ -121,10 +127,38 @@ export default function ProductionOrdersPage() {
     if (ordenToDelete && ordenToDelete.id && company) {
         const { db } = getFirebaseInstances(company);
         try {
-            await deleteDoc(doc(db, "ordenesProduccion", ordenToDelete.id));
+            const batch = writeBatch(db);
+            const opId = ordenToDelete.id;
+
+            // 1. Find all cost movements for the OP
+            const movsQuery = query(collection(db, "MovimientoCostoOP"), where("ordenProduccionId", "==", opId));
+            const movsSnap = await getDocs(movsQuery);
+            
+            const comprobanteIds = [...new Set(movsSnap.docs.map(doc => doc.data().comprobanteId).filter(Boolean))];
+
+            // 2. If there are related consumption vouchers, find all their details
+            if (comprobanteIds.length > 0) {
+                const detallesDocs = await fetchDocsInBatches(comprobanteIds, "DetalleVenta", "ventaId", db);
+                
+                // Delete consumption details
+                detallesDocs.forEach(doc => batch.delete(doc.ref));
+
+                // Delete consumption vouchers themselves
+                const comprobantesDocs = await fetchDocsInBatches(comprobanteIds, "ComprobanteVenta", documentId(), db);
+                comprobantesDocs.forEach(doc => batch.delete(doc.ref));
+            }
+
+            // 3. Delete cost movements
+            movsSnap.forEach(doc => batch.delete(doc.ref));
+
+            // 4. Delete the OP itself
+            batch.delete(doc(db, "ordenesProduccion", opId));
+
+            await batch.commit();
+
             toast({
                 title: "Éxito",
-                description: `La orden de producción N° ${ordenToDelete.numero} ha sido eliminada.`,
+                description: `La orden de producción N° ${ordenToDelete.numero} y todos sus movimientos asociados han sido eliminados.`,
             });
             await fetchData();
         } catch (error) {
@@ -318,7 +352,7 @@ export default function ProductionOrdersPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción no se puede deshacer. Esto eliminará permanentemente la orden de producción N° {ordenToDelete?.numero}.
+              Esta acción no se puede deshacer. Esto eliminará permanentemente la orden de producción N° {ordenToDelete?.numero} y todos sus movimientos de costos y de inventario asociados.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

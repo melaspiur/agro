@@ -184,6 +184,7 @@ export default function AsignacionGrupalOrdenesPage() {
             }
 
         } catch (error) {
+            console.error(error);
             toast({ title: "Error", description: "No se pudo obtener el último precio de compra.", variant: "destructive" });
         } finally {
             setIsFetchingPrice(false);
@@ -203,46 +204,34 @@ export default function AsignacionGrupalOrdenesPage() {
             const batch = writeBatch(db);
             const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
             
-             // Create a single dummy sales document for the total quantity
-            const ventaRef = doc(collection(db, "ComprobanteVenta"));
-            batch.set(ventaRef, {
-                clienteId: "CONSUMO_INTERNO",
-                clienteNombre: `Consumo Grupal OP`,
-                clienteCuit: "00000000000",
-                tipoComprobanteNombre: "Consumo OP",
-                tipoComprobanteCodigo: 99,
-                numero: `OPG-${format(new Date(), 'yyyyMMddHHmmss')}`,
-                fecha: Timestamp.fromDate(data.fecha),
-                periodo: format(data.fecha, "MM/yyyy"),
-                totalGravado: 0, totalIva: 0, totalExento: 0, totalRetenciones: 0, totalComprobante: 0,
-                Aplicacion: 0, createdAt: Timestamp.now(),
-            });
+            // Fetch OP details for numbering/naming
+            const opIds = data.asignacionesOP.map(a => a.ordenProduccionId);
+            const opDocs = await fetchDocsInBatches(opIds, "ordenesProduccion", documentId(), db);
+            const opMap = new Map(opDocs.map(d => [d.id, d.data()]));
 
-            // Create one inventory issue for the total quantity
-            const detalleVentaRef = doc(collection(db, "DetalleVenta"));
-             batch.set(detalleVentaRef, {
-                ventaId: ventaRef.id,
-                cuentaId: cuentaContable?.id || null,
-                cuentaNombre: cuentaContable?.nombre || '',
-                cuentaCodigo: cuentaContable?.codigo || '',
-                articuloId: data.articulo!.id,
-                articuloNombre: data.articulo!.nombre,
-                articuloCodigo: data.articulo!.codigo,
-                almacenId: data.almacen!.id,
-                almacenNombre: data.almacen!.nombre,
-                almacenCodigo: data.almacen!.codigo,
-                descripcion: data.concepto || `Consumo de ${data.articulo?.nombre}`,
-                cantidad: data.cantidad,
-                unitario: 0, // Cost is handled in MovimientoCostoOP
-                tasaIva: 0,
-                exento: 0,
-            });
-
-            // Create multiple cost movements, one for each OP
+            // Create individual cost and inventory movements for each OP
             data.asignacionesOP.forEach(asignacion => {
                 if (asignacion.porcentaje > 0) {
-                    const movRef = doc(collection(db, "MovimientoCostoOP"));
+                    const cantidadAsignada = data.cantidad * (asignacion.porcentaje / 100);
+                    const opData = opMap.get(asignacion.ordenProduccionId);
                     
+                    // 1. Create a unique consumption voucher for this specific assignment
+                    const ventaRef = doc(collection(db, "ComprobanteVenta"));
+                    batch.set(ventaRef, {
+                        clienteId: "CONSUMO_INTERNO",
+                        clienteNombre: `Consumo OP ${opData?.numero || 'N/A'}`,
+                        clienteCuit: "00000000000",
+                        tipoComprobanteNombre: "Consumo OP",
+                        tipoComprobanteCodigo: 99,
+                        numero: `OPI-${opData?.numero}-${format(new Date(), 'yyyyMMddHHmmss')}`,
+                        fecha: Timestamp.fromDate(data.fecha),
+                        periodo: format(data.fecha, "MM/yyyy"),
+                        totalGravado: 0, totalIva: 0, totalExento: 0, totalRetenciones: 0, totalComprobante: 0,
+                        Aplicacion: 0, createdAt: Timestamp.now(),
+                    });
+
+                    // 2. Create the cost movement linked to the unique voucher
+                    const movRef = doc(collection(db, "MovimientoCostoOP"));
                     batch.set(movRef, {
                         ordenProduccionId: asignacion.ordenProduccionId,
                         fecha: Timestamp.fromDate(data.fecha),
@@ -251,8 +240,28 @@ export default function AsignacionGrupalOrdenesPage() {
                         articuloId: data.articulo?.id || null,
                         articuloNombre: data.articulo?.nombre || '',
                         cuentaCodigo: cuentaContable?.codigo || '',
-                        cantidad: data.cantidad * (asignacion.porcentaje / 100),
+                        cantidad: cantidadAsignada,
                         costoUnitario: data.precio,
+                    });
+
+                    // 3. Create the inventory issue (DetalleVenta) linked to the unique voucher
+                    const detalleVentaRef = doc(collection(db, "DetalleVenta"));
+                    batch.set(detalleVentaRef, {
+                        ventaId: ventaRef.id,
+                        cuentaId: cuentaContable?.id || null,
+                        cuentaNombre: cuentaContable?.nombre || '',
+                        cuentaCodigo: cuentaContable?.codigo || '',
+                        articuloId: data.articulo!.id,
+                        articuloNombre: data.articulo!.nombre,
+                        articuloCodigo: data.articulo!.codigo,
+                        almacenId: data.almacen!.id,
+                        almacenNombre: data.almacen!.nombre,
+                        almacenCodigo: data.almacen!.codigo,
+                        descripcion: data.concepto || `Consumo para OP ${opData?.numero}`,
+                        cantidad: cantidadAsignada,
+                        unitario: 0,
+                        tasaIva: 0,
+                        exento: 0,
                     });
                 }
             });
@@ -293,7 +302,7 @@ export default function AsignacionGrupalOrdenesPage() {
                             <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="almacen" render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = almacenes.find(a => a.id === id); field.onChange(s ? {id: s.id!, nombre: s.nombre, codigo: s.codigo} : null);}} placeholder="Seleccione..." notfoundtext="No encontrado" disabled={loading} /><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="articulo" render={({ field }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={handleArticuloChange} placeholder="Seleccione..." notfoundtext="No encontrado" disabled={loading} /><FormMessage /></FormItem>)} />
-                            <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="cantidad" render={({ field }) => (<FormItem><FormLabel>Cantidad Total</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} /></FormControl><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="precio" render={({ field }) => (<FormItem><FormLabel>Precio Unitario</FormLabel><FormControl><CurrencyInput value={field.value} onChange={field.onChange} disabled={isFetchingPrice} /></FormControl><FormMessage /></FormItem>)} />
                             <FormField control={form.control} name="concepto" render={({ field }) => (<FormItem><FormLabel>Concepto</FormLabel><FormControl><Input {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                         </div>
@@ -329,9 +338,3 @@ export default function AsignacionGrupalOrdenesPage() {
         </>
     );
 }
-
-    
-
-    
-
-
