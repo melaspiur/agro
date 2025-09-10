@@ -11,9 +11,6 @@ import {
   doc,
   writeBatch,
   getCountFromServer,
-  query,
-  where,
-  limit,
 } from "firebase/firestore";
 import {
   Table,
@@ -49,7 +46,7 @@ export default function ArticulosPage() {
   const [categorias, setCategorias] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
-  const [isUpdatingCategories, setIsUpdatingCategories] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [isBulkUpdateDialogOpen, setIsBulkUpdateDialogOpen] = useState(false);
@@ -144,47 +141,39 @@ export default function ArticulosPage() {
     }
   }, [seeding, company, fetchArticulos, toast]);
 
-  const handleBulkUpdateCategory = async () => {
+  const handleBulkUpdateAccounts = async () => {
     if (!company) return;
     const { db } = getFirebaseInstances(company);
     setIsBulkUpdateDialogOpen(false);
-    setIsUpdatingCategories(true);
+    setIsUpdating(true);
     
     try {
-        // First, find the ID of the category with codigo: 1
-        const categoriaQuery = query(collection(db, "categorias"), where("codigo", "==", 1), limit(1));
-        const categoriaSnap = await getDocs(categoriaQuery);
-
-        if (categoriaSnap.empty) {
-            toast({ title: "Error", description: "La categoría 'Insumos' (código 1) no existe. Por favor, créela primero.", variant: "destructive" });
-            setIsUpdatingCategories(false);
-            return;
-        }
-        const categoriaId = categoriaSnap.docs[0].id;
-
         const articulosCollection = collection(db, "articulos");
         const articulosSnapshot = await getDocs(articulosCollection);
 
         if(articulosSnapshot.empty) {
             toast({ title: "No hay artículos", description: "No se encontraron artículos para actualizar.", variant: "destructive" });
-            setIsUpdatingCategories(false);
+            setIsUpdating(false);
             return;
         }
 
         const batch = writeBatch(db);
         articulosSnapshot.docs.forEach(doc => {
-            batch.update(doc.ref, { categoriaId: categoriaId });
+            batch.update(doc.ref, { 
+                cuentaContableActivo: '10400504', // Almacenes y Labores
+                cuentaContableResultado: '50100400' // Agroquimicos
+            });
         });
 
         await batch.commit();
-        toast({ title: "Éxito", description: `Se han actualizado ${articulosSnapshot.size} artículos a la categoría "Insumos".` });
+        toast({ title: "Éxito", description: `Se han actualizado las cuentas contables de ${articulosSnapshot.size} artículos.` });
         await fetchArticulos();
 
     } catch (error: any) {
-        console.error("Error updating categories in bulk: ", error);
+        console.error("Error updating accounts in bulk: ", error);
         toast({ title: "Error de Actualización", description: `No se pudo completar la actualización en lote. Error: ${error.message}`, variant: "destructive" });
     } finally {
-        setIsUpdatingCategories(false);
+        setIsUpdating(false);
     }
   };
 
@@ -315,9 +304,9 @@ export default function ArticulosPage() {
                 <FileDown className="mr-2 h-4 w-4" />
                 Excel
             </Button>
-            <Button onClick={() => setIsBulkUpdateDialogOpen(true)} variant="secondary" disabled={articulos.length === 0} loading={isUpdatingCategories}>
+            <Button onClick={() => setIsBulkUpdateDialogOpen(true)} variant="secondary" disabled={articulos.length === 0} loading={isUpdating}>
                 <Library className="mr-2 h-4 w-4" />
-                Asignar Categoría en Lote
+                Asignar Cuentas en Lote
             </Button>
             <Button onClick={handleAddArticulo}>
                 <PlusCircle className="mr-2 h-4 w-4" />
@@ -424,13 +413,15 @@ export default function ArticulosPage() {
                 ¿Actualizar todos los artículos?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción asignará la categoría "Insumos" (con código 1) a TODOS los artículos de la base de datos. 
-              Esta operación no se puede deshacer. Asegúrese de que exista una categoría con código 1.
+              Esta acción asignará masivamente las cuentas contables a TODOS los artículos:
+              <br/>- **Cta. Activo:** 10400504 (Almacenes y Labores)
+              <br/>- **Cta. Resultado:** 50100400 (Agroquimicos)
+              <br/>Esta operación no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleBulkUpdateCategory} className="bg-destructive hover:bg-destructive/90">
+            <AlertDialogAction onClick={handleBulkUpdateAccounts} className="bg-destructive hover:bg-destructive/90">
               Sí, actualizar todos
             </AlertDialogAction>
           </AlertDialogFooter>
