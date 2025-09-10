@@ -52,7 +52,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         <Slottable>
-            {loading ? <span className="animate-spin"><Loader2 /></span> : children}
+          <>{loading ? <span className="animate-spin"><Loader2 /></span> : children}</>
         </Slottable>
       </Comp>
     )
