@@ -1,3 +1,4 @@
+
 import * as React from "react"
 import { Slot, Slottable } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -44,6 +45,9 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, loading = false, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
+    
+    const content = loading ? <span className="animate-spin"><Loader2 /></span> : children;
+
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
@@ -52,7 +56,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         <Slottable>
-          {loading ? <span className="animate-spin"><Loader2 /></span> : <>{children}</>}
+          {content}
         </Slottable>
       </Comp>
     )
