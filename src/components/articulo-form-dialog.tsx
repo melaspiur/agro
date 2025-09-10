@@ -27,13 +27,6 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
@@ -46,9 +39,12 @@ const articuloSchema = z.object({
   nombre: z.string()
     .min(1, { message: "El nombre es requerido." })
     .max(50, { message: "El nombre no puede tener más de 50 caracteres." }),
-  cuentaContable: z.string()
-    .length(8, { message: "Debes seleccionar una cuenta contable." })
-    .min(1, { message: "Debes seleccionar una cuenta contable." }),
+  cuentaContableActivo: z.string()
+    .length(8, { message: "Debes seleccionar una cuenta contable de Activo." })
+    .min(1, { message: "Debes seleccionar una cuenta contable de Activo." }),
+  cuentaContableResultado: z.string()
+    .length(8, { message: "Debes seleccionar una cuenta contable de Resultado." })
+    .min(1, { message: "Debes seleccionar una cuenta contable de Resultado." }),
   categoriaId: z.string().min(1, "Debe seleccionar una categoría."),
 });
 
@@ -112,7 +108,8 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
     defaultValues: articulo || {
       codigo: "",
       nombre: "",
-      cuentaContable: "",
+      cuentaContableActivo: "",
+      cuentaContableResultado: "",
       categoriaId: "",
     },
   });
@@ -122,7 +119,8 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
       form.reset(articulo || {
         codigo: "",
         nombre: "",
-        cuentaContable: "",
+        cuentaContableActivo: "",
+        cuentaContableResultado: "",
         categoriaId: "",
       });
     }
@@ -131,18 +129,22 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
   function onSubmit(values: z.infer<typeof articuloSchema>) {
     onSave(values);
   }
+  
+  const cuentasActivo = accounts.filter(a => a.codigo.startsWith('1'));
+  const cuentasResultado = accounts.filter(a => a.codigo.startsWith('5'));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{articulo ? "Editar Artículo" : "Crear Nuevo Artículo"}</DialogTitle>
           <DialogDescription>
             {articulo ? "Modifica los detalles del artículo." : "Completa los detalles del nuevo artículo."}
           </DialogDescription>
         </DialogHeader>
+        <div className="flex-grow overflow-y-auto pr-4 -mr-4">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pr-4">
             <FormField
               control={form.control}
               name="codigo"
@@ -171,24 +173,36 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
             />
             <FormField
               control={form.control}
-              name="cuentaContable"
+              name="cuentaContableActivo"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Cuenta Contable</FormLabel>
-                   <Select onValueChange={field.onChange} defaultValue={field.value} disabled={loading}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder={loading ? "Cargando..." : "Selecciona una cuenta"} />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {accounts.map(account => (
-                        <SelectItem key={account.id} value={account.codigo}>
-                          {account.codigo} - {account.nombre}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormLabel>Cuenta Contable Activo</FormLabel>
+                   <Combobox
+                      options={cuentasActivo.map(c => ({ value: c.codigo, label: `${c.codigo} - ${c.nombre}` }))}
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder={loading ? "Cargando..." : "Selecciona una cuenta de activo"}
+                      notfoundtext="No encontrada."
+                      disabled={loading}
+                    />
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="cuentaContableResultado"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Cuenta Contable Resultado</FormLabel>
+                   <Combobox
+                      options={cuentasResultado.map(c => ({ value: c.codigo, label: `${c.codigo} - ${c.nombre}` }))}
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder={loading ? "Cargando..." : "Selecciona una cuenta de resultado"}
+                      notfoundtext="No encontrada."
+                      disabled={loading}
+                    />
                   <FormMessage />
                 </FormItem>
               )}
@@ -211,13 +225,18 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
                 </FormItem>
               )}
             />
-            
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-              <Button type="submit">Guardar</Button>
-            </DialogFooter>
+             <button type="submit" id="articulo-form-submit-button" className="hidden"></button>
           </form>
         </Form>
+        </div>
+         <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+               <Button asChild>
+                    <label htmlFor="articulo-form-submit-button" className="cursor-pointer">
+                        Guardar
+                    </label>
+                </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

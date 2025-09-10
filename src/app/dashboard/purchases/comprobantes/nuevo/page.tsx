@@ -38,7 +38,7 @@ import { Input } from "@/components/ui/input";
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
 const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
 const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContableResultado: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
@@ -306,10 +306,16 @@ export default function ComprobanteCompraPage() {
         });
 
         data.detalles.forEach(detalle => {
+            const cuentaContable = detalle.articulo
+              ? cuentas.find(c => c.codigo === detalle.articulo?.cuentaContableActivo)
+              : detalle.cuenta;
+            
             const detalleRef = doc(collection(db, "DetalleCompra"));
             batch.set(detalleRef, {
                 compraId: comprobanteRef.id,
-                cuentaId: detalle.cuenta?.id || null, cuentaNombre: detalle.cuenta?.nombre || '', cuentaCodigo: detalle.cuenta?.codigo || '',
+                cuentaId: cuentaContable?.id || null, 
+                cuentaNombre: cuentaContable?.nombre || '', 
+                cuentaCodigo: cuentaContable?.codigo || '',
                 articuloId: detalle.articulo?.id || null, articuloNombre: detalle.articulo?.nombre || '', articuloCodigo: detalle.articulo?.codigo || '',
                 almacenId: detalle.almacen?.id || null, almacenNombre: detalle.almacen?.nombre || '', almacenCodigo: detalle.almacen?.codigo || 0,
                 descripcion: detalle.descripcion || '', cantidad: detalle.cantidad, unitario: detalle.unitario, tasaIva: detalle.tasaIva, exento: detalle.exento,
@@ -431,7 +437,7 @@ export default function ComprobanteCompraPage() {
                                                         onChange(undefined);
                                                     } else {
                                                         onChange({ ...selectedArticulo, id: selectedArticulo.id! });
-                                                        const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable);
+                                                        const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContableActivo);
                                                         if (cuentaAsociada) {
                                                           form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
                                                         }
@@ -464,7 +470,9 @@ export default function ComprobanteCompraPage() {
                         </TableBody>
                     </Table>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: isComprobanteC ? 0 : 21, exento: 0, descripcion: "", cuenta: null })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendDetalle({ cantidad: 1, unitario: 0, tasaIva: isComprobanteC ? 0 : 21, exento: 0, descripcion: "", cuenta: null })}>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Agregar Renglón
+                </Button>
              </CardContent>
           </Card>
           
@@ -484,7 +492,9 @@ export default function ComprobanteCompraPage() {
                                 ))}
                             </TableBody>
                          </Table>
-                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ importe: 0, percepcion: undefined })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción</Button>
+                        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => appendPercepcion({ importe: 0, percepcion: undefined })}>
+                             <PlusCircle className="mr-2 h-4 w-4" /> Agregar Percepción
+                        </Button>
                     </CardContent>
                 </Card>
                 <Card>

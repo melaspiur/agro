@@ -266,14 +266,15 @@ export default function ArticulosPage() {
   };
   
   const handleExportPDF = () => {
-    const doc = new jsPDF();
+    const doc = new jsPDF({orientation: "landscape"});
     doc.text("Listado de Artículos", 14, 16);
     (doc as any).autoTable({
-      head: [['Código', 'Nombre', 'Cuenta Contable', 'Categoría']],
+      head: [['Código', 'Nombre', 'Cta. Contable Activo', 'Cta. Contable Resultado', 'Categoría']],
       body: sortedArticulos.map(art => [
         art.codigo,
         art.nombre,
-        art.cuentaContable,
+        art.cuentaContableActivo,
+        art.cuentaContableResultado,
         art.categoriaNombre
       ]),
       startY: 20,
@@ -286,7 +287,8 @@ export default function ArticulosPage() {
       sortedArticulos.map(art => ({
         'Código': art.codigo,
         'Nombre': art.nombre,
-        'Cuenta Contable': art.cuentaContable,
+        'Cta. Contable Activo': art.cuentaContableActivo,
+        'Cta. Contable Resultado': art.cuentaContableResultado,
         'Categoría': art.categoriaNombre
       }))
     );
@@ -330,7 +332,8 @@ export default function ArticulosPage() {
             <TableRow>
               <TableHead>Código</TableHead>
               <TableHead>Nombre</TableHead>
-              <TableHead>Cuenta Contable</TableHead>
+              <TableHead>Cta. Contable Activo</TableHead>
+              <TableHead>Cta. Contable Resultado</TableHead>
               <TableHead>Categoría</TableHead>
               <TableHead>
                 <span className="sr-only">Acciones</span>
@@ -340,7 +343,7 @@ export default function ArticulosPage() {
           <TableBody>
             {loading ? (
                 <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={6}>
                         <div className="flex justify-center py-8">
                              <Loader className="h-auto"/>
                         </div>
@@ -351,7 +354,8 @@ export default function ArticulosPage() {
                 <TableRow key={articulo.id}>
                   <TableCell className="font-medium">{articulo.codigo}</TableCell>
                   <TableCell>{articulo.nombre}</TableCell>
-                  <TableCell>{articulo.cuentaContable}</TableCell>
+                  <TableCell>{articulo.cuentaContableActivo}</TableCell>
+                  <TableCell>{articulo.cuentaContableResultado}</TableCell>
                   <TableCell>{articulo.categoriaNombre}</TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -375,7 +379,7 @@ export default function ArticulosPage() {
               ))
             ) : (
                  <TableRow>
-                    <TableCell colSpan={5} className="text-center h-48">
+                    <TableCell colSpan={6} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
                             <h3 className="text-lg font-semibold">No se encontraron artículos</h3>

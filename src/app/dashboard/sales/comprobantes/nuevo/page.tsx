@@ -38,7 +38,7 @@ import { Input } from "@/components/ui/input";
 const clienteSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
 const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
 const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContableResultado: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const retencionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
@@ -293,12 +293,16 @@ export default function ComprobanteVentaPage() {
 
         // 2. Create detail documents
         data.detalles.forEach(detalle => {
+            const cuentaContable = detalle.articulo
+              ? cuentas.find(c => c.codigo === detalle.articulo?.cuentaContableResultado)
+              : detalle.cuenta;
+
             const detalleRef = doc(collection(db, "DetalleVenta"));
             batch.set(detalleRef, {
                 ventaId: comprobanteRef.id,
-                cuentaId: detalle.cuenta?.id || null,
-                cuentaNombre: detalle.cuenta?.nombre || '',
-                cuentaCodigo: detalle.cuenta?.codigo || '',
+                cuentaId: cuentaContable?.id || null,
+                cuentaNombre: cuentaContable?.nombre || '',
+                cuentaCodigo: cuentaContable?.codigo || '',
                 articuloId: detalle.articulo?.id || null,
                 articuloNombre: detalle.articulo?.nombre || '',
                 articuloCodigo: detalle.articulo?.codigo || '',
@@ -568,7 +572,7 @@ export default function ComprobanteVentaPage() {
                                                             field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined);
                                                             
                                                             if (selectedArticulo) {
-                                                              const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable);
+                                                              const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContableResultado);
                                                               if (cuentaAsociada) {
                                                                 form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
                                                               }
@@ -775,7 +779,7 @@ export default function ComprobanteVentaPage() {
                     </CardContent>
                      <CardFooter>
                         <Button type="submit" className="w-full" loading={isSaving || loading} disabled={!activeEjercicio}>Guardar Comprobante</Button>
-                    </CardFooter>
+                     </CardFooter>
                 </Card>
             </div>
              <FormMessage className="text-center" />

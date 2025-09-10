@@ -31,7 +31,7 @@ import { Account } from "@/components/account-form-dialog";
 
 
 // Zod Schemas
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).nullable();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContableResultado: z.string() }).nullable();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).nullable();
 
 const asignacionOPSchema = z.object({
@@ -202,7 +202,7 @@ export default function AsignacionGrupalOrdenesPage() {
         setIsSaving(true);
         try {
             const batch = writeBatch(db);
-            const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContable);
+            const cuentaContable = cuentas.find(c => c.codigo === data.articulo?.cuentaContableResultado);
             
             // Fetch OP details for numbering/naming
             const opIds = data.asignacionesOP.map(a => a.ordenProduccionId);
