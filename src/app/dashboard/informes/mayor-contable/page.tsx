@@ -243,7 +243,7 @@ export default function MayorContablePage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Mayor Contable</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Mayores Contable Provisorio</h1>
       
       <Card>
         <Form {...form}>

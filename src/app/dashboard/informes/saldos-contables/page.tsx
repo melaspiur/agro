@@ -216,7 +216,7 @@ export default function SaldosContablesPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Saldos Contables</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Balance de Saldos Contable Provisorio</h1>
       
       <Card>
         <Form {...form}>

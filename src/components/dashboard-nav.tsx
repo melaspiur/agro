@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -237,11 +238,11 @@ const menuItems = [
       },
        {
         href: "/dashboard/informes/saldos-contables",
-        label: "Saldos Contables",
+        label: "Balance de Saldos Contable Provisorio",
       },
        {
         href: "/dashboard/informes/mayor-contable",
-        label: "Mayor Contable",
+        label: "Mayores Contable Provisorio",
       },
       {
         href: "/dashboard/informes/libro-iva-digital",
