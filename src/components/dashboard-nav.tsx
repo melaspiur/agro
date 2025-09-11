@@ -97,6 +97,7 @@ const menuItems = [
            { href: "/dashboard/accounting/tablas-contables/percepciones-compra", label: "Percepciones Compra" },
            { href: "/dashboard/accounting/tablas-contables/retenciones-pago", label: "Retenciones de Pago" },
            { href: "/dashboard/accounting/tablas-contables/retenciones-venta", label: "Retenciones de Venta" },
+           { href: "/dashboard/accounting/tablas-contables/imputaciones-varias", label: "Imputaciones Varias" },
         ]
       }
     ],

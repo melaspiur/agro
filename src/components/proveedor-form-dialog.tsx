@@ -36,6 +36,8 @@ import {
 import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
+import { Combobox } from "./ui/combobox";
+import { Account } from "./account-form-dialog";
 
 
 // Función de validación de CUIT
@@ -79,6 +81,7 @@ const proveedorSchemaBase = z.object({
   condicionGanancias: z.string().optional(),
   retencionIIBB: z.coerce.number().optional(),
   retencionGanancias: z.coerce.number({required_error: "Debe seleccionar un régimen de retención."}),
+  cuentaContable: z.string().optional(),
 });
 
 export type Proveedor = z.infer<typeof proveedorSchemaBase> & { id?: string };
@@ -116,37 +119,43 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
   const { toast } = useToast();
   const { company } = useCompany();
   const [retencionesGanancias, setRetencionesGanancias] = useState<RetencionGanancias[]>([]);
-  const [loadingRetenciones, setLoadingRetenciones] = useState(true);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loadingDependencies, setLoadingDependencies] = useState(true);
 
-  const fetchRetencionesGanancias = useCallback(async () => {
+
+  const fetchDependencies = useCallback(async () => {
     if (!company) return;
     const { db } = getFirebaseInstances(company);
 
-    setLoadingRetenciones(true);
+    setLoadingDependencies(true);
     try {
-      const querySnapshot = await getDocs(collection(db, "retencionesGanancias"));
-      setRetencionesGanancias(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a,b) => a.codigo - b.codigo));
+        const [retSnap, accSnap] = await Promise.all([
+             getDocs(collection(db, "retencionesGanancias")),
+             getDocs(collection(db, "accounts"))
+        ]);
+
+      setRetencionesGanancias(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a,b) => a.codigo - b.codigo));
+      setAccounts(accSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)).sort((a, b) => a.codigo.localeCompare(b.codigo)));
+
     } catch(error) {
-       toast({ title: "Error", description: "No se pudieron cargar los regímenes de retención de ganancias.", variant: "destructive" });
+       toast({ title: "Error", description: "No se pudieron cargar los datos necesarios.", variant: "destructive" });
     } finally {
-        setLoadingRetenciones(false);
+        setLoadingDependencies(false);
     }
   }, [company, toast]);
 
   useEffect(() => {
     if (open) {
-      fetchRetencionesGanancias();
+      fetchDependencies();
     }
-  }, [open, fetchRetencionesGanancias]);
+  }, [open, fetchDependencies]);
 
 
   const formSchema = proveedorSchemaBase.refine(
     (data) => {
-      // If we are editing, the CUIT can be the same as the current proveedor's CUIT
       if (proveedor && proveedor.cuit === data.cuit) {
         return true;
       }
-      // For a new proveedor or when changing the CUIT, it must not exist.
       return !existingCuits.includes(data.cuit);
     },
     {
@@ -168,6 +177,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
       condicionGanancias: "",
       retencionIIBB: undefined,
       retencionGanancias: undefined,
+      cuentaContable: "",
     },
   });
 
@@ -184,6 +194,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         condicionGanancias: "",
         retencionIIBB: undefined,
         retencionGanancias: undefined,
+        cuentaContable: "",
       });
     }
   }, [open, proveedor, form]);
@@ -194,6 +205,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         condicionGanancias: values.condicionGanancias ?? "",
         retencionIIBB: values.retencionIIBB ?? 0,
         retencionGanancias: values.retencionGanancias,
+        cuentaContable: values.cuentaContable ?? "",
     };
     onSave(dataToSave);
   }
@@ -210,164 +222,17 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
         <div className="flex-grow overflow-y-auto pr-4 -mr-4">
             <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pr-4">
-                <FormField
-                control={form.control}
-                name="cuit"
-                render={({ field }) => (
-                    <FormItem>
-                    <FormLabel>CUIT</FormLabel>
-                    <FormControl>
-                        <Input placeholder="Ej: 30708090105" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                    </FormItem>
-                )}
-                />
-                <FormField
-                control={form.control}
-                name="nombre"
-                render={({ field }) => (
-                    <FormItem>
-                    <FormLabel>Nombre o Razón Social</FormLabel>
-                    <FormControl>
-                        <Input placeholder="Nombre del proveedor" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                    </FormItem>
-                )}
-                />
-                <FormField
-                control={form.control}
-                name="domicilio"
-                render={({ field }) => (
-                    <FormItem>
-                    <FormLabel>Domicilio</FormLabel>
-                    <FormControl>
-                        <Input placeholder="Calle y número" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                    </FormItem>
-                )}
-                />
-                <FormField
-                control={form.control}
-                name="localidad"
-                render={({ field }) => (
-                    <FormItem>
-                    <FormLabel>Localidad</FormLabel>
-                    <FormControl>
-                        <Input placeholder="Ciudad o localidad" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                    </FormItem>
-                )}
-                />
-                <FormField
-                  control={form.control}
-                  name="provincia"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Provincia</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccione una provincia" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {provincias.map(p => (
-                            <SelectItem key={p} value={p}>{p}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="condicionGanancias"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Condición Ganancias</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccione una condición"/>
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {condicionesGanancias.map(c => (
-                            <SelectItem key={c} value={c}>{c}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="retencionIIBB"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Alícuota Ret. IIBB (%)</FormLabel>
-                      <FormControl>
-                        <Input type="number" placeholder="Ej: 3.5" {...field} readOnly />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                 <FormField
-                  control={form.control}
-                  name="retencionGanancias"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Régimen Ret. Ganancias</FormLabel>
-                      <Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value) || undefined} disabled={loadingRetenciones}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={loadingRetenciones ? "Cargando..." : "Seleccione un régimen"} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {retencionesGanancias.map(c => (
-                            <SelectItem key={c.id} value={String(c.codigo)}>{c.descripcion}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                control={form.control}
-                name="mail"
-                render={({ field }) => (
-                    <FormItem>
-                    <FormLabel>Email (Opcional)</FormLabel>
-                    <FormControl>
-                        <Input placeholder="email@ejemplo.com" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                    </FormItem>
-                )}
-                />
-                <FormField
-                control={form.control}
-                name="telefono"
-                render={({ field }) => (
-                    <FormItem>
-                    <FormLabel>Teléfono (Opcional)</FormLabel>
-                    <FormControl>
-                        <Input placeholder="Número de teléfono" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                    </FormItem>
-                )}
-                />
-                 {/* This button is inside the scrollable area but will be triggered by the footer button */}
+                <FormField control={form.control} name="cuit" render={({ field }) => (<FormItem><FormLabel>CUIT</FormLabel><FormControl><Input placeholder="Ej: 30708090105" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="nombre" render={({ field }) => (<FormItem><FormLabel>Nombre o Razón Social</FormLabel><FormControl><Input placeholder="Nombre del proveedor" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="domicilio" render={({ field }) => (<FormItem><FormLabel>Domicilio</FormLabel><FormControl><Input placeholder="Calle y número" {...field} /></FormControl><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="localidad" render={({ field }) => (<FormItem><FormLabel>Localidad</FormLabel><FormControl><Input placeholder="Ciudad o localidad" {...field} /></FormControl><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="provincia" render={({ field }) => (<FormItem><FormLabel>Provincia</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Seleccione una provincia" /></SelectTrigger></FormControl><SelectContent>{provincias.map(p => (<SelectItem key={p} value={p}>{p}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="cuentaContable" render={({ field }) => (<FormItem><FormLabel>Cuenta Contable Específica (Opcional)</FormLabel><Combobox options={accounts.map(a => ({ value: a.codigo, label: `${a.codigo} - ${a.nombre}` }))} value={field.value} onChange={field.onChange} placeholder="Usar cuenta general..." notfoundtext="No encontrada." disabled={loadingDependencies}/><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="condicionGanancias" render={({ field }) => (<FormItem><FormLabel>Condición Ganancias</FormLabel><Select onValueChange={field.onChange} defaultValue={field.value}><FormControl><SelectTrigger><SelectValue placeholder="Seleccione una condición"/></SelectTrigger></FormControl><SelectContent>{condicionesGanancias.map(c => (<SelectItem key={c} value={c}>{c}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="retencionIIBB" render={({ field }) => (<FormItem><FormLabel>Alícuota Ret. IIBB (%)</FormLabel><FormControl><Input type="number" placeholder="Ej: 3.5" {...field} readOnly /></FormControl><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="retencionGanancias" render={({ field }) => (<FormItem><FormLabel>Régimen Ret. Ganancias</FormLabel><Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value) || undefined} disabled={loadingDependencies}><FormControl><SelectTrigger><SelectValue placeholder={loadingDependencies ? "Cargando..." : "Seleccione un régimen"} /></SelectTrigger></FormControl><SelectContent>{retencionesGanancias.map(c => (<SelectItem key={c.id} value={String(c.codigo)}>{c.descripcion}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="mail" render={({ field }) => (<FormItem><FormLabel>Email (Opcional)</FormLabel><FormControl><Input placeholder="email@ejemplo.com" {...field} /></FormControl><FormMessage /></FormItem>)}/>
+                <FormField control={form.control} name="telefono" render={({ field }) => (<FormItem><FormLabel>Teléfono (Opcional)</FormLabel><FormControl><Input placeholder="Número de teléfono" {...field} /></FormControl><FormMessage /></FormItem>)}/>
                 <button type="submit" id="proveedor-form-submit-button" className="hidden"></button>
             </form>
             </Form>

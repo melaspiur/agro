@@ -36,7 +36,8 @@ import {
 import type { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
-
+import { Combobox } from "./ui/combobox";
+import { Account } from "./account-form-dialog";
 
 // Función de validación de CUIT
 const validateCuit = (cuit: string): boolean => {
@@ -78,6 +79,7 @@ const clienteSchemaBase = z.object({
   telefono: z.string().optional(),
   retencionIIBB: z.coerce.number().optional(),
   retencionGanancias: z.coerce.number({required_error: "Debe seleccionar un régimen de retención."}),
+  cuentaContable: z.string().optional(),
 });
 
 export type Cliente = z.infer<typeof clienteSchemaBase> & { id?: string };
@@ -104,36 +106,39 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
     const { toast } = useToast();
     const { company } = useCompany();
     const [retencionesGanancias, setRetencionesGanancias] = useState<RetencionGanancias[]>([]);
-    const [loadingRetenciones, setLoadingRetenciones] = useState(true);
+    const [accounts, setAccounts] = useState<Account[]>([]);
+    const [loadingDependencies, setLoadingDependencies] = useState(true);
 
-    const fetchRetencionesGanancias = useCallback(async () => {
+    const fetchDependencies = useCallback(async () => {
         if (!company) return;
         const { db } = getFirebaseInstances(company);
 
-        setLoadingRetenciones(true);
+        setLoadingDependencies(true);
         try {
-            const querySnapshot = await getDocs(collection(db, "retencionesGanancias"));
-            setRetencionesGanancias(querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a,b) => a.codigo - b.codigo));
+            const [retSnap, accSnap] = await Promise.all([
+                getDocs(collection(db, "retencionesGanancias")),
+                getDocs(collection(db, "accounts")),
+            ]);
+            setRetencionesGanancias(retSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)).sort((a,b) => a.codigo - b.codigo));
+            setAccounts(accSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)).sort((a,b) => a.codigo.localeCompare(b.codigo)));
         } catch(error) {
-            toast({ title: "Error", description: "No se pudieron cargar los regímenes de retención de ganancias.", variant: "destructive" });
+            toast({ title: "Error", description: "No se pudieron cargar los datos necesarios.", variant: "destructive" });
         } finally {
-            setLoadingRetenciones(false);
+            setLoadingDependencies(false);
         }
     }, [company, toast]);
 
     useEffect(() => {
         if (open) {
-            fetchRetencionesGanancias();
+            fetchDependencies();
         }
-    }, [open, fetchRetencionesGanancias]);
+    }, [open, fetchDependencies]);
 
     const formSchema = clienteSchemaBase.refine(
         (data) => {
-        // If we are editing, the CUIT can be the same as the current client's CUIT
         if (cliente && cliente.cuit === data.cuit) {
             return true;
         }
-        // Otherwise, it must not be in the list of existing CUITs
         return !existingCuits.includes(data.cuit);
         },
         {
@@ -154,6 +159,7 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
       telefono: "",
       retencionIIBB: 0,
       retencionGanancias: 78,
+      cuentaContable: "",
     },
   });
 
@@ -169,6 +175,7 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
         telefono: "",
         retencionIIBB: 0,
         retencionGanancias: 78,
+        cuentaContable: "",
       });
     }
   }, [open, cliente, form]);
@@ -178,6 +185,7 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
         ...values,
         retencionIIBB: values.retencionIIBB ?? 0,
         retencionGanancias: values.retencionGanancias,
+        cuentaContable: values.cuentaContable ?? "",
     };
     onSave(dataToSave);
   }
@@ -270,6 +278,24 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
                 />
                  <FormField
                   control={form.control}
+                  name="cuentaContable"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cuenta Contable Específica (Opcional)</FormLabel>
+                       <Combobox
+                          options={accounts.map(a => ({ value: a.codigo, label: `${a.codigo} - ${a.nombre}` }))}
+                          value={field.value}
+                          onChange={field.onChange}
+                          placeholder="Usar cuenta general..."
+                          notfoundtext="No encontrada."
+                          disabled={loadingDependencies}
+                      />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
                   name="retencionIIBB"
                   render={({ field }) => (
                     <FormItem>
@@ -287,10 +313,10 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
                   render={({ field }) => (
                      <FormItem>
                       <FormLabel>Régimen Ret. Ganancias</FormLabel>
-                      <Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value) || undefined} disabled={loadingRetenciones}>
+                      <Select onValueChange={(v) => field.onChange(Number(v))} value={String(field.value) || undefined} disabled={loadingDependencies}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder={loadingRetenciones ? "Cargando..." : "Seleccione un régimen"} />
+                            <SelectValue placeholder={loadingDependencies ? "Cargando..." : "Seleccione un régimen"} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -329,7 +355,6 @@ export function ClienteFormDialog({ open, onOpenChange, onSave, cliente, existin
                     </FormItem>
                 )}
                 />
-                 {/* This button is inside the scrollable area but will be triggered by the footer button */}
                 <button type="submit" id="cliente-form-submit-button" className="hidden"></button>
             </form>
             </Form>
