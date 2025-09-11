@@ -10,8 +10,8 @@ import {
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandList,
   CommandItem,
+  CommandList,
 } from "@/components/ui/command"
 import {
   Popover,
@@ -62,7 +62,7 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
           }}
         >
           <CommandInput placeholder={placeholder} />
-          <CommandList className="max-h-[250px] overflow-y-auto">
+          <CommandList>
             <CommandEmpty>{notfoundtext || "Ninguno"}</CommandEmpty>
             <CommandGroup>
                <CommandItem
