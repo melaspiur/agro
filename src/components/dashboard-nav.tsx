@@ -74,7 +74,7 @@ const menuItems = [
       },
        {
         href: "/dashboard/production/listado-op",
-        label: "Listado de OP",
+        label: "Listado OP/Eliminacion Asignaciones",
       },
     ],
   },
