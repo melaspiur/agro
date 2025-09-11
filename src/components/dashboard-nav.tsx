@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -251,7 +250,7 @@ const menuItems = [
     ],
   },
   {
-    label: "Ajuste",
+    label: "Ajustes",
     icon: Settings,
     href: "/dashboard/ajuste",
     subItems: [
