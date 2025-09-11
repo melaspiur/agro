@@ -130,8 +130,8 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
     onSave(values);
   }
   
-  const cuentasActivo = accounts.filter(a => a.codigo.startsWith('1'));
-  const cuentasResultado = accounts.filter(a => a.codigo.startsWith('5'));
+  const cuentasActivo = accounts.filter(a => ['1', '2', '3'].includes(a.codigo[0]));
+  const cuentasResultado = accounts.filter(a => ['4', '5'].includes(a.codigo[0]));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
