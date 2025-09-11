@@ -15,6 +15,7 @@ import {
   LandPlot,
   FileDigit,
   Trash2,
+  DollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -218,10 +219,6 @@ const menuItems = [
         href: "/dashboard/finance/medios-financieros",
         label: "Medios Financieros",
       },
-       {
-        href: "/dashboard/finance/cotizacion-dolar",
-        label: "Cotización Dólar",
-      },
       { href: "/dashboard/finance/movimientos", label: "Movimientos" },
       { href: "/dashboard/finance/varios", label: "Varios" },
     ],
@@ -268,7 +265,8 @@ const menuItems = [
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
       { href: "/dashboard/ajuste/recibo", label: "Recibo" },
-       { href: "/dashboard/ajuste/limpiar-movimientos", label: "Limpiar Movimientos", icon: Trash2 },
+      { href: "/dashboard/ajuste/cotizacion-dolar", label: "Cotización Dólar", icon: DollarSign },
+      { href: "/dashboard/ajuste/limpiar-movimientos", label: "Limpiar Movimientos", icon: Trash2 },
     ],
   },
 ];
