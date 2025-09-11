@@ -46,39 +46,6 @@ const menuItems = [
     subItems: [],
   },
   {
-    label: "Producción",
-    icon: LandPlot,
-    href: "/dashboard/production",
-    subItems: [
-      {
-        label: "Tablas de Producción",
-        subItems: [
-          { href: "/dashboard/production/campo", label: "Campo" },
-          { href: "/dashboard/production/lotes", label: "Lotes" },
-          { href: "/dashboard/production/tipo", label: "Tipo" },
-        ]
-      },
-      {
-        href: "/dashboard/production/orders",
-        label: "Órdenes de Producción",
-      },
-      {
-        label: "Asignación de Producción",
-        href: "/dashboard/production/asignacion",
-        subItems: [
-            { href: "/dashboard/production/asignacion/individual", label: "Individual" },
-            { href: "/dashboard/production/asignacion/grupal-articulos", label: "Grupal Artículos" },
-            { href: "/dashboard/production/asignacion/grupal-ordenes", label: "Grupal Ordenes" },
-            { href: "/dashboard/production/asignacion/modificar", label: "Modificar Asignaciones" },
-        ]
-      },
-       {
-        href: "/dashboard/production/listado-op",
-        label: "Listado OP/Eliminacion Asignaciones",
-      },
-    ],
-  },
-  {
     label: "Contabilidad",
     icon: Receipt,
     href: "/dashboard/accounting",
@@ -192,6 +159,52 @@ const menuItems = [
     ],
   },
   {
+    label: "Finanzas",
+    icon: Banknote,
+    href: "/dashboard/finance",
+    subItems: [
+      {
+        href: "/dashboard/finance/medios-financieros",
+        label: "Medios Financieros",
+      },
+      { href: "/dashboard/finance/movimientos", label: "Movimientos" },
+      { href: "/dashboard/finance/varios", label: "Varios" },
+    ],
+  },
+  {
+    label: "Producción",
+    icon: LandPlot,
+    href: "/dashboard/production",
+    subItems: [
+      {
+        label: "Tablas de Producción",
+        subItems: [
+          { href: "/dashboard/production/campo", label: "Campo" },
+          { href: "/dashboard/production/lotes", label: "Lotes" },
+          { href: "/dashboard/production/tipo", label: "Tipo" },
+        ]
+      },
+      {
+        href: "/dashboard/production/orders",
+        label: "Órdenes de Producción",
+      },
+      {
+        label: "Asignación de Producción",
+        href: "/dashboard/production/asignacion",
+        subItems: [
+            { href: "/dashboard/production/asignacion/individual", label: "Individual" },
+            { href: "/dashboard/production/asignacion/grupal-articulos", label: "Grupal Artículos" },
+            { href: "/dashboard/production/asignacion/grupal-ordenes", label: "Grupal Ordenes" },
+            { href: "/dashboard/production/asignacion/modificar", label: "Modificar Asignaciones" },
+        ]
+      },
+       {
+        href: "/dashboard/production/listado-op",
+        label: "Listado OP/Eliminacion Asignaciones",
+      },
+    ],
+  },
+  {
     label: "Inventarios",
     icon: Boxes,
     href: "/dashboard/inventory",
@@ -207,19 +220,6 @@ const menuItems = [
       { href: "/dashboard/inventory/ajustes", label: "Ajustes" },
       { href: "/dashboard/inventory/saldos-articulos", label: "Saldos por Artículo" },
       { href: "/dashboard/inventory/mayor-por-articulo", label: "Mayor por Artículo" },
-    ],
-  },
-  {
-    label: "Finanzas",
-    icon: Banknote,
-    href: "/dashboard/finance",
-    subItems: [
-      {
-        href: "/dashboard/finance/medios-financieros",
-        label: "Medios Financieros",
-      },
-      { href: "/dashboard/finance/movimientos", label: "Movimientos" },
-      { href: "/dashboard/finance/varios", label: "Varios" },
     ],
   },
    {
