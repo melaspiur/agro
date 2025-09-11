@@ -28,13 +28,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown } from "lucide-react";
 import { CotizacionDolarFormDialog, CotizacionDolar } from "@/components/cotizacion-dolar-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { useCompany } from "@/context/company-context";
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import * as XLSX from 'xlsx';
+
 
 export default function CotizacionDolarPage() {
   const [cotizaciones, setCotizaciones] = useState<CotizacionDolar[]>([]);
@@ -145,6 +149,32 @@ export default function CotizacionDolarPage() {
         setIsDialogOpen(false);
     }
   };
+  
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    doc.text("Cotización del Dólar", 14, 16);
+    (doc as any).autoTable({
+      head: [['Fecha', 'Valor Venta (BNA)']],
+      body: [...cotizaciones].sort((a,b) => a.fecha.getTime() - b.fecha.getTime()).map(c => [
+        format(c.fecha, 'dd/MM/yyyy'),
+        c.valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+      ]),
+      startY: 20,
+    });
+    doc.save('cotizacion-dolar.pdf');
+  };
+
+  const handleExportExcel = () => {
+    const worksheet = XLSX.utils.json_to_sheet(
+      [...cotizaciones].sort((a,b) => a.fecha.getTime() - b.fecha.getTime()).map(c => ({
+        'Fecha': format(c.fecha, 'dd/MM/yyyy'),
+        'Valor Venta (BNA)': c.valor,
+      }))
+    );
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Cotizacion Dolar');
+    XLSX.writeFile(workbook, 'cotizacion-dolar.xlsx');
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -154,6 +184,14 @@ export default function CotizacionDolarPage() {
           <p className="text-muted-foreground">Gestiona el tipo de cambio diario aquí.</p>
         </div>
         <div className="flex gap-2">
+            <Button onClick={handleExportPDF} variant="outline" disabled={cotizaciones.length === 0}>
+                <FileText className="mr-2 h-4 w-4" />
+                Exportar a PDF
+            </Button>
+            <Button onClick={handleExportExcel} variant="outline" disabled={cotizaciones.length === 0}>
+                <FileDown className="mr-2 h-4 w-4" />
+                Exportar a Excel
+            </Button>
             <Button onClick={handleAdd}>
                 <PlusCircle className="mr-2 h-4 w-4" />
                 Agregar Cotización
