@@ -11,7 +11,6 @@ import {
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList,
 } from "@/components/ui/command"
 import {
@@ -19,7 +18,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ScrollArea } from "./scroll-area"
 
 export interface ComboboxOption {
     value: string;
@@ -64,8 +62,7 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
           }}
         >
           <CommandInput placeholder={placeholder} />
-          <CommandList>
-            <ScrollArea className="h-[250px]">
+          <CommandList className="max-h-[250px] overflow-y-auto">
             <CommandEmpty>{notfoundtext || "Ninguno"}</CommandEmpty>
             <CommandGroup>
                <CommandItem
@@ -103,7 +100,6 @@ export function Combobox({ options, value, onChange, placeholder, notfoundtext, 
                 </CommandItem>
               ))}
             </CommandGroup>
-            </ScrollArea>
           </CommandList>
         </Command>
       </PopoverContent>
