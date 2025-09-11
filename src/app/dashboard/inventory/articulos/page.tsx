@@ -438,15 +438,15 @@ export default function ArticulosPage() {
                 <AlertTriangle className="text-destructive" />
                 ¿Actualizar todos los artículos?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-                Esta acción asignará masivamente cuentas contables a los artículos según su código:
-                <ul className="list-disc pl-5 mt-2 space-y-1 text-sm">
-                    <li><b>Si el código empieza con '1':</b><br/>Activo: 10400502 | Resultado: 50100400</li>
-                    <li><b>Si el código empieza con '8':</b><br/>Activo: 10400504 | Resultado: 50100200</li>
-                    <li><b>Si el código empieza con '9':</b><br/>Activo: 10200100 | Resultado: 40100100</li>
+            <div className="text-sm text-muted-foreground">
+                <p>Esta acción asignará masivamente cuentas contables a los artículos según su código:</p>
+                <ul className="list-disc pl-5 mt-2 space-y-1">
+                    <li><b>Si el código empieza con '1':</b>&lt;br/&gt;Activo: 10400502 | Resultado: 50100400</li>
+                    <li><b>Si el código empieza con '8':</b>&lt;br/&gt;Activo: 10400504 | Resultado: 50100200</li>
+                    <li><b>Si el código empieza con '9':</b>&lt;br/&gt;Activo: 10200100 | Resultado: 40100100</li>
                 </ul>
-                <br/>Los artículos con otros códigos no serán modificados. Esta operación no se puede deshacer.
-            </AlertDialogDescription>
+                <p className="mt-2">Los artículos con otros códigos no serán modificados. Esta operación no se puede deshacer.</p>
+            </div>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -459,3 +459,4 @@ export default function ArticulosPage() {
     </div>
   );
 }
+
