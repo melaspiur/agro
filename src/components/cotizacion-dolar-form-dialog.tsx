@@ -49,6 +49,8 @@ interface CotizacionDolarFormDialogProps {
 }
 
 export function CotizacionDolarFormDialog({ open, onOpenChange, onSave, cotizacion }: CotizacionDolarFormDialogProps) {
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [manualDateInput, setManualDateInput] = useState('');
 
   const form = useForm<z.infer<typeof cotizacionSchema>>({
     resolver: zodResolver(cotizacionSchema),
@@ -56,19 +58,50 @@ export function CotizacionDolarFormDialog({ open, onOpenChange, onSave, cotizaci
 
   useEffect(() => {
     if (open) {
-      form.reset(cotizacion ? {
+      const defaultValues = cotizacion ? {
           ...cotizacion,
           fecha: cotizacion.fecha instanceof Timestamp ? cotizacion.fecha.toDate() : cotizacion.fecha
       } : {
         fecha: new Date(),
         valor: 0,
-      });
+      };
+      form.reset(defaultValues);
+      setManualDateInput(defaultValues.fecha ? format(defaultValues.fecha, "dd/MM/yyyy") : '');
     }
   }, [open, cotizacion, form]);
 
   function onSubmit(values: z.infer<typeof cotizacionSchema>) {
     onSave(values);
   }
+
+  const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawValue = e.target.value;
+    setManualDateInput(rawValue);
+    const numbersOnly = rawValue.replace(/[^0-9]/g, '');
+    if (numbersOnly.length === 8) {
+      const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
+      if (!isNaN(parsedDate.getTime())) {
+        form.setValue("fecha", parsedDate, { shouldValidate: true });
+        setManualDateInput(format(parsedDate, "dd/MM/yyyy"));
+      }
+    }
+  };
+
+  const handleDateSelect = (date: Date | undefined) => {
+    if (date) {
+      form.setValue("fecha", date, { shouldValidate: true });
+      setManualDateInput(format(date, "dd/MM/yyyy"));
+    }
+    setIsCalendarOpen(false);
+  };
+  
+   const watchFecha = form.watch("fecha");
+    useEffect(() => {
+        if (watchFecha && !isCalendarOpen) {
+            setManualDateInput(format(watchFecha, "dd/MM/yyyy"));
+        }
+    }, [watchFecha, isCalendarOpen]);
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -84,28 +117,27 @@ export function CotizacionDolarFormDialog({ open, onOpenChange, onSave, cotizaci
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>Fecha</FormLabel>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                        <FormControl>
-                            <Button
-                                variant={"outline"}
-                                className={cn("pl-3 text-left font-normal", !field.value && "text-muted-foreground")}
-                            >
-                                {field.value ? format(field.value, "PPP") : <span>Seleccionar fecha</span>}
-                                <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                            </Button>
-                        </FormControl>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={field.value}
-                        onSelect={field.onChange}
-                        disabled={(date) => date > new Date() || date < new Date("1900-01-01")}
-                        initialFocus
-                      />
-                    </PopoverContent>
-                  </Popover>
+                   <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+                        <div className="relative flex items-center">
+                            <FormControl>
+                                <Input placeholder="dd/MM/yyyy" value={manualDateInput} onChange={handleManualDateChange} />
+                            </FormControl>
+                            <PopoverTrigger asChild>
+                                <Button variant={"outline"} className="absolute right-0 h-full rounded-l-none border-l">
+                                    <CalendarIcon className="h-4 w-4" />
+                                </Button>
+                            </PopoverTrigger>
+                        </div>
+                        <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                                mode="single"
+                                selected={field.value}
+                                onSelect={handleDateSelect}
+                                disabled={(date) => date > new Date() || date < new Date("1900-01-01")}
+                                initialFocus
+                            />
+                        </PopoverContent>
+                    </Popover>
                   <FormMessage />
                 </FormItem>
               )}
