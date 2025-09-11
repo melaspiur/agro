@@ -218,6 +218,10 @@ const menuItems = [
         href: "/dashboard/finance/medios-financieros",
         label: "Medios Financieros",
       },
+       {
+        href: "/dashboard/finance/cotizacion-dolar",
+        label: "Cotización Dólar",
+      },
       { href: "/dashboard/finance/movimientos", label: "Movimientos" },
       { href: "/dashboard/finance/varios", label: "Varios" },
     ],
