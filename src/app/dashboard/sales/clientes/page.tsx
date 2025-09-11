@@ -28,7 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Search } from "lucide-react";
 import { ClienteFormDialog, Cliente } from "@/components/cliente-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -39,6 +39,7 @@ import * as XLSX from 'xlsx';
 import { initialClientes } from "@/lib/seed-data-clientes";
 import { RetencionGanancias } from "@/components/retencion-ganancias-form-dialog";
 import { useCompany } from "@/context/company-context";
+import { Input } from "@/components/ui/input";
 
 export default function ClientesPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -49,6 +50,7 @@ export default function ClientesPage() {
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedCliente, setSelectedCliente] = useState<Cliente | null>(null);
   const [clienteToDelete, setClienteToDelete] = useState<Cliente | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
   const { company } = useCompany();
 
@@ -205,7 +207,7 @@ export default function ClientesPage() {
     doc.text("Listado de Clientes", 14, 16);
     (doc as any).autoTable({
       head: [['CUIT', 'Nombre', 'Ret. IIBB (%)', 'Ret. Ganancias', 'Domicilio', 'Localidad', 'Provincia', 'Email', 'Teléfono']],
-      body: sortedClientes.map(c => [
+      body: filteredClientes.map(c => [
         c.cuit,
         c.nombre,
         c.retencionIIBB || '0',
@@ -223,7 +225,7 @@ export default function ClientesPage() {
 
   const handleExportExcel = () => {
     const worksheet = XLSX.utils.json_to_sheet(
-      sortedClientes.map(c => ({
+      filteredClientes.map(c => ({
         'CUIT': c.cuit,
         'Nombre': c.nombre,
         'Ret. IIBB (%)': c.retencionIIBB || 0,
@@ -240,7 +242,12 @@ export default function ClientesPage() {
     XLSX.writeFile(workbook, 'listado-clientes.xlsx');
   };
 
-  const sortedClientes = [...clientes].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const filteredClientes = clientes
+    .filter(cliente => 
+      cliente.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      cliente.cuit.includes(searchTerm)
+    )
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -265,6 +272,17 @@ export default function ClientesPage() {
         </div>
       </div>
 
+      <div className="relative">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          type="search"
+          placeholder="Buscar por nombre o CUIT..."
+          className="pl-8"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+      </div>
+
       <div className="rounded-lg border shadow-sm">
         <Table>
           <TableHeader>
@@ -287,8 +305,8 @@ export default function ClientesPage() {
                         </div>
                     </TableCell>
                 </TableRow>
-            ) : sortedClientes.length > 0 ? (
-              sortedClientes.map((cliente) => (
+            ) : filteredClientes.length > 0 ? (
+              filteredClientes.map((cliente) => (
                 <TableRow key={cliente.id}>
                   <TableCell className="font-medium">{cliente.cuit}</TableCell>
                   <TableCell>{cliente.nombre}</TableCell>
@@ -319,11 +337,13 @@ export default function ClientesPage() {
                     <TableCell colSpan={5} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
-                            <h3 className="text-lg font-semibold">No se encontraron clientes</h3>
-                            <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                            <Button onClick={seedDatabase} loading={seeding} disabled={initialClientes.length === 0}>
-                                Cargar Clientes Iniciales
-                            </Button>
+                             <h3 className="text-lg font-semibold">No se encontraron clientes</h3>
+                            <p className="text-muted-foreground">{searchTerm ? "Intente con otros términos de búsqueda." : "La base de datos parece estar vacía."}</p>
+                            {!searchTerm && (
+                                <Button onClick={seedDatabase} loading={seeding} disabled={initialClientes.length === 0}>
+                                    Cargar Clientes Iniciales
+                                </Button>
+                            )}
                         </div>
                     </TableCell>
                 </TableRow>

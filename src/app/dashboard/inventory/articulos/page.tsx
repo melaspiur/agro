@@ -27,7 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Library, AlertTriangle } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Library, AlertTriangle, Search } from "lucide-react";
 import { ArticuloFormDialog, Articulo } from "@/components/articulo-form-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -39,6 +39,7 @@ import { initialArticulos } from "@/lib/seed-data-articulos";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Categoria } from "@/components/categoria-form-dialog";
+import { Input } from "@/components/ui/input";
 
 
 export default function ArticulosPage() {
@@ -52,6 +53,7 @@ export default function ArticulosPage() {
   const [isBulkUpdateDialogOpen, setIsBulkUpdateDialogOpen] = useState(false);
   const [selectedArticulo, setSelectedArticulo] = useState<Articulo | null>(null);
   const [articuloToDelete, setArticuloToDelete] = useState<Articulo | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
   const { company } = useCompany();
 
@@ -285,7 +287,7 @@ export default function ArticulosPage() {
     doc.text("Listado de Artículos", 14, 16);
     (doc as any).autoTable({
       head: [['Código', 'Nombre', 'Cta. Contable Activo', 'Cta. Contable Resultado', 'Categoría']],
-      body: sortedArticulos.map(art => [
+      body: filteredArticulos.map(art => [
         art.codigo,
         art.nombre,
         art.cuentaContableActivo,
@@ -299,7 +301,7 @@ export default function ArticulosPage() {
 
   const handleExportExcel = () => {
     const worksheet = XLSX.utils.json_to_sheet(
-      sortedArticulos.map(art => ({
+      filteredArticulos.map(art => ({
         'Código': art.codigo,
         'Nombre': art.nombre,
         'Cta. Contable Activo': art.cuentaContableActivo,
@@ -312,7 +314,12 @@ export default function ArticulosPage() {
     XLSX.writeFile(workbook, 'listado-articulos.xlsx');
   };
   
-  const sortedArticulos = [...articulos].sort((a, b) => a.codigo.localeCompare(b.codigo));
+  const filteredArticulos = articulos
+    .filter(articulo => 
+      articulo.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      articulo.codigo.includes(searchTerm)
+    )
+    .sort((a, b) => a.codigo.localeCompare(b.codigo));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -340,6 +347,17 @@ export default function ArticulosPage() {
             </Button>
         </div>
       </div>
+      
+      <div className="relative">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          type="search"
+          placeholder="Buscar por nombre o código..."
+          className="pl-8"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+      </div>
 
       <div className="rounded-lg border shadow-sm">
         <Table>
@@ -364,8 +382,8 @@ export default function ArticulosPage() {
                         </div>
                     </TableCell>
                 </TableRow>
-            ) : sortedArticulos.length > 0 ? (
-              sortedArticulos.map((articulo) => (
+            ) : filteredArticulos.length > 0 ? (
+              filteredArticulos.map((articulo) => (
                 <TableRow key={articulo.id}>
                   <TableCell className="font-medium">{articulo.codigo}</TableCell>
                   <TableCell>{articulo.nombre}</TableCell>
@@ -397,11 +415,13 @@ export default function ArticulosPage() {
                     <TableCell colSpan={6} className="text-center h-48">
                         <div className="flex flex-col items-center gap-4">
                             <ServerCrash className="w-16 h-16 text-muted-foreground" />
-                            <h3 className="text-lg font-semibold">No se encontraron artículos</h3>
-                            <p className="text-muted-foreground">La base de datos parece estar vacía.</p>
-                             <Button onClick={seedDatabase} loading={seeding}>
-                                Cargar Artículos Iniciales
-                            </Button>
+                             <h3 className="text-lg font-semibold">No se encontraron artículos</h3>
+                            <p className="text-muted-foreground">{searchTerm ? "Intente con otros términos de búsqueda." : "La base de datos parece estar vacía."}</p>
+                            {!searchTerm && (
+                                <Button onClick={seedDatabase} loading={seeding}>
+                                    Cargar Artículos Iniciales
+                                </Button>
+                            )}
                         </div>
                     </TableCell>
                 </TableRow>
@@ -441,9 +461,9 @@ export default function ArticulosPage() {
             <div className="text-sm text-muted-foreground">
                 <p>Esta acción asignará masivamente cuentas contables a los artículos según su código:</p>
                 <ul className="list-disc pl-5 mt-2 space-y-1">
-                    <li><b>Si el código empieza con '1':</b>&lt;br/&gt;Activo: 10400502 | Resultado: 50100400</li>
-                    <li><b>Si el código empieza con '8':</b>&lt;br/&gt;Activo: 10400504 | Resultado: 50100200</li>
-                    <li><b>Si el código empieza con '9':</b>&lt;br/&gt;Activo: 10200100 | Resultado: 40100100</li>
+                    <li><b>Si el código empieza con '1':</b><br/>Activo: 10400502 | Resultado: 50100400</li>
+                    <li><b>Si el código empieza con '8':</b><br/>Activo: 10400504 | Resultado: 50100200</li>
+                    <li><b>Si el código empieza con '9':</b><br/>Activo: 10200100 | Resultado: 40100100</li>
                 </ul>
                 <p className="mt-2">Los artículos con otros códigos no serán modificados. Esta operación no se puede deshacer.</p>
             </div>
@@ -459,4 +479,3 @@ export default function ArticulosPage() {
     </div>
   );
 }
-
