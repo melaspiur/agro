@@ -158,16 +158,42 @@ export default function ArticulosPage() {
         }
 
         const batch = writeBatch(db);
+        let updatedCount = 0;
         articulosSnapshot.docs.forEach(doc => {
-            batch.update(doc.ref, { 
-                cuentaContableActivo: '10400504', // Almacenes y Labores
-                cuentaContableResultado: '50100400' // Agroquimicos
-            });
+            const articulo = doc.data() as Articulo;
+            let cuentasToUpdate: { cuentaContableActivo: string; cuentaContableResultado: string; } | null = null;
+            
+            if (articulo.codigo.startsWith('1')) {
+                cuentasToUpdate = {
+                    cuentaContableActivo: '10400502', // Agroquimicos y Fertilizantes
+                    cuentaContableResultado: '50100400' // Agroquimicos
+                };
+            } else if (articulo.codigo.startsWith('8')) {
+                 cuentasToUpdate = {
+                    cuentaContableActivo: '10400504', // Almacenes Labores
+                    cuentaContableResultado: '50100200' // Labores
+                };
+            } else if (articulo.codigo.startsWith('9')) {
+                cuentasToUpdate = {
+                    cuentaContableActivo: '10200100', // Deudores por Venta
+                    cuentaContableResultado: '40100100' // VENTA TRIGO
+                };
+            }
+            
+            if (cuentasToUpdate) {
+                batch.update(doc.ref, cuentasToUpdate);
+                updatedCount++;
+            }
         });
+        
+        if (updatedCount > 0) {
+            await batch.commit();
+            toast({ title: "Éxito", description: `Se han actualizado las cuentas contables de ${updatedCount} artículos.` });
+            await fetchArticulos();
+        } else {
+             toast({ title: "Sin Cambios", description: "No se encontraron artículos que cumplan con los criterios para la actualización." });
+        }
 
-        await batch.commit();
-        toast({ title: "Éxito", description: `Se han actualizado las cuentas contables de ${articulosSnapshot.size} artículos.` });
-        await fetchArticulos();
 
     } catch (error: any) {
         console.error("Error updating accounts in bulk: ", error);
@@ -413,16 +439,19 @@ export default function ArticulosPage() {
                 ¿Actualizar todos los artículos?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción asignará masivamente las cuentas contables a TODOS los artículos:
-              <br/>- **Cta. Activo:** 10400504 (Almacenes y Labores)
-              <br/>- **Cta. Resultado:** 50100400 (Agroquimicos)
-              <br/>Esta operación no se puede deshacer.
+                Esta acción asignará masivamente cuentas contables a los artículos según su código:
+                <ul className="list-disc pl-5 mt-2 space-y-1 text-sm">
+                    <li><b>Si el código empieza con '1':</b><br/>Activo: 10400502 | Resultado: 50100400</li>
+                    <li><b>Si el código empieza con '8':</b><br/>Activo: 10400504 | Resultado: 50100200</li>
+                    <li><b>Si el código empieza con '9':</b><br/>Activo: 10200100 | Resultado: 40100100</li>
+                </ul>
+                <br/>Los artículos con otros códigos no serán modificados. Esta operación no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleBulkUpdateAccounts} className="bg-destructive hover:bg-destructive/90">
-              Sí, actualizar todos
+              Sí, actualizar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
