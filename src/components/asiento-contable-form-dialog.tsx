@@ -101,13 +101,16 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
     const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
-        const accQuery = query(collection(db, "accounts"), where("movimiento", "==", true), orderBy("codigo"));
+        const accQuery = query(collection(db, "accounts"), orderBy("codigo"));
         const [accountsSnap, detallesSnap] = await Promise.all([
             getDocs(accQuery),
             asiento?.id ? getDocs(query(collection(db, "DetalleAsiento"), where("comprobanteContableId", "==", asiento.id))) : null
         ]);
         
-        setAccounts(accountsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account)));
+        const accountsList = accountsSnap.docs
+            .map(doc => ({ id: doc.id, ...doc.data() } as Account))
+            .filter(acc => acc.movimiento === true);
+        setAccounts(accountsList);
         
         const detallesData = detallesSnap ? detallesSnap.docs.map(doc => doc.data() as DetalleAsiento) : [{ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" }];
         
