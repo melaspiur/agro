@@ -38,6 +38,7 @@ import { Combobox } from "./ui/combobox";
 import { CurrencyInput } from "./currency-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { ScrollArea } from "./ui/scroll-area";
+import Loader from "./loader";
 
 // Schemas
 const detalleSchema = z.object({
