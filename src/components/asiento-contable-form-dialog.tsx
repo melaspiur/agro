@@ -141,8 +141,8 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
   }
   
   const watchDetalles = form.watch("detalles");
-  const totalDebe = watchDetalles.reduce((sum, d) => sum + d.debe, 0);
-  const totalHaber = watchDetalles.reduce((sum, d) => sum + d.haber, 0);
+  const totalDebe = (watchDetalles || []).reduce((sum, d) => sum + d.debe, 0);
+  const totalHaber = (watchDetalles || []).reduce((sum, d) => sum + d.haber, 0);
   const diferencia = totalDebe - totalHaber;
 
   return (
@@ -209,4 +209,3 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
     </Dialog>
   );
 }
-
