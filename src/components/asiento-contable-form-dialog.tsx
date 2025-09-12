@@ -116,7 +116,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
         
         form.reset({
             fecha: asiento?.fecha || new Date(),
-            numero: asiento?.numero,
+            numero: asiento?.numero || ('' as any),
             descripcion: asiento?.descripcion || '',
             detalles: detallesData.length > 0 ? detallesData : [{ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" }],
         });
@@ -161,7 +161,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 flex-grow flex flex-col">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
-                    <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                    <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
 
