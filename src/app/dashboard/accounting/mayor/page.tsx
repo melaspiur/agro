@@ -181,7 +181,7 @@ export default function MayorPage() {
         const { periodo, cuentaCodigo, todosLosPeriodos } = form.getValues();
         const cuentaNombre = cuentas.find(c => c.value === cuentaCodigo)?.label || cuentaCodigo;
         const doc = new jsPDF();
-        doc.text(`Libro Mayor - ${cuentaNombre}`, 14, 16);
+        doc.text(`Mayor Contable - ${cuentaNombre}`, 14, 16);
         doc.text(`Período: ${todosLosPeriodos ? 'Todos' : periodo}`, 14, 22);
         
         const body = reportData.map(item => [
@@ -232,7 +232,7 @@ export default function MayorPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Libro Mayor</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Mayor Contable</h1>
       
       <Card>
         <Form {...form}>
@@ -256,7 +256,7 @@ export default function MayorPage() {
         <Card>
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
-                    Libro Mayor - Período {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
+                    Mayor Contable - Período {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
                 </CardTitle>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0 && saldoAnterior === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>

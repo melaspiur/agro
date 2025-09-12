@@ -57,8 +57,8 @@ const menuItems = [
         label: "Plan de Cuentas",
       },
       { href: "/dashboard/accounting/asientos", label: "Asientos" },
-      { href: "/dashboard/accounting/mayor", label: "Mayor" },
-      { href: "/dashboard/accounting/balance", label: "Balance" },
+      { href: "/dashboard/accounting/mayor", label: "Mayor Contable" },
+      { href: "/dashboard/accounting/balance", label: "Balance Contable" },
       {
         label: "Tablas Contables",
         href: "/dashboard/accounting/tablas-contables",

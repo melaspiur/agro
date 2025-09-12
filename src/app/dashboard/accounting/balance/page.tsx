@@ -141,7 +141,7 @@ export default function BalancePage() {
     const handleExportPDF = () => {
         const doc = new jsPDF({ orientation: 'landscape' });
         const { fechaDesde, fechaHasta } = form.getValues();
-        doc.text(`Balance de Sumas y Saldos desde ${format(fechaDesde, 'dd/MM/yyyy')} hasta ${format(fechaHasta, 'dd/MM/yyyy')}`, 14, 16);
+        doc.text(`Balance Contable desde ${format(fechaDesde, 'dd/MM/yyyy')} hasta ${format(fechaHasta, 'dd/MM/yyyy')}`, 14, 16);
         
         (doc as any).autoTable({
             head: [['Cuenta', 'Nombre', 'S.I. Deudor', 'S.I. Acreedor', 'Debe', 'Haber', 'S.F. Deudor', 'S.F. Acreedor']],
@@ -191,18 +191,18 @@ export default function BalancePage() {
 
     return (
         <div className="flex flex-1 flex-col gap-4">
-            <h1 className="text-3xl font-bold tracking-tight">Balance de Sumas y Saldos</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Balance Contable</h1>
             
             <Card>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)}>
-                        <CardHeader><CardTitle>Generar Balance</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>Generar Balance Contable</CardTitle></CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
                              <FormField control={form.control} name="fechaDesde" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha Desde</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                              <FormField control={form.control} name="fechaHasta" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha Hasta</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                         </CardContent>
                         <CardFooter>
-                            <Button type="submit" loading={loading}>Generar Balance</Button>
+                            <Button type="submit" loading={loading}>Generar Balance Contable</Button>
                         </CardFooter>
                     </form>
                 </Form>
