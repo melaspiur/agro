@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import * as z from "zod";
-import { collection, getDocs, query, orderBy, where } from "firebase/firestore";
+import { collection, getDocs, query, orderBy, where, doc, getDoc } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -102,11 +102,22 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
     setLoading(true);
     try {
         const accQuery = query(collection(db, "accounts"), orderBy("codigo"));
-        const [accountsSnap, detallesSnap] = await Promise.all([
+        const configDocRef = doc(db, "configuracion", "numeracion");
+        
+        let initialNumero = 0;
+
+        const [accountsSnap, configSnap, detallesSnap] = await Promise.all([
             getDocs(accQuery),
+            getDoc(configDocRef),
             asiento?.id ? getDocs(query(collection(db, "DetalleAsiento"), where("comprobanteContableId", "==", asiento.id))) : null
         ]);
         
+        if (configSnap.exists()) {
+            initialNumero = (configSnap.data().ultimoAsientoContable || 1000) + 1;
+        } else {
+             initialNumero = 1001; // Fallback
+        }
+
         const accountsList = accountsSnap.docs
             .map(doc => ({ id: doc.id, ...doc.data() } as Account))
             .filter(acc => acc.movimiento === true);
@@ -116,7 +127,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
         
         form.reset({
             fecha: asiento?.fecha || new Date(),
-            numero: asiento?.numero || ('' as any),
+            numero: asiento?.numero || initialNumero,
             descripcion: asiento?.descripcion || '',
             detalles: detallesData.length > 0 ? detallesData : [{ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" }],
         });
@@ -161,7 +172,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 flex-grow flex flex-col">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
-                    <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                    <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} value={field.value ?? ''} disabled /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
 

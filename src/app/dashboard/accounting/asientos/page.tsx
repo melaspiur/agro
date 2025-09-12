@@ -30,7 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Pencil } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Pencil, Trash2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
@@ -159,6 +159,10 @@ export default function AsientosPage() {
             // Create
             asientoRef = doc(collection(db, "ComprobanteContable"));
             batch.set(asientoRef, { ...comprobanteData, tipo: 'Manual' });
+            
+            // Update last receipt number
+            const configDocRef = doc(db, "configuracion", "numeracion");
+            batch.update(configDocRef, { ultimoAsientoContable: comprobanteData.numero });
         }
 
         // Add new details
