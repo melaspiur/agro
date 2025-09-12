@@ -138,7 +138,7 @@ export default function AsientosPage() {
   };
 
   const handleSaveAsiento = async (data: Omit<ComprobanteContable, 'id' | 'fecha'> & { fecha: Date, detalles: DetalleAsiento[] }) => {
-    if (!company) return;
+    if (!company) return false;
     setIsSaving(true);
     const { db } = getFirebaseInstances(company);
     const { detalles, ...comprobanteData } = data;
