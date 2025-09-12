@@ -58,6 +58,21 @@ export default function ReciboPage() {
 
   const handleSave = async () => {
     if (!company) return;
+
+    // Final validation before saving
+    if (ultimoReciboCompra < MIN_VALUE || ultimoReciboVenta < MIN_VALUE || ultimoAsientoContable < MIN_VALUE) {
+        toast({
+            title: "Error de Validación",
+            description: `Los valores no pueden ser inferiores a ${MIN_VALUE}.`,
+            variant: "destructive",
+        });
+        // Optionally reset to valid values
+        setUltimoReciboCompra(Math.max(ultimoReciboCompra, MIN_VALUE));
+        setUltimoReciboVenta(Math.max(ultimoReciboVenta, MIN_VALUE));
+        setUltimoAsientoContable(Math.max(ultimoAsientoContable, MIN_VALUE));
+        return;
+    }
+
     const { db } = getFirebaseInstances(company);
     setIsSaving(true);
     try {
@@ -85,9 +100,16 @@ export default function ReciboPage() {
   };
   
   const handleInputChange = (setter: React.Dispatch<React.SetStateAction<number>>, value: string) => {
-    const numValue = Number(value);
-    setter(numValue < MIN_VALUE ? MIN_VALUE : numValue);
+    const numValue = value === '' ? 0 : Number(value);
+    setter(numValue);
   }
+
+  const handleBlur = (setter: React.Dispatch<React.SetStateAction<number>>, value: number) => {
+      if (value < MIN_VALUE) {
+          setter(MIN_VALUE);
+      }
+  }
+
 
   if (loading) {
     return <Loader />;
@@ -119,6 +141,7 @@ export default function ReciboPage() {
               type="number"
               value={ultimoReciboCompra}
               onChange={(e) => handleInputChange(setUltimoReciboCompra, e.target.value)}
+              onBlur={() => handleBlur(setUltimoReciboCompra, ultimoReciboCompra)}
               min={MIN_VALUE}
               className="font-mono"
             />
@@ -130,6 +153,7 @@ export default function ReciboPage() {
               type="number"
               value={ultimoReciboVenta}
               onChange={(e) => handleInputChange(setUltimoReciboVenta, e.target.value)}
+               onBlur={() => handleBlur(setUltimoReciboVenta, ultimoReciboVenta)}
               min={MIN_VALUE}
               className="font-mono"
             />
@@ -141,6 +165,7 @@ export default function ReciboPage() {
               type="number"
               value={ultimoAsientoContable}
               onChange={(e) => handleInputChange(setUltimoAsientoContable, e.target.value)}
+              onBlur={() => handleBlur(setUltimoAsientoContable, ultimoAsientoContable)}
               min={MIN_VALUE}
               className="font-mono"
             />
