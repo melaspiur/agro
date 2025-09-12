@@ -78,9 +78,10 @@ interface AsientoContableFormDialogProps {
   onOpenChange: (open: boolean) => void;
   onSave: (data: Omit<ComprobanteContable, 'id' | 'fecha'> & { fecha: Date, detalles: DetalleAsiento[] }) => Promise<boolean>;
   asiento: (ComprobanteContable & { detalles?: DetalleAsiento[] }) | null;
+  isSaving: boolean;
 }
 
-export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento }: AsientoContableFormDialogProps) {
+export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento, isSaving }: AsientoContableFormDialogProps) {
   const { toast } = useToast();
   const { company } = useCompany();
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -215,7 +216,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento 
                 
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-                    <Button type="submit">Guardar Asiento</Button>
+                    <Button type="submit" loading={isSaving}>Guardar Asiento</Button>
                 </DialogFooter>
             </form>
             </Form>

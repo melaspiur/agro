@@ -44,6 +44,7 @@ import { Input } from "@/components/ui/input";
 export default function AsientosPage() {
   const [asientos, setAsientos] = useState<ComprobanteContable[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedAsiento, setSelectedAsiento] = useState<ComprobanteContable | null>(null);
@@ -138,6 +139,7 @@ export default function AsientosPage() {
 
   const handleSaveAsiento = async (data: Omit<ComprobanteContable, 'id' | 'fecha'> & { fecha: Date, detalles: DetalleAsiento[] }) => {
     if (!company) return;
+    setIsSaving(true);
     const { db } = getFirebaseInstances(company);
     const { detalles, ...comprobanteData } = data;
 
@@ -185,6 +187,8 @@ export default function AsientosPage() {
       console.error("Error saving asiento: ", error);
        toast({ title: "Error", description: "No se pudo guardar el asiento.", variant: "destructive" });
        return false; // Indicate failure
+    } finally {
+        setIsSaving(false);
     }
   };
   
@@ -284,6 +288,7 @@ export default function AsientosPage() {
         onOpenChange={setIsDialogOpen}
         onSave={handleSaveAsiento}
         asiento={selectedAsiento}
+        isSaving={isSaving}
       />
       <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
         <AlertDialogContent>
