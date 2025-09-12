@@ -16,6 +16,7 @@ import {
   FileDigit,
   Trash2,
   DollarSign,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -66,6 +67,7 @@ const menuItems = [
            { href: "/dashboard/accounting/tablas-contables/retenciones-pago", label: "Retenciones de Pago" },
            { href: "/dashboard/accounting/tablas-contables/retenciones-venta", label: "Retenciones de Venta" },
            { href: "/dashboard/accounting/tablas-contables/imputaciones-varias", label: "Imputaciones Varias" },
+           { href: "/dashboard/accounting/tablas-contables/ajuste-inflacion", label: "Ajuste por Inflación" },
         ]
       }
     ],
