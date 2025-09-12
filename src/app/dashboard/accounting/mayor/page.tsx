@@ -76,10 +76,11 @@ export default function MayorPage() {
         if (!company) return;
         const { db } = getFirebaseInstances(company);
         try {
-            const q = query(collection(db, "accounts"), where("movimiento", "==", true), orderBy("codigo"));
+            const q = query(collection(db, "accounts"), orderBy("codigo"));
             const querySnapshot = await getDocs(q);
             const cuentasList = querySnapshot.docs
                 .map(doc => doc.data() as Account)
+                .filter(c => c.movimiento === true)
                 .map(c => ({ value: c.codigo, label: `${c.codigo} - ${c.nombre}` }));
             setCuentas(cuentasList);
         } catch (error) {
