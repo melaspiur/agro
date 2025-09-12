@@ -264,7 +264,7 @@ const menuItems = [
         label: "Comprobantes Afip",
       },
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
-      { href: "/dashboard/ajuste/recibo", label: "Recibo" },
+      { href: "/dashboard/ajuste/recibo", label: "Configuracion Comprobantes" },
       { href: "/dashboard/ajuste/cotizacion-dolar", label: "Cotización Dólar", icon: DollarSign },
       { href: "/dashboard/ajuste/limpiar-movimientos", label: "Limpiar Movimientos", icon: Trash2 },
     ],

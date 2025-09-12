@@ -13,10 +13,12 @@ import Loader from "@/components/loader";
 import { useCompany } from "@/context/company-context";
 
 const CONFIG_DOC_ID = "numeracion";
+const MIN_VALUE = 1000;
 
 export default function ReciboPage() {
-  const [ultimoReciboCompra, setUltimoReciboCompra] = useState<number>(0);
-  const [ultimoReciboVenta, setUltimoReciboVenta] = useState<number>(0);
+  const [ultimoReciboCompra, setUltimoReciboCompra] = useState<number>(MIN_VALUE);
+  const [ultimoReciboVenta, setUltimoReciboVenta] = useState<number>(MIN_VALUE);
+  const [ultimoAsientoContable, setUltimoAsientoContable] = useState<number>(MIN_VALUE);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
@@ -32,17 +34,17 @@ export default function ReciboPage() {
 
       if (docSnap.exists()) {
         const data = docSnap.data();
-        setUltimoReciboCompra(data.ultimoReciboCompra || 0);
-        setUltimoReciboVenta(data.ultimoReciboVenta || 0);
+        setUltimoReciboCompra(data.ultimoReciboCompra || MIN_VALUE);
+        setUltimoReciboVenta(data.ultimoReciboVenta || MIN_VALUE);
+        setUltimoAsientoContable(data.ultimoAsientoContable || MIN_VALUE);
       } else {
-        // Document doesn't exist, we can assume starting from 0
         console.log("Documento de configuración de numeración no encontrado, se usarán valores por defecto.");
       }
     } catch (error) {
       console.error("Error fetching receipt numbers: ", error);
       toast({
         title: "Error de Carga",
-        description: "No se pudieron cargar los números de recibo.",
+        description: "No se pudieron cargar los números de comprobantes.",
         variant: "destructive",
       });
     } finally {
@@ -63,14 +65,15 @@ export default function ReciboPage() {
       await setDoc(configDocRef, {
         ultimoReciboCompra: Number(ultimoReciboCompra),
         ultimoReciboVenta: Number(ultimoReciboVenta),
-      }, { merge: true }); // Use merge to create if it doesn't exist or update if it does
+        ultimoAsientoContable: Number(ultimoAsientoContable),
+      }, { merge: true });
 
       toast({
         title: "Éxito",
-        description: "Los números de recibo han sido actualizados.",
+        description: "La numeración de los comprobantes ha sido actualizada.",
       });
     } catch (error) {
-      console.error("Error saving receipt numbers: ", error);
+      console.error("Error saving numbers: ", error);
       toast({
         title: "Error al Guardar",
         description: "No se pudieron guardar los cambios.",
@@ -80,6 +83,11 @@ export default function ReciboPage() {
       setIsSaving(false);
     }
   };
+  
+  const handleInputChange = (setter: React.Dispatch<React.SetStateAction<number>>, value: string) => {
+    const numValue = Number(value);
+    setter(numValue < MIN_VALUE ? MIN_VALUE : numValue);
+  }
 
   if (loading) {
     return <Loader />;
@@ -89,9 +97,9 @@ export default function ReciboPage() {
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Recibos</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Configuración de Comprobantes</h1>
           <p className="text-muted-foreground">
-            Modifica la numeración de los últimos recibos utilizados.
+            Modifica la numeración de los últimos comprobantes utilizados.
           </p>
         </div>
       </div>
@@ -100,7 +108,7 @@ export default function ReciboPage() {
         <CardHeader>
           <CardTitle>Configuración de Numeración</CardTitle>
           <CardDescription>
-            Actualiza el número del último recibo emitido para compras y ventas.
+            Actualiza el número del último comprobante emitido. El valor no puede ser inferior a {MIN_VALUE}.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -110,7 +118,8 @@ export default function ReciboPage() {
               id="recibo-compra"
               type="number"
               value={ultimoReciboCompra}
-              onChange={(e) => setUltimoReciboCompra(Number(e.target.value))}
+              onChange={(e) => handleInputChange(setUltimoReciboCompra, e.target.value)}
+              min={MIN_VALUE}
               className="font-mono"
             />
           </div>
@@ -120,7 +129,19 @@ export default function ReciboPage() {
               id="recibo-venta"
               type="number"
               value={ultimoReciboVenta}
-              onChange={(e) => setUltimoReciboVenta(Number(e.target.value))}
+              onChange={(e) => handleInputChange(setUltimoReciboVenta, e.target.value)}
+              min={MIN_VALUE}
+              className="font-mono"
+            />
+          </div>
+           <div className="space-y-2">
+            <Label htmlFor="asiento-contable">Último Asiento Contable</Label>
+            <Input
+              id="asiento-contable"
+              type="number"
+              value={ultimoAsientoContable}
+              onChange={(e) => handleInputChange(setUltimoAsientoContable, e.target.value)}
+              min={MIN_VALUE}
               className="font-mono"
             />
           </div>
