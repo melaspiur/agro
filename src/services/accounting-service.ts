@@ -82,7 +82,6 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
-    const retencionesVentaMap = await getRetencionesVentaMap(db);
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
@@ -100,41 +99,19 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         detallesMap.get(data.ventaId)!.push(data);
     });
 
-    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
-    const anexosMap = new Map<string, any[]>();
-    anexosDocs.forEach(d => {
-        const data = d.data();
-        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
-        anexosMap.get(data.ventaId)!.push(data);
-    });
-
-
     for (const facturaDoc of facturas) {
         const factura = facturaDoc.data();
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el neto que debe pagar
+        // DEBE: Cuenta Cliente por el total de la factura
+        const totalDeudaCliente = factura.totalComprobante + factura.totalRetenciones;
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
+            debe: totalDeudaCliente,
             haber: 0,
         });
-
-        // DEBE: Retenciones sufridas
-        const retenciones = anexosMap.get(facturaDoc.id) || [];
-        retenciones.forEach(ret => {
-            const cuentaRetencion = retencionesVentaMap.get(ret.retencionId)?.cuentaContable;
-            if (cuentaRetencion) {
-                detallesAsiento.push({
-                    cuentaCodigo: cuentaRetencion,
-                    debe: ret.importe,
-                    haber: 0,
-                });
-            }
-        });
-
 
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
@@ -492,7 +469,7 @@ async function contabilizarTransacciones(db: any, fechaHasta: Date) {
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.tipo === 'entrada' ? d.importe : 0,
                 haber: d.tipo === 'salida' ? Math.abs(d.importe) : 0,
-                descripcion: `Cheque N° ${d.chequeNumero || ''} - Banco ${d.banco || ''}`,
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}` : '',
             });
         });
 
@@ -546,8 +523,7 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
         } else {
             // If it's a cost without an article (e.g., a service)
             cuentaDebe = movimiento.cuentaCodigo;
-            // The credit goes against the provider, assuming it's an un-invoiced cost
-             const config = await getImputacionesConfig(db);
+            const config = await getImputacionesConfig(db);
             cuentaHaber = config.cuentaContableProveedores;
         }
 
