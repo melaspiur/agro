@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -15,7 +16,6 @@ async function getNextAsientoNumero(db: any): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
     const docSnap = await getDoc(configDocRef);
     if (docSnap.exists()) {
-        const lastManual = docSnap.data().ultimoAsientoContable || 0;
         
         const q = query(
             collection(db, "ComprobanteContable"), 
