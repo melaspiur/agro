@@ -71,6 +71,7 @@ export type ComprobanteContable = {
     numero: number;
     descripcion: string;
     tipo: 'Manual' | 'Venta' | 'Compra' | 'Pagos' | 'Cobranzas' | 'Transacciones' | 'OP' | 'Inicial' | 'Cierre';
+    origenId?: string; // ID del documento de origen (ej: ID de ComprobanteVenta)
 };
 
 interface AsientoContableFormDialogProps {
