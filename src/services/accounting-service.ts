@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -130,7 +129,7 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total del comprobante
+        // DEBE: Cuenta Cliente
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
@@ -249,7 +248,7 @@ async function contabilizarCompras(db: Firestore, fechaHasta: Date, batch: Write
                  detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0 });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0 });
+                 detallesAsiento.push({ cuentaCodigo: d.exento, debe: d.exento, haber: 0 });
             }
         });
         
@@ -338,7 +337,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Proveedor por el total de la deuda que se cancela
+        // 1. Debe: Cuenta Proveedor por el total del recibo (lo que se paga)
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
