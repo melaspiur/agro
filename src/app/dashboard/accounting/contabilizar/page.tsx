@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { format } from "date-fns";
@@ -13,6 +13,10 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PeriodoInput } from '@/components/periodo-input';
 import { useToast } from '@/hooks/use-toast';
+import { contabilizarSeccion } from '@/services/accounting-service';
+import { useCompany } from '@/context/company-context';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { AlertCircle } from 'lucide-react';
 
 const contabilizarSchema = z.object({
   seccion: z.string().min(1, "Debe seleccionar una sección."),
@@ -33,7 +37,9 @@ const secciones = [
 
 export default function ContabilizarPage() {
     const { toast } = useToast();
+    const { company } = useCompany();
     const [loading, setLoading] = useState(false);
+    const [lastResult, setLastResult] = useState<{ message: string, count: number } | null>(null);
 
     const form = useForm<FormData>({
         resolver: zodResolver(contabilizarSchema),
@@ -44,15 +50,30 @@ export default function ContabilizarPage() {
     });
 
     const onSubmit = async (data: FormData) => {
+        if (!company) {
+            toast({ title: "Error", description: "No se ha seleccionado una empresa.", variant: "destructive" });
+            return;
+        }
         setLoading(true);
-        // TODO: Implement actual accounting logic here
-        console.log("Contabilizando:", data);
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        toast({
-            title: "Función en Desarrollo",
-            description: `La contabilización para la sección "${data.seccion}" aún no está implementada.`,
-        });
-        setLoading(false);
+        setLastResult(null);
+        try {
+            const result = await contabilizarSeccion(data.seccion, data.periodo, company.id);
+            setLastResult(result);
+            toast({
+                title: result.count > 0 ? "Proceso Completado" : "Nada para Procesar",
+                description: result.message,
+            });
+        } catch (error: any) {
+            console.error("Error al contabilizar:", error);
+            toast({
+                title: "Error en la Contabilización",
+                description: error.message || "Ocurrió un error inesperado.",
+                variant: "destructive",
+                duration: 9000,
+            });
+        } finally {
+            setLoading(false);
+        }
     };
     
     return (
@@ -61,6 +82,15 @@ export default function ContabilizarPage() {
             <p className="text-muted-foreground">
                 Genere asientos contables automáticos para los movimientos de cada sección hasta un período determinado.
             </p>
+
+             <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Proceso Irreversible</AlertTitle>
+                <AlertDescription>
+                   Una vez que un comprobante es contabilizado, no podrá ser modificado ni eliminado.
+                </AlertDescription>
+            </Alert>
+
 
             <Card className="max-w-xl">
                 <Form {...form}>
@@ -116,6 +146,16 @@ export default function ContabilizarPage() {
                     </form>
                 </Form>
             </Card>
+             {lastResult && (
+                <Card className="max-w-xl">
+                    <CardHeader>
+                        <CardTitle>Resultado de la Última Operación</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p>{lastResult.message}</p>
+                    </CardContent>
+                </Card>
+            )}
         </div>
     );
 }
