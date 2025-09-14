@@ -60,12 +60,16 @@ export default function CotizacionDolarPage() {
       const querySnapshot = await getDocs(q);
       const list = querySnapshot.docs.map(doc => {
         const data = doc.data();
+        const fecha = data.fecha && typeof data.fecha.toDate === 'function' 
+            ? (data.fecha as Timestamp).toDate() 
+            : data.fecha;
+
         return {
-        id: doc.id,
-        ...data,
-        fecha: (data.fecha as Timestamp).toDate(),
-      } as CotizacionDolar
-    });
+            id: doc.id,
+            ...data,
+            fecha: fecha,
+        } as CotizacionDolar;
+      });
       setCotizaciones(list);
     } catch (error: any) {
       console.error("Error fetching cotizaciones: ", error);
