@@ -2,7 +2,8 @@
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
-import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore, initializeApp, getFirestore } from 'firebase/firestore';
+import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore, getFirestore } from 'firebase/firestore';
+import { initializeApp } from 'firebase/app';
 import { parse, lastDayOfMonth } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
 import type { Company } from '@/lib/company-config';
@@ -13,11 +14,7 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
-// This function now correctly uses the hardcoded catalog config to get the instance
-// for fetching other company details.
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    // This is the definitive fix: A completely separate, one-time initialization
-    // for the catalog database, avoiding any caching conflicts with getFirebaseInstances.
     const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, `catalog-fetcher-${Date.now()}`);
     const catalogDb = getFirestore(catalogApp);
     
@@ -122,13 +119,12 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
         detallesMap.get(data.ventaId)!.push(data);
     });
     
-    // Asumiendo que el AnexoVenta se llama RetencionesCobranza como en el resto de la app
-    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "RetencionesCobranza", "cobranzaId", db);
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
         const data = d.data();
-        if (!anexosMap.has(data.cobranzaId)) anexosMap.set(data.cobranzaId, []);
-        anexosMap.get(data.cobranzaId)!.push(data);
+        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
+        anexosMap.get(data.ventaId)!.push(data);
     });
 
     for (const facturaDoc of facturas) {
@@ -140,14 +136,12 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
         const totalFactura = factura.totalComprobante;
         const totalRetenciones = factura.totalRetenciones || 0;
         
-        // DEBE: Cliente por el neto a cobrar (Total de la factura)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalFactura + totalRetenciones, // La deuda del cliente es el total
+            debe: totalFactura + totalRetenciones, 
             haber: 0,
         });
 
-        // DEBE: Cuentas de Activo (Retenciones Sufridas) - ¡CORREGIDO! Ya no se resta del cliente
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -159,7 +153,6 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
             }
         });
         
-        // HABER: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
@@ -171,7 +164,6 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
             }
         });
         
-        // HABER: IVA Débito Fiscal
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: '20200100', // IVA Debito Fiscal
@@ -741,3 +733,5 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
 
+
+      
