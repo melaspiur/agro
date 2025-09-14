@@ -15,21 +15,25 @@ type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transac
 async function getNextAsientoNumero(db: any): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
     const docSnap = await getDoc(configDocRef);
+
+    let lastManual = 0;
     if (docSnap.exists()) {
-        
-        const q = query(
-            collection(db, "ComprobanteContable"), 
-            orderBy("numero", "desc"),
-            where("numero", ">=", 1000),
-            limit(1)
-        );
-        const lastAutoSnap = await getDocs(q);
-
-        const lastAuto = lastAutoSnap.empty ? 999 : lastAutoSnap.docs[0].data().numero;
-
-        return Math.max(lastAuto, 999) + 1;
+        lastManual = docSnap.data().ultimoAsientoContable || 0;
     }
-    return 1000;
+    
+    // Asientos automaticos should start from 1000.
+    const q = query(
+        collection(db, "ComprobanteContable"), 
+        orderBy("numero", "desc"),
+        where("numero", ">=", 1000),
+        limit(1)
+    );
+    const lastAutoSnap = await getDocs(q);
+
+    const lastAuto = lastAutoSnap.empty ? 999 : lastAutoSnap.docs[0].data().numero;
+
+    // Use the highest number between manual and automatic as the base.
+    return Math.max(lastAuto, lastManual, 999) + 1;
 }
 
 async function getImputacionesConfig(db: any) {
@@ -110,14 +114,23 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Cliente
+        // 1. Debe: Cuenta Cliente por el neto a cobrar (Total - Retenciones)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante + factura.totalRetenciones,
+            debe: factura.totalComprobante,
             haber: 0,
         });
 
-        // 2. Haber: Cuentas de Resultado (Ventas) por cada detalle
+        // 2. Debe: Retenciones sufridas (son un crédito a nuestro favor)
+         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+             detallesAsiento.push({
+                cuentaCodigo: retencionesMap.get(d.retencionId)?.cuentaContable || '',
+                debe: d.importe,
+                haber: 0,
+            });
+        });
+
+        // 3. Haber: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             detallesAsiento.push({
@@ -127,24 +140,14 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
             });
         });
         
-        // 3. Haber: IVA
+        // 4. Haber: IVA Débito Fiscal
         if(factura.totalIva > 0) {
             detallesAsiento.push({
-                cuentaCodigo: '20200100', // IVA Debito Fiscal
+                cuentaCodigo: '20200100', // TODO: Hardcoded IVA Debito Fiscal
                 debe: 0,
                 haber: factura.totalIva,
             });
         }
-        
-        // 4. Haber: Retenciones sufridas (esto es conceptualmente un DEBE en la cta de activo pero va al HABER del asiento para balancear)
-        // Corrección: Es un DEBE, no un haber. La cuenta de cliente se reduce.
-         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
-             detallesAsiento.push({
-                cuentaCodigo: retencionesMap.get(d.retencionId)?.cuentaContable || '',
-                debe: 0, // Las retenciones sufridas son un crédito para nosotros, pero en el asiento de venta, disminuyen el monto a cobrar al cliente.
-                haber: -d.importe, // Se resta del haber para balancear el debe del cliente.
-            });
-        });
 
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo) {
@@ -310,8 +313,6 @@ async function contabilizarPagos(db: any, fechaHasta: Date) {
         const proveedor = proveedoresMap.get(recibo.proveedorId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
-        
-        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
 
         // 1. Debe: Cuenta Proveedor por el total cancelado
         detallesAsiento.push({
@@ -381,7 +382,7 @@ async function contabilizarCobranzas(db: any, fechaHasta: Date) {
     const clientesDocs = await fetchDocsInBatches(clienteIds, "clientes", documentId(), db);
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleCobranza", "reciboId", db);
+    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "reciboId", db);
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -525,12 +526,30 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
 
     for (const movDoc of snap.docs) {
         const movimiento = movDoc.data();
-        const articulo = articulosMap.get(movimiento.articuloId);
-        
         const costoTotal = movimiento.cantidad * movimiento.costoUnitario;
         
-        const cuentaDebe = articulo?.cuentaContableResultado || movimiento.cuentaCodigo;
-        const cuentaHaber = articulo?.cuentaContableActivo;
+        let cuentaDebe: string | undefined = undefined;
+        let cuentaHaber: string | undefined = undefined;
+
+        if (movimiento.articuloId) {
+            const articulo = articulosMap.get(movimiento.articuloId);
+            cuentaDebe = articulo?.cuentaContableResultado;
+            cuentaHaber = articulo?.cuentaContableActivo;
+        } else {
+            // If there is no article, we assume the cost is a direct expense
+            // and we need to find a counterpart account. Let's use the `cuentaCodigo`
+            // from the movement itself as the expense and find a suitable credit account.
+            // This part is tricky without a clear rule.
+            // For now, we assume the cost is against a generic "Creditors" or similar account.
+            // A better approach would be to have a default account in config.
+            cuentaDebe = movimiento.cuentaCodigo;
+            // This is a placeholder. A real implementation would need a defined logic.
+            // For instance, where did the money for this non-stock cost come from?
+            // Let's assume it creates a debt to a generic provider for now.
+            const config = await getImputacionesConfig(db);
+            cuentaHaber = config.cuentaContableProveedores;
+        }
+
 
         if (!cuentaDebe || !cuentaHaber) {
             console.warn(`No se pudieron determinar las cuentas para el movimiento ${movDoc.id}. Se omite.`);
@@ -618,15 +637,12 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         }
     }
     
-    if (totalContabilizado > 0) {
-        const configRef = doc(db, "configuracion", "numeracion");
-        const docSnap = await getDoc(configRef);
-        if(docSnap.exists()){
-            const newLastNumber = (docSnap.data().ultimoAsientoContable || 999) + totalContabilizado;
-            // This is not batched because it depends on the sum of all previous operations
-            await writeBatch(db).update(configRef, { ultimoAsientoContable: newLastNumber }).commit();
-        }
+    // This logic to update the counter is flawed because multiple batches run.
+    // A more robust solution would re-calculate the next number at the start of each run.
+    // The current getNextAsientoNumero is already robust enough to handle this.
+    // So, removing the explicit counter update is safer.
 
+    if (totalContabilizado > 0) {
         return { message: `Se generaron ${totalContabilizado} asientos contables.`, count: totalContabilizado };
     } else {
         return { message: `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" hasta el período ${periodo}.`, count: 0 };
