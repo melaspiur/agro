@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -116,13 +117,25 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        const totalDeudaCliente = factura.totalComprobante + factura.totalRetenciones;
+        const totalDeudaCliente = factura.totalComprobante;
 
         // DEBE: Cuenta Cliente por el total del comprobante
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: totalDeudaCliente,
             haber: 0,
+        });
+
+        // DEBE: Cuentas de Activo (Retenciones Sufridas)
+        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+            const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
+            if (cuentaRetencion) {
+                detallesAsiento.push({
+                    cuentaCodigo: cuentaRetencion,
+                    debe: d.importe,
+                    haber: 0,
+                });
+            }
         });
         
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
@@ -320,8 +333,13 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
             debe: recibo.total,
             haber: 0,
         });
-
+        
         // 2. Haber: Cuentas de Fondos
+        const totalFondos = (detallesMap.get(reciboDoc.id) || []).reduce((sum, d) => sum + Math.abs(d.importe), 0);
+        
+        // 3. Haber: Cuentas de Retenciones a Pagar
+        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
+
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -330,7 +348,6 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
             });
         });
         
-        // 3. Haber: Cuentas de Retenciones a Pagar
         (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -599,13 +616,24 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
             nextNumero = result.nextNumero;
         }
     };
-
-    await processSection('ventas', contabilizarVentas);
-    await processSection('compras', contabilizarCompras);
-    await processSection('pagos', contabilizarPagos);
-    await processSection('cobranzas', contabilizarCobranzas);
-    await processSection('transacciones', contabilizarTransacciones);
-    await processSection('op', contabilizarOP);
+    
+    if (seccion === 'todas') {
+        await processSection('compras', contabilizarCompras);
+        await processSection('ventas', contabilizarVentas);
+        await processSection('pagos', contabilizarPagos);
+        await processSection('cobranzas', contabilizarCobranzas);
+        await processSection('transacciones', contabilizarTransacciones);
+        await processSection('op', contabilizarOP);
+    } else {
+        await processSection(seccion, 
+            seccion === 'compras' ? contabilizarCompras :
+            seccion === 'ventas' ? contabilizarVentas :
+            seccion === 'pagos' ? contabilizarPagos :
+            seccion === 'cobranzas' ? contabilizarCobranzas :
+            seccion === 'transacciones' ? contabilizarTransacciones :
+            contabilizarOP
+        );
+    }
     
     if (totalContabilizado > 0) {
         await mainBatch.commit();
