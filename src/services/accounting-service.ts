@@ -72,12 +72,12 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
+    const retencionesMap = await getRetencionesVentaMap(db);
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
     const facturas = snap.docs;
     
-    // Fetch related clients to get their specific account
     const clienteIds = [...new Set(facturas.map(f => f.data().clienteId))];
     const clientesDocs = await fetchDocsInBatches(clienteIds, "clientes", documentId(), db);
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
@@ -90,30 +90,48 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         detallesMap.get(data.ventaId)!.push(data);
     });
 
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
+    const anexosMap = new Map<string, any[]>();
+    anexosDocs.forEach(d => {
+        const data = d.data();
+        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
+        anexosMap.get(data.ventaId)!.push(data);
+    });
+
     for (const facturaDoc of facturas) {
         const factura = facturaDoc.data();
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Cliente
+        // 1. Debe: Cuenta Cliente (por el neto a cobrar)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
             haber: 0,
         });
 
-        // 2. Haber: Cuentas de Resultado (Ventas) por cada detalle
+        // 2. Debe: Retenciones sufridas
+        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+             detallesAsiento.push({
+                cuentaCodigo: retencionesMap.get(d.retencionId)?.cuentaContable || '',
+                debe: d.importe,
+                haber: 0,
+            });
+        });
+
+
+        // 3. Haber: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: d.cuentaCodigo,
                 debe: 0,
-                haber: d.cantidad * d.unitario,
+                haber: (d.cantidad * d.unitario) + d.exento,
             });
         });
         
-        // 3. Haber: IVA
+        // 4. Haber: IVA
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: '20200100', // IVA Debito Fiscal
@@ -122,7 +140,6 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
             });
         }
         
-        // Asignar y actualizar
         detallesAsiento.forEach(detalle => {
             const detalleRef = doc(collection(db, "DetalleAsiento"));
             batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
@@ -154,12 +171,12 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
+    const percepcionesMap = await getRetencionesPagoMap(db); // Usa el mismo mapa si las cuentas son similares, o crear uno nuevo.
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
     const facturas = snap.docs;
     
-    // Fetch related providers to get their specific account
     const proveedorIds = [...new Set(facturas.map(f => f.data().proveedorId))];
     const proveedoresDocs = await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db);
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
@@ -170,6 +187,14 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
         const data = d.data();
         if (!detallesMap.has(data.compraId)) detallesMap.set(data.compraId, []);
         detallesMap.get(data.compraId)!.push(data);
+    });
+
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoCompra", "compraId", db);
+    const anexosMap = new Map<string, any[]>();
+    anexosDocs.forEach(d => {
+        const data = d.data();
+        if (!anexosMap.has(data.compraId)) anexosMap.set(data.compraId, []);
+        anexosMap.get(data.compraId)!.push(data);
     });
 
     for (const facturaDoc of facturas) {
@@ -190,7 +215,7 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
         detalles.forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: d.cuentaCodigo,
-                debe: d.cantidad * d.unitario,
+                debe: (d.cantidad * d.unitario) + d.exento,
                 haber: 0,
             });
         });
@@ -203,6 +228,15 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
                 haber: 0,
             });
         }
+        
+        // 4. Debe: Percepciones
+        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+            detallesAsiento.push({
+                cuentaCodigo: percepcionesMap.get(d.percepcionId)?.cuentaContable || '',
+                debe: d.importe,
+                haber: 0,
+            });
+        });
         
         detallesAsiento.forEach(detalle => {
             const detalleRef = doc(collection(db, "DetalleAsiento"));
@@ -474,21 +508,28 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
     for (const movDoc of snap.docs) {
         const movimiento = movDoc.data();
         const articulo = articulosMap.get(movimiento.articuloId);
-        if (!articulo) {
-            console.warn(`Artículo no encontrado para movimiento ${movDoc.id}, se omite.`);
+        
+        const costoTotal = movimiento.cantidad * movimiento.costoUnitario;
+        
+        // Use cuenta de resultado del artículo si existe, sino la del movimiento
+        const cuentaDebe = articulo?.cuentaContableResultado || movimiento.cuentaCodigo;
+        // Use cuenta de activo del artículo si existe, sino no se puede determinar la contrapartida
+        const cuentaHaber = articulo?.cuentaContableActivo;
+
+        if (!cuentaDebe || !cuentaHaber) {
+            console.warn(`No se pudieron determinar las cuentas para el movimiento ${movDoc.id}. Se omite.`);
             continue;
         }
 
         const asientoRef = doc(collection(db, "ComprobanteContable"));
-        const costoTotal = movimiento.cantidad * movimiento.costoUnitario;
 
-        // Debe: Cuenta de Resultado
+        // Debe: Cuenta de Resultado (Costo)
         const debeRef = doc(collection(db, "DetalleAsiento"));
-        batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: articulo.cuentaContableResultado, debe: costoTotal, haber: 0 });
+        batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0 });
 
-        // Haber: Cuenta de Activo
+        // Haber: Cuenta de Activo (Insumo consumido)
         const haberRef = doc(collection(db, "DetalleAsiento"));
-        batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: articulo.cuentaContableActivo, debe: 0, haber: costoTotal });
+        batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal });
 
         batch.set(asientoRef, {
             fecha: movimiento.fecha,
