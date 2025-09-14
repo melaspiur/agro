@@ -89,7 +89,7 @@ type ContabilizacionResult = {
 };
 
 
-async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ComprobanteVenta"),
         where("contabilizado", "==", false),
@@ -129,12 +129,14 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
-        const totalDeudaCliente = factura.totalComprobante;
+
+        const totalFactura = factura.totalComprobante;
+        const totalRetenciones = factura.totalRetenciones || 0;
         
-        // DEBE: Cuenta Cliente por el total que adeuda.
+        // DEBE: Cuenta Cliente por el neto a cobrar.
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalDeudaCliente,
+            debe: totalFactura,
             haber: 0,
         });
 
@@ -194,7 +196,7 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
     return { count: facturas.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarCompras(db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarCompras(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
      const q = query(
         collection(db, "ComprobanteCompra"),
         where("contabilizado", "==", false),
@@ -298,7 +300,7 @@ async function contabilizarCompras(db: Firestore, fechaHasta: Date, batch: Write
     return { count: facturas.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboPago"),
         where("contabilizado", "==", false),
@@ -346,10 +348,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
             haber: 0,
         });
         
-        // 2. Haber: Cuentas de Fondos y Retenciones
-        const totalFondos = (detallesMap.get(reciboDoc.id) || []).reduce((sum, d) => sum + Math.abs(d.importe), 0);
-        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
-
+        // 2. Haber: Cuentas de Fondos
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -358,6 +357,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
             });
         });
         
+        // 3. Haber: Cuentas de Retenciones
         (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -392,7 +392,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
     return { count: recibos.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboCobranza"),
         where("contabilizado", "==", false),
@@ -486,7 +486,7 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Wri
     return { count: recibos.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarTransacciones(db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarTransacciones(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboTransaccion"),
         where("contabilizado", "==", false),
@@ -546,7 +546,7 @@ async function contabilizarTransacciones(db: Firestore, fechaHasta: Date, batch:
     return { count: transacciones.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarOP(db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "MovimientoCostoOP"),
         where("contabilizado", "==", false),
@@ -620,9 +620,9 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
     const processSection = async (
         sec: Seccion,
-        contabilizarFn: (db: Firestore, fecha: Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>
+        contabilizarFn: (company: Company, db: Firestore, fecha: Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>
     ) => {
-        const result = await contabilizarFn(db, fechaHasta, mainBatch, nextNumero);
+        const result = await contabilizarFn(company, db, fechaHasta, mainBatch, nextNumero);
         totalContabilizado += result.count;
         nextNumero = result.nextNumero;
     };
@@ -728,5 +728,6 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
+
 
 
