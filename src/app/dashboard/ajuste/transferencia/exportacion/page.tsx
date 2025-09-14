@@ -8,6 +8,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useCompany } from '@/context/company-context';
+import { getFirebaseInstances } from '@/lib/firebase';
+import { collection, getDocs } from 'firebase/firestore';
+import { format } from 'date-fns';
 
 const tablasAnexas = [
   { id: 'accounts', label: 'Plan de Cuentas (Accounts)' },
@@ -43,6 +47,7 @@ const tablasMovimientos = [
 
 export default function ExportacionPage() {
   const { toast } = useToast();
+  const { company } = useCompany();
   const [selectedTablas, setSelectedTablas] = useState<Record<string, boolean>>({});
   const [selectedMovimientos, setSelectedMovimientos] = useState<Record<string, boolean>>({});
   const [isExporting, setIsExporting] = useState(false);
@@ -55,8 +60,8 @@ export default function ExportacionPage() {
     setSelectedMovimientos(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const areAllTablasSelected = Object.keys(selectedTablas).length === tablasAnexas.length && Object.values(selectedTablas).every(Boolean);
-  const areAllMovimientosSelected = Object.keys(selectedMovimientos).length === tablasMovimientos.length && Object.values(selectedMovimientos).every(Boolean);
+  const areAllTablasSelected = tablasAnexas.every(tabla => selectedTablas[tabla.id]);
+  const areAllMovimientosSelected = tablasMovimientos.every(mov => selectedMovimientos[mov.id]);
 
   const handleToggleAllTablas = () => {
     if (areAllTablasSelected) {
@@ -82,16 +87,57 @@ export default function ExportacionPage() {
     }
   };
   
-  const handleExport = () => {
-      setIsExporting(true);
-      toast({
-          title: "Funcionalidad en Desarrollo",
-          description: "La exportación de datos se implementará en una futura actualización.",
-      })
-      console.log("Tablas seleccionadas:", Object.keys(selectedTablas).filter(k => selectedTablas[k]));
-      console.log("Movimientos seleccionados:", Object.keys(selectedMovimientos).filter(k => selectedMovimientos[k]));
-      setIsExporting(false);
-  }
+  const handleExport = async () => {
+    if (!company) {
+        toast({ title: "Error", description: "No se ha seleccionado ninguna empresa.", variant: "destructive" });
+        return;
+    }
+
+    const collectionsToExport = [
+        ...Object.keys(selectedTablas).filter(k => selectedTablas[k]),
+        ...Object.keys(selectedMovimientos).filter(k => selectedMovimientos[k])
+            .flatMap(movId => [movId, ...(tablasMovimientos.find(m => m.id === movId)?.sub || [])]),
+    ];
+
+    if (collectionsToExport.length === 0) {
+        toast({ title: "Sin selección", description: "Por favor, seleccione al menos una tabla para exportar.", variant: "destructive" });
+        return;
+    }
+
+    setIsExporting(true);
+    toast({ title: "Iniciando Exportación", description: "Recopilando datos de las colecciones seleccionadas..." });
+
+    try {
+        const { db } = getFirebaseInstances(company);
+        const dataToExport: Record<string, any[]> = {};
+        
+        for (const collectionName of collectionsToExport) {
+            const querySnapshot = await getDocs(collection(db, collectionName));
+            dataToExport[collectionName] = querySnapshot.docs.map(doc => doc.data());
+            console.log(`Exported ${querySnapshot.size} documents from ${collectionName}`);
+        }
+        
+        const jsonString = JSON.stringify(dataToExport, null, 2);
+        const blob = new Blob([jsonString], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `export-adminlite-${format(new Date(), 'yyyy-MM-dd')}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        toast({ title: "Exportación Completa", description: "El archivo JSON ha sido descargado." });
+
+    } catch (error) {
+        console.error("Error exporting data:", error);
+        toast({ title: "Error de Exportación", description: "No se pudieron exportar los datos.", variant: "destructive" });
+    } finally {
+        setIsExporting(false);
+    }
+  };
+
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -153,7 +199,7 @@ export default function ExportacionPage() {
       </div>
       
       <div className="flex justify-end mt-4">
-        <Button onClick={handleExport} loading={isExporting} disabled={Object.keys(selectedTablas).length === 0 && Object.keys(selectedMovimientos).length === 0}>
+        <Button onClick={handleExport} loading={isExporting} disabled={Object.values(selectedTablas).every(v => !v) && Object.values(selectedMovimientos).every(v => !v)}>
             <Download className="mr-2 h-4 w-4" />
             Exportar Selección
         </Button>
