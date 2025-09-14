@@ -26,6 +26,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { PeriodoInput } from "@/components/periodo-input";
+import type { IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
 
 type ReportData = {
     fecha: Date;
@@ -41,6 +42,8 @@ const formSchema = z.object({
   periodo: z.string(),
   todosLosPeriodos: z.boolean().default(false),
   cuentaCodigo: z.string().min(1, "Debes seleccionar una cuenta contable."),
+  ajustarPorInflacion: z.boolean().default(false),
+  periodoAjuste: z.string().optional(),
 }).refine(data => {
     if (!data.todosLosPeriodos) {
         return /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodo);
@@ -49,7 +52,16 @@ const formSchema = z.object({
 }, {
     message: "El formato del período debe ser MM/AAAA",
     path: ["periodo"],
+}).refine(data => {
+    if (data.ajustarPorInflacion) {
+        return data.periodoAjuste && /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodoAjuste);
+    }
+    return true;
+}, {
+    message: "Debe seleccionar un período de ajuste válido.",
+    path: ["periodoAjuste"],
 });
+
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -69,6 +81,8 @@ export default function MayorPage() {
             periodo: format(new Date(), "MM/yyyy"),
             cuentaCodigo: "",
             todosLosPeriodos: false,
+            ajustarPorInflacion: false,
+            periodoAjuste: format(new Date(), "MM/yyyy"),
         },
     });
 
@@ -104,7 +118,31 @@ export default function MayorPage() {
         setSaldoAnterior(0);
         
         try {
-            // 1. Fetch all details for the account
+             // 1. Fetch inflation indices if adjustment is enabled
+            let indicesMap = new Map<string, number>();
+            if (data.ajustarPorInflacion) {
+                const indicesSnap = await getDocs(collection(db, "indicesAjuste"));
+                indicesSnap.forEach(doc => {
+                    const indiceData = doc.data() as IndiceAjuste;
+                    indicesMap.set(indiceData.periodo, indiceData.indice);
+                });
+            }
+
+            const getCoeficiente = (fechaMovimiento: Date): number => {
+                if (!data.ajustarPorInflacion || !data.periodoAjuste) return 1;
+
+                const periodoOrigen = format(fechaMovimiento, 'MM/yyyy');
+                const indiceOrigen = indicesMap.get(periodoOrigen);
+                const indiceDestino = indicesMap.get(data.periodoAjuste);
+
+                if (!indiceOrigen || !indiceDestino) {
+                    // toast({ title: "Advertencia", description: `Falta índice para el período ${periodoOrigen} o ${data.periodoAjuste}. No se ajustará este movimiento.`});
+                    return 1;
+                }
+                return indiceDestino / indiceOrigen;
+            };
+
+            // 2. Fetch all details for the account
             const detailQuery = query(collection(db, "DetalleAsiento"), where("cuentaCodigo", "==", data.cuentaCodigo));
             const detailSnapshot = await getDocs(detailQuery);
             
@@ -114,26 +152,31 @@ export default function MayorPage() {
                 return;
             }
 
-            // 2. Get comprobante IDs and fetch them
+            // 3. Get comprobante IDs and fetch them
             const comprobanteIds = [...new Set(detailSnapshot.docs.map(doc => doc.data().comprobanteContableId))];
             const comprobantesDocs = await fetchDocsInBatches(comprobanteIds, "ComprobanteContable", documentId(), db);
             const comprobantesMap = new Map(comprobantesDocs.map(doc => [doc.id, doc.data()]));
 
-            // 3. Join details with headers
+            // 4. Join details with headers
             const allMovements = detailSnapshot.docs.map(doc => {
                 const detalle = doc.data();
                 const comprobante = comprobantesMap.get(detalle.comprobanteContableId);
+                const fecha = (comprobante?.fecha as Timestamp)?.toDate();
+                if (!fecha) return null;
+
+                const coeficiente = getCoeficiente(fecha);
+
                 return {
-                    fecha: (comprobante?.fecha as Timestamp)?.toDate(),
+                    fecha: fecha,
                     comprobanteNumero: comprobante?.numero,
                     comprobanteTipo: comprobante?.tipo,
                     descripcion: comprobante?.descripcion,
-                    debe: detalle.debe,
-                    haber: detalle.haber,
+                    debe: (detalle.debe || 0) * coeficiente,
+                    haber: (detalle.haber || 0) * coeficiente,
                 };
-            }).filter(mov => mov.fecha); // Filter out movements without a valid date
+            }).filter(Boolean) as Omit<ReportData, 'saldo'>[];
 
-            // 4. Calculate initial balance and filter for the period
+            // 5. Calculate initial balance and filter for the period
             let saldoAcumulado = 0;
             let movementsInPeriod: Omit<ReportData, 'saldo'>[] = [];
             
@@ -150,7 +193,7 @@ export default function MayorPage() {
             
             setSaldoAnterior(saldoAcumulado);
             
-            // 5. Sort and calculate running balance for the final report
+            // 6. Sort and calculate running balance for the final report
             const sortedData = movementsInPeriod.sort((a,b) => a.fecha.getTime() - b.fecha.getTime());
             
             const finalList = sortedData.map(item => {
@@ -229,6 +272,7 @@ export default function MayorPage() {
     };
 
     const watchTodosLosPeriodos = form.watch("todosLosPeriodos");
+    const watchAjustar = form.watch("ajustarPorInflacion");
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -240,10 +284,16 @@ export default function MayorPage() {
                 <CardHeader>
                     <CardTitle>Generar Informe</CardTitle>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-end">
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
                     <FormField control={form.control} name="cuentaCodigo" render={({ field }) => (<FormItem><FormLabel>Cuenta Contable</FormLabel><FormControl><Combobox options={cuentas} value={field.value} onChange={field.onChange} placeholder="Seleccione una cuenta..." notfoundtext="No se encontró la cuenta." disabled={loadingCuentas} /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="periodo" render={({ field }) => (<FormItem><FormLabel>Período</FormLabel><FormControl><PeriodoInput value={field.value} onChange={field.onChange} disabled={watchTodosLosPeriodos} /></FormControl><FormMessage /></FormItem>)} />
-                    <FormField control={form.control} name="todosLosPeriodos" render={({ field }) => (<FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 h-10"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><div className="space-y-1 leading-none"><FormLabel>Incluir todos los períodos</FormLabel></div></FormItem>)} />
+                    <div className="flex flex-col gap-2 pt-2">
+                        <FormField control={form.control} name="todosLosPeriodos" render={({ field }) => (<FormItem className="flex flex-row items-center space-x-3 space-y-0 h-10"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><FormLabel>Incluir todos los períodos</FormLabel></FormItem>)} />
+                         <FormField control={form.control} name="ajustarPorInflacion" render={({ field }) => (<FormItem className="flex flex-row items-center space-x-3 space-y-0 h-10"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><FormLabel>Ajustar por Inflación</FormLabel></FormItem>)} />
+                    </div>
+                     {watchAjustar && (
+                        <FormField control={form.control} name="periodoAjuste" render={({ field }) => (<FormItem><FormLabel>Ajustar al Período</FormLabel><FormControl><PeriodoInput value={field.value || ""} onChange={field.onChange} required /></FormControl><FormMessage /></FormItem>)} />
+                    )}
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" loading={loading}>Generar Informe</Button>
@@ -257,6 +307,7 @@ export default function MayorPage() {
             <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>
                     Mayor Contable - Período {form.watch('todosLosPeriodos') ? 'Todos' : form.watch('periodo')}
+                    {form.watch('ajustarPorInflacion') && ` (Ajustado a ${form.watch('periodoAjuste')})`}
                 </CardTitle>
                 <div className="flex gap-2">
                     <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0 && saldoAnterior === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>
@@ -311,5 +362,3 @@ export default function MayorPage() {
     </div>
   );
 }
-
-    

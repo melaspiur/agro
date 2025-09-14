@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -9,9 +10,10 @@ interface PeriodoInputProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  required?: boolean;
 }
 
-export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, disabled }) => {
+export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, disabled, required = false }) => {
     
     const getInitialState = (val: string): [string, string] => {
         if (val && /^(0[1-9]|1[0-2])\/\d{4}$/.test(val)) {
@@ -99,6 +101,7 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
             onBlur={handleMesBlur}
             placeholder="MM"
             disabled={disabled}
+            required={required}
             className="w-12 border-none bg-transparent p-0 text-center shadow-none focus-visible:ring-0"
             maxLength={2}
         />
@@ -113,6 +116,7 @@ export const PeriodoInput: React.FC<PeriodoInputProps> = ({ value, onChange, dis
             onBlur={handleAnoBlur}
             placeholder="AAAA"
             disabled={disabled}
+            required={required}
             className="flex-1 border-none bg-transparent p-0 text-center shadow-none focus-visible:ring-0"
             maxLength={4}
         />
