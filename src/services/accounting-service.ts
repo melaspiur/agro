@@ -16,9 +16,8 @@ async function getNextAsientoNumero(db: Firestore): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
     const docSnap = await getDoc(configDocRef);
 
-    let lastManual = 0;
     if (docSnap.exists()) {
-        lastManual = docSnap.data().ultimoAsientoContable || 0;
+        const lastManual = docSnap.data().ultimoAsientoContable || 0;
     }
     
     // Asientos automaticos should start from 1000.
@@ -101,6 +100,14 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const data = d.data();
         if (!detallesMap.has(data.ventaId)) detallesMap.set(data.ventaId, []);
         detallesMap.get(data.ventaId)!.push(data);
+    });
+
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
+    const anexosMap = new Map<string, any[]>();
+    anexosDocs.forEach(d => {
+        const data = d.data();
+        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
+        anexosMap.get(data.ventaId)!.push(data);
     });
 
     for (const facturaDoc of facturas) {
@@ -322,7 +329,6 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
         });
         
         // 3. Haber: Cuentas de Retenciones
-        let totalRetenciones = 0;
         (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -331,16 +337,9 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
                     debe: 0,
                     haber: r.importe,
                 });
-                totalRetenciones += r.importe;
             }
         });
-
-        // Ajuste el debe del proveedor
-        const debeProveedor = detallesAsiento.find(d => d.debe > 0 && d.cuentaCodigo === (proveedor?.cuentaContable || config.cuentaContableProveedores));
-        if (debeProveedor) {
-            debeProveedor.debe = recibo.total - totalRetenciones;
-        }
-
+        
         detallesAsiento.forEach(detalle => {
              if(detalle.cuentaCodigo) {
                 const detalleRef = doc(collection(db, "DetalleAsiento"));
@@ -384,12 +383,12 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Wri
     const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "reciboId", db);
+    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "comprobanteFondoId", db);
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
-        if (!detallesMap.has(data.reciboId)) detallesMap.set(data.reciboId, []);
-        detallesMap.get(data.reciboId)!.push(data);
+        if (!detallesMap.has(data.comprobanteFondoId)) detallesMap.set(data.comprobanteFondoId, []);
+        detallesMap.get(data.comprobanteFondoId)!.push(data);
     });
     
     const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId", db);
@@ -593,9 +592,9 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     ) => {
         if (seccion === sec || seccion === 'todas') {
             const result = await contabilizarFn(db, fechaHasta, batch, nextNumero);
-            batch = result.batch;
-            nextNumero = result.nextNumero;
             totalContabilizado += result.count;
+            nextNumero = result.nextNumero;
+            // No need to re-assign batch, as it's mutable
         }
     };
 
