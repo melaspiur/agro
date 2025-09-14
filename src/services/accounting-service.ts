@@ -115,14 +115,14 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total del comprobante
+        // DEBE: Cuenta Cliente por el total que adeuda (neto de retenciones)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
             haber: 0,
         });
         
-        // DEBE: Retenciones sufridas
+        // DEBE: Retenciones sufridas (crédito a nuestro favor)
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -323,7 +323,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Proveedor por el total del recibo
+        // 1. Debe: Cuenta Proveedor por el total de la deuda que se cancela
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
@@ -339,7 +339,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
             });
         });
         
-        // 3. Haber: Cuentas de Retenciones
+        // 3. Haber: Cuentas de Retenciones a Pagar
         (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -416,7 +416,7 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Wri
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // 1. Haber: Cuenta Cliente por el total del recibo
+        // 1. Haber: Cuenta Cliente por el total que se cancela
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: 0,
