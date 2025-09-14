@@ -171,6 +171,14 @@ const menuItems = [
         href: "/dashboard/finance/medios-financieros",
         label: "Medios Financieros",
       },
+       {
+        label: "Transacciones Financieras",
+        href: "/dashboard/finance/transacciones",
+        subItems: [
+          { href: "/dashboard/finance/transacciones/nuevo", label: "Nueva Transacción" },
+          { href: "/dashboard/finance/transacciones/modificar", label: "Modificar Transacción" },
+        ]
+      },
       { href: "/dashboard/finance/movimientos", label: "Listado de Movimientos" },
       { href: "/dashboard/finance/varios", label: "Varios" },
     ],
