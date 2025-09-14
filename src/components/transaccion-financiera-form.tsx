@@ -234,7 +234,7 @@ export function TransaccionFinancieraForm() {
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div className="grid grid-cols-1 gap-6">
             {renderDetalles('entradas', entradaFields, appendEntrada, removeEntrada)}
             {renderDetalles('salidas', salidaFields, appendSalida, removeSalida)}
         </div>
