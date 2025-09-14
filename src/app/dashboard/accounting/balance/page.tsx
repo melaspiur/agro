@@ -25,6 +25,10 @@ import { cn } from "@/lib/utils";
 import type { Account } from "@/components/account-form-dialog";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
+import { Checkbox } from "@/components/ui/checkbox";
+import { PeriodoInput } from "@/components/periodo-input";
+import type { IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
+
 
 type BalanceData = {
     cuentaCodigo: string;
@@ -38,10 +42,21 @@ type BalanceData = {
 const formSchema = z.object({
   fechaDesde: z.date({ required_error: "La fecha 'desde' es requerida." }),
   fechaHasta: z.date({ required_error: "La fecha 'hasta' es requerida." }),
+  ajustarPorInflacion: z.boolean().default(false),
+  periodoAjuste: z.string().optional(),
 }).refine(data => data.fechaHasta >= data.fechaDesde, {
     message: "La fecha 'hasta' debe ser posterior o igual a la fecha 'desde'.",
     path: ["fechaHasta"],
+}).refine(data => {
+    if (data.ajustarPorInflacion) {
+        return data.periodoAjuste && /^(0[1-9]|1[0-2])\/\d{4}$/.test(data.periodoAjuste);
+    }
+    return true;
+}, {
+    message: "Debe seleccionar un período de ajuste válido.",
+    path: ["periodoAjuste"],
 });
+
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -57,6 +72,8 @@ export default function BalancePage() {
         defaultValues: {
             fechaDesde: new Date(),
             fechaHasta: new Date(),
+            ajustarPorInflacion: false,
+            periodoAjuste: format(new Date(), "MM/yyyy"),
         },
     });
 
@@ -69,6 +86,29 @@ export default function BalancePage() {
         setReportData([]);
         
         try {
+            // 1. Fetch inflation indices if adjustment is enabled
+            let indicesMap = new Map<string, number>();
+            if (data.ajustarPorInflacion) {
+                const indicesSnap = await getDocs(collection(db, "indicesAjuste"));
+                indicesSnap.forEach(doc => {
+                    const indiceData = doc.data() as IndiceAjuste;
+                    indicesMap.set(indiceData.periodo, indiceData.indice);
+                });
+            }
+
+            const getCoeficiente = (fechaMovimiento: Date): number => {
+                if (!data.ajustarPorInflacion || !data.periodoAjuste) return 1;
+
+                const periodoOrigen = format(fechaMovimiento, 'MM/yyyy');
+                const indiceOrigen = indicesMap.get(periodoOrigen);
+                const indiceDestino = indicesMap.get(data.periodoAjuste);
+
+                if (!indiceOrigen || !indiceDestino) {
+                    return 1;
+                }
+                return indiceDestino / indiceOrigen;
+            };
+
             const [accountsSnap, detallesSnap, comprobantesSnap] = await Promise.all([
                 getDocs(query(collection(db, "accounts"), orderBy("codigo"))),
                 getDocs(collection(db, "DetalleAsiento")),
@@ -89,11 +129,12 @@ export default function BalancePage() {
                 }
 
                 if (fecha) {
+                    const coeficiente = getCoeficiente(fecha);
                     if (fecha < data.fechaDesde) {
-                        saldos[detalle.cuentaCodigo].saldoInicial += detalle.debe - detalle.haber;
+                        saldos[detalle.cuentaCodigo].saldoInicial += (detalle.debe - detalle.haber) * coeficiente;
                     } else if (fecha >= data.fechaDesde && fecha <= data.fechaHasta) {
-                        saldos[detalle.cuentaCodigo].debe += detalle.debe;
-                        saldos[detalle.cuentaCodigo].haber += detalle.haber;
+                        saldos[detalle.cuentaCodigo].debe += detalle.debe * coeficiente;
+                        saldos[detalle.cuentaCodigo].haber += detalle.haber * coeficiente;
                     }
                 }
             });
@@ -189,6 +230,8 @@ export default function BalancePage() {
         XLSX.writeFile(workbook, `balance-${format(fechaDesde, 'yyyyMMdd')}-${format(fechaHasta, 'yyyyMMdd')}.xlsx`);
     };
 
+    const watchAjustar = form.watch("ajustarPorInflacion");
+
     return (
         <div className="flex flex-1 flex-col gap-4">
             <h1 className="text-3xl font-bold tracking-tight">Balance Contable</h1>
@@ -197,9 +240,15 @@ export default function BalancePage() {
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)}>
                         <CardHeader><CardTitle>Generar Balance Contable</CardTitle></CardHeader>
-                        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                        <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-6 items-end">
                              <FormField control={form.control} name="fechaDesde" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha Desde</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                              <FormField control={form.control} name="fechaHasta" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha Hasta</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
+                              <div className="flex flex-col gap-2 pt-2">
+                                <FormField control={form.control} name="ajustarPorInflacion" render={({ field }) => (<FormItem className="flex flex-row items-center space-x-3 space-y-0 h-10"><FormControl><Checkbox checked={field.value} onCheckedChange={field.onChange} /></FormControl><FormLabel>Ajustar por Inflación</FormLabel></FormItem>)} />
+                            </div>
+                            {watchAjustar && (
+                                <FormField control={form.control} name="periodoAjuste" render={({ field }) => (<FormItem><FormLabel>Ajustar al Período</FormLabel><FormControl><PeriodoInput value={field.value || ""} onChange={field.onChange} required /></FormControl><FormMessage /></FormItem>)} />
+                            )}
                         </CardContent>
                         <CardFooter>
                             <Button type="submit" loading={loading}>Generar Balance Contable</Button>
@@ -211,7 +260,12 @@ export default function BalancePage() {
             {showReport && (
                  <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
-                        <CardTitle>Balance del {format(form.getValues('fechaDesde'), 'dd/MM/yyyy')} al {format(form.getValues('fechaHasta'), 'dd/MM/yyyy')}</CardTitle>
+                        <div>
+                            <CardTitle>Balance del {format(form.getValues('fechaDesde'), 'dd/MM/yyyy')} al {format(form.getValues('fechaHasta'), 'dd/MM/yyyy')}</CardTitle>
+                             {form.watch('ajustarPorInflacion') && (
+                                <p className="text-sm text-muted-foreground mt-1">Ajustado por inflación al período {form.watch('periodoAjuste')}</p>
+                            )}
+                        </div>
                         <div className="flex gap-2">
                             <Button onClick={handleExportPDF} variant="outline" size="sm" disabled={reportData.length === 0}><FileText className="mr-2 h-4 w-4" />PDF</Button>
                             <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={reportData.length === 0}><FileDown className="mr-2 h-4 w-4" />Excel</Button>
