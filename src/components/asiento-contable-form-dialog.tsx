@@ -115,9 +115,9 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
         ]);
         
         if (configSnap.exists()) {
-            initialNumero = (configSnap.data().ultimoAsientoContable || 1000) + 1;
+            initialNumero = (configSnap.data().ultimoAsientoContable || 0) + 1;
         } else {
-             initialNumero = 1001; // Fallback
+             initialNumero = 1; // Fallback
         }
 
         const accountsList = accountsSnap.docs

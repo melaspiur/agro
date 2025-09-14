@@ -13,7 +13,8 @@ import Loader from "@/components/loader";
 import { useCompany } from "@/context/company-context";
 
 const CONFIG_DOC_ID = "numeracion";
-const MIN_ASIENTO_VALUE = 1000;
+const MIN_ASIENTO_VALUE = 0;
+const MAX_ASIENTO_VALUE = 999;
 const MIN_RECIBO_VALUE = 0;
 
 
@@ -64,13 +65,13 @@ export default function ReciboPage() {
     if (!company) return;
 
     // Final validation before saving
-    if (ultimoAsientoContable < MIN_ASIENTO_VALUE) {
+    if (ultimoAsientoContable < MIN_ASIENTO_VALUE || ultimoAsientoContable > MAX_ASIENTO_VALUE) {
         toast({
             title: "Error de Validación",
-            description: `El último asiento contable no puede ser inferior a ${MIN_ASIENTO_VALUE}.`,
+            description: `El último asiento contable debe estar entre ${MIN_ASIENTO_VALUE} y ${MAX_ASIENTO_VALUE}.`,
             variant: "destructive",
         });
-        setUltimoAsientoContable(MIN_ASIENTO_VALUE);
+        setUltimoAsientoContable(Math.max(MIN_ASIENTO_VALUE, Math.min(ultimoAsientoContable, MAX_ASIENTO_VALUE)));
         return;
     }
      if (ultimoReciboCompra < MIN_RECIBO_VALUE || ultimoReciboVenta < MIN_RECIBO_VALUE || ultimoTransaccionFinanciera < MIN_RECIBO_VALUE) {
@@ -118,9 +119,18 @@ export default function ReciboPage() {
     setter(numValue);
   }
 
-  const handleBlur = (setter: React.Dispatch<React.SetStateAction<number>>, value: number, minValue: number) => {
-      if (value < minValue) {
-          setter(minValue);
+  const handleAsientoBlur = () => {
+    const value = ultimoAsientoContable;
+    if (value < MIN_ASIENTO_VALUE) {
+        setUltimoAsientoContable(MIN_ASIENTO_VALUE);
+    } else if (value > MAX_ASIENTO_VALUE) {
+        setUltimoAsientoContable(MAX_ASIENTO_VALUE);
+    }
+  }
+  
+  const handleReciboBlur = (setter: React.Dispatch<React.SetStateAction<number>>, value: number) => {
+      if (value < MIN_RECIBO_VALUE) {
+          setter(MIN_RECIBO_VALUE);
       }
   }
 
@@ -144,7 +154,7 @@ export default function ReciboPage() {
         <CardHeader>
           <CardTitle>Configuración de Numeración</CardTitle>
           <CardDescription>
-            Actualiza el número del último comprobante emitido. El valor para asientos no puede ser inferior a {MIN_ASIENTO_VALUE} y para los demás no puede ser negativo.
+            Actualiza el número del último comprobante emitido. Asientos manuales: 0-999. Demás comprobantes no pueden ser negativos.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -155,7 +165,7 @@ export default function ReciboPage() {
               type="number"
               value={ultimoReciboCompra}
               onChange={(e) => handleInputChange(setUltimoReciboCompra, e.target.value)}
-              onBlur={() => handleBlur(setUltimoReciboCompra, ultimoReciboCompra, MIN_RECIBO_VALUE)}
+              onBlur={() => handleReciboBlur(setUltimoReciboCompra, ultimoReciboCompra)}
               min={MIN_RECIBO_VALUE}
               className="font-mono"
             />
@@ -167,20 +177,21 @@ export default function ReciboPage() {
               type="number"
               value={ultimoReciboVenta}
               onChange={(e) => handleInputChange(setUltimoReciboVenta, e.target.value)}
-               onBlur={() => handleBlur(setUltimoReciboVenta, ultimoReciboVenta, MIN_RECIBO_VALUE)}
+               onBlur={() => handleReciboBlur(setUltimoReciboVenta, ultimoReciboVenta)}
               min={MIN_RECIBO_VALUE}
               className="font-mono"
             />
           </div>
            <div className="space-y-2">
-            <Label htmlFor="asiento-contable">Último Asiento Contable</Label>
+            <Label htmlFor="asiento-contable">Último Asiento Contable (Manual)</Label>
             <Input
               id="asiento-contable"
               type="number"
               value={ultimoAsientoContable}
               onChange={(e) => handleInputChange(setUltimoAsientoContable, e.target.value)}
-              onBlur={() => handleBlur(setUltimoAsientoContable, ultimoAsientoContable, MIN_ASIENTO_VALUE)}
+              onBlur={handleAsientoBlur}
               min={MIN_ASIENTO_VALUE}
+              max={MAX_ASIENTO_VALUE}
               className="font-mono"
             />
           </div>
@@ -191,7 +202,7 @@ export default function ReciboPage() {
               type="number"
               value={ultimoTransaccionFinanciera}
               onChange={(e) => handleInputChange(setUltimoTransaccionFinanciera, e.target.value)}
-              onBlur={() => handleBlur(setUltimoTransaccionFinanciera, ultimoTransaccionFinanciera, MIN_RECIBO_VALUE)}
+              onBlur={() => handleReciboBlur(setUltimoTransaccionFinanciera, ultimoTransaccionFinanciera)}
               min={MIN_RECIBO_VALUE}
               className="font-mono"
             />
