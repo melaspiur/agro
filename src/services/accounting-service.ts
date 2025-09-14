@@ -6,11 +6,24 @@ import { getFirebaseInstances } from '@/lib/firebase';
 import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
+import type { Company } from '@/lib/company-config';
+import { COMPANY_CATALOG_CONFIG } from '@/context/company-context';
 import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
+
+async function getCompanyConfigById(companyId: string): Promise<Company> {
+    const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+    const companyDocRef = doc(db, "companies_config", companyId);
+    const docSnap = await getDoc(companyDocRef);
+    if (!docSnap.exists()) {
+        throw new Error(`Configuration for company ID "${companyId}" not found in catalog.`);
+    }
+    return docSnap.data() as Company;
+}
+
 
 async function getNextAsientoNumero(db: Firestore): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
@@ -117,12 +130,10 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        const totalDeudaCliente = factura.totalComprobante;
-
         // DEBE: Cuenta Cliente por el total del comprobante
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalDeudaCliente,
+            debe: factura.totalComprobante,
             haber: 0,
         });
 
@@ -432,7 +443,7 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Wri
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.importe,
                 haber: 0,
-                descripcion: d.numeroCheque ? `Cheque N° ${d.numeroCheque} - Banco ${d.banco || ''}`: undefined,
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}`: undefined,
             });
         });
         
@@ -594,7 +605,9 @@ async function contabilizarOP(db: Firestore, fechaHasta: Date, batch: WriteBatch
 // --- FUNCION PRINCIPAL ---
 
 export async function contabilizarSeccion(seccion: Seccion, periodo: string, companyId: string) {
-    const { db } = getFirebaseInstances({ id: companyId } as any);
+    const company = await getCompanyConfigById(companyId);
+    const { db } = getFirebaseInstances(company);
+
     const fechaHasta = lastDayOfMonth(parse(periodo, 'MM/yyyy', new Date()));
 
     let totalContabilizado = 0;
@@ -636,7 +649,8 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 }
 
 export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: string, companyId: string) {
-    const { db } = getFirebaseInstances({ id: companyId } as any);
+    const company = await getCompanyConfigById(companyId);
+    const { db } = getFirebaseInstances(company);
 
     const tipoAsientoMap = {
         compras: 'Compra',
@@ -710,3 +724,4 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
+
