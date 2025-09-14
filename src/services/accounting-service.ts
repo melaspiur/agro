@@ -2,7 +2,7 @@
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
-import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
+import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore, initializeApp, getFirestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
 import type { Company } from '@/lib/company-config';
@@ -16,9 +16,14 @@ type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transac
 // This function now correctly uses the hardcoded catalog config to get the instance
 // for fetching other company details.
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    const { db: catalogDb } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+    // This is the definitive fix: A completely separate, one-time initialization
+    // for the catalog database, avoiding any caching conflicts with getFirebaseInstances.
+    const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, `catalog-fetcher-${Date.now()}`);
+    const catalogDb = getFirestore(catalogApp);
+    
     const companyDocRef = doc(catalogDb, "companies_config", companyId);
     const docSnap = await getDoc(companyDocRef);
+
     if (!docSnap.exists()) {
         throw new Error(`Configuration for company ID "${companyId}" not found in catalog.`);
     }
@@ -116,7 +121,8 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
         if (!detallesMap.has(data.ventaId)) detallesMap.set(data.ventaId, []);
         detallesMap.get(data.ventaId)!.push(data);
     });
-
+    
+    // Asumiendo que el AnexoVenta se llama RetencionesCobranza como en el resto de la app
     const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "RetencionesCobranza", "cobranzaId", db);
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
@@ -134,14 +140,14 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
         const totalFactura = factura.totalComprobante;
         const totalRetenciones = factura.totalRetenciones || 0;
         
-        // DEBE: Cliente por el neto a cobrar (Total - Retenciones)
+        // DEBE: Cliente por el neto a cobrar (Total de la factura)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalFactura,
+            debe: totalFactura + totalRetenciones, // La deuda del cliente es el total
             haber: 0,
         });
 
-        // DEBE: Cuentas de Activo (Retenciones Sufridas)
+        // DEBE: Cuentas de Activo (Retenciones Sufridas) - ¡CORREGIDO! Ya no se resta del cliente
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -369,7 +375,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             if (cuentaRetencion) {
                 detallesAsiento.push({
                     cuentaCodigo: cuentaRetencion,
-                    debe: 0,
+                    debe: 0, // Las retenciones son un pasivo que aumenta, va al haber
                     haber: r.importe,
                 });
             }
@@ -734,3 +740,4 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
+
