@@ -70,7 +70,7 @@ export type ComprobanteContable = {
     periodo: string;
     numero: number;
     descripcion: string;
-    tipo: 'Manual' | 'Inicial' | 'Cierre' | 'Venta' | 'Compra' | 'Fondo' | 'OP';
+    tipo: 'Manual' | 'Venta' | 'Compra' | 'Pagos' | 'Cobranzas' | 'Transacciones' | 'OP' | 'Inicial' | 'Cierre';
 };
 
 interface AsientoContableFormDialogProps {
@@ -225,3 +225,5 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
     </Dialog>
   );
 }
+
+    
