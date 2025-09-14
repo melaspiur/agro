@@ -54,6 +54,30 @@ export default function ExportacionPage() {
   const handleMovimientoChange = (id: string) => {
     setSelectedMovimientos(prev => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const handleSelectAllTablas = (select: boolean) => {
+      if (!select) {
+        setSelectedTablas({});
+        return;
+      }
+      const allSelected = tablasAnexas.reduce((acc, tabla) => {
+          acc[tabla.id] = true;
+          return acc;
+      }, {} as Record<string, boolean>);
+      setSelectedTablas(allSelected);
+  }
+
+  const handleSelectAllMovimientos = (select: boolean) => {
+      if (!select) {
+        setSelectedMovimientos({});
+        return;
+      }
+       const allSelected = tablasMovimientos.reduce((acc, mov) => {
+          acc[mov.id] = true;
+          return acc;
+      }, {} as Record<string, boolean>);
+      setSelectedMovimientos(allSelected);
+  }
   
   const handleExport = () => {
       setIsExporting(true);
@@ -76,7 +100,13 @@ export default function ExportacionPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
         <Card>
           <CardHeader>
-            <CardTitle>Tablas Anexas</CardTitle>
+            <div className="flex justify-between items-center">
+              <CardTitle>Tablas Anexas</CardTitle>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllTablas(true)}>Seleccionar Todos</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllTablas(false)}>Deseleccionar Todos</Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
             {tablasAnexas.map(tabla => (
@@ -96,7 +126,13 @@ export default function ExportacionPage() {
         
         <Card>
           <CardHeader>
-            <CardTitle>Movimientos</CardTitle>
+             <div className="flex justify-between items-center">
+                <CardTitle>Movimientos</CardTitle>
+                <div className="flex gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllMovimientos(true)}>Seleccionar Todos</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllMovimientos(false)}>Deseleccionar Todos</Button>
+                </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             {tablasMovimientos.map(grupo => (
@@ -124,3 +160,4 @@ export default function ExportacionPage() {
     </div>
   );
 }
+
