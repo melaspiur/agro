@@ -60,6 +60,7 @@ const menuItems = [
       { href: "/dashboard/accounting/asientos", label: "Asientos" },
       { href: "/dashboard/accounting/mayor", label: "Mayor Contable" },
       { href: "/dashboard/accounting/balance", label: "Balance Contable" },
+      { href: "/dashboard/accounting/contabilizar", label: "Contabilizar Secciones" },
       {
         label: "Tablas Contables",
         href: "/dashboard/accounting/tablas-contables",
