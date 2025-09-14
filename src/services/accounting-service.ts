@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -32,8 +31,7 @@ async function getNextAsientoNumero(db: any): Promise<number> {
 
     const lastAuto = lastAutoSnap.empty ? 999 : lastAutoSnap.docs[0].data().numero;
 
-    // Use the highest number between manual and automatic as the base.
-    return Math.max(lastAuto, lastManual, 999) + 1;
+    return Math.max(lastAuto, 999) + 1;
 }
 
 async function getImputacionesConfig(db: any) {
@@ -82,6 +80,7 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
+    const retencionesMap = await getRetencionesVentaMap(db);
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
@@ -99,18 +98,38 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         detallesMap.get(data.ventaId)!.push(data);
     });
 
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
+    const anexosMap = new Map<string, any[]>();
+    anexosDocs.forEach(d => {
+        const data = d.data();
+        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
+        anexosMap.get(data.ventaId)!.push(data);
+    });
+
+
     for (const facturaDoc of facturas) {
         const factura = facturaDoc.data();
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total de la factura
-        const totalDeudaCliente = factura.totalComprobante + factura.totalRetenciones;
+        // DEBE: Cuenta Cliente por el total del comprobante (lo que el cliente debe)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalDeudaCliente,
+            debe: factura.totalComprobante,
             haber: 0,
+        });
+        
+        // DEBE: Retenciones sufridas
+        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+             const cuentaRetencion = retencionesMap.get(d.retencionId)?.cuentaContable || '';
+             if (cuentaRetencion) {
+                detallesAsiento.push({
+                    cuentaCodigo: cuentaRetencion,
+                    debe: d.importe,
+                    haber: 0,
+                });
+             }
         });
 
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
@@ -126,7 +145,7 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         // HABER: IVA Débito Fiscal
         if(factura.totalIva > 0) {
             detallesAsiento.push({
-                cuentaCodigo: '20200100', // TODO: Hardcoded IVA Debito Fiscal
+                cuentaCodigo: '20200100', // IVA Debito Fiscal
                 debe: 0,
                 haber: factura.totalIva,
             });
@@ -225,11 +244,14 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
         
         // 4. Debe: Percepciones
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
-            detallesAsiento.push({
-                cuentaCodigo: percepcionesMap.get(d.percepcionId)?.cuentaContable || '',
-                debe: d.importe,
-                haber: 0,
-            });
+            const cuentaPercepcion = percepcionesMap.get(d.percepcionId)?.cuentaContable || '';
+            if (cuentaPercepcion) {
+                detallesAsiento.push({
+                    cuentaCodigo: cuentaPercepcion,
+                    debe: d.importe,
+                    haber: 0,
+                });
+            }
         });
         
         detallesAsiento.forEach(detalle => {
@@ -388,7 +410,7 @@ async function contabilizarCobranzas(db: any, fechaHasta: Date) {
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Haber: Cuenta Cliente
+        // 1. Haber: Cuenta Cliente por el total del recibo
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: 0,
