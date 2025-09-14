@@ -46,7 +46,7 @@ async function getImputacionesConfig(db: any) {
 
 async function getArticulosMap(db: any): Promise<Map<string, Articulo>> {
     const snap = await getDocs(collection(db, "articulos"));
-    return new Map(snap.docs.map(d => [d.id, d.data() as Articulo]));
+    return new Map(snap.docs.map(d => [d.id, {id: d.id, ...d.data()} as Articulo]));
 }
 
 async function getMediosMap(db: any): Promise<Map<string, { cuentaContable: string }>> {
@@ -82,13 +82,14 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
+    const retencionesVentaMap = await getRetencionesVentaMap(db);
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
     const facturas = snap.docs;
     
     const clienteIds = [...new Set(facturas.map(f => f.data().clienteId))];
-    const clientesDocs = await fetchDocsInBatches(clienteIds, "clientes", documentId(), db);
+    const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
     const detallesDocs = await fetchDocsInBatches(facturas.map(f => f.id), "DetalleVenta", "ventaId", db);
@@ -99,18 +100,41 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         detallesMap.get(data.ventaId)!.push(data);
     });
 
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
+    const anexosMap = new Map<string, any[]>();
+    anexosDocs.forEach(d => {
+        const data = d.data();
+        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
+        anexosMap.get(data.ventaId)!.push(data);
+    });
+
+
     for (const facturaDoc of facturas) {
         const factura = facturaDoc.data();
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total del comprobante
+        // DEBE: Cuenta Cliente por el neto que debe pagar
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
             haber: 0,
         });
+
+        // DEBE: Retenciones sufridas
+        const retenciones = anexosMap.get(facturaDoc.id) || [];
+        retenciones.forEach(ret => {
+            const cuentaRetencion = retencionesVentaMap.get(ret.retencionId)?.cuentaContable;
+            if (cuentaRetencion) {
+                detallesAsiento.push({
+                    cuentaCodigo: cuentaRetencion,
+                    debe: ret.importe,
+                    haber: 0,
+                });
+            }
+        });
+
 
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
@@ -171,7 +195,7 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
     const facturas = snap.docs;
     
     const proveedorIds = [...new Set(facturas.map(f => f.data().proveedorId))];
-    const proveedoresDocs = await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db);
+    const proveedoresDocs = proveedorIds.length > 0 ? await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db) : [];
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
 
     const detallesDocs = await fetchDocsInBatches(facturas.map(f => f.id), "DetalleCompra", "compraId", db);
@@ -362,7 +386,7 @@ async function contabilizarCobranzas(db: any, fechaHasta: Date) {
     const recibos = snap.docs;
     
     const clienteIds = [...new Set(recibos.map(r => r.data().clienteId))];
-    const clientesDocs = await fetchDocsInBatches(clienteIds, "clientes", documentId(), db);
+    const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
     const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "reciboId", db);
@@ -520,8 +544,10 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
             cuentaDebe = articulo?.cuentaContable;
             cuentaHaber = articulo?.cuentaContableActivo;
         } else {
+            // If it's a cost without an article (e.g., a service)
             cuentaDebe = movimiento.cuentaCodigo;
-            const config = await getImputacionesConfig(db);
+            // The credit goes against the provider, assuming it's an un-invoiced cost
+             const config = await getImputacionesConfig(db);
             cuentaHaber = config.cuentaContableProveedores;
         }
 
