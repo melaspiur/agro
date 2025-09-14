@@ -1,5 +1,3 @@
-
-
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -86,6 +84,7 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
     if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
 
     const config = await getImputacionesConfig(db);
+    const retencionesVentaMap = await getRetencionesVentaMap(db);
     let currentNumero = startNumero;
     
     const facturas = snap.docs;
@@ -116,11 +115,23 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total del comprobante (deuda total)
+        // DEBE: Cuenta Cliente por el total del comprobante
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
             haber: 0,
+        });
+        
+        // DEBE: Retenciones sufridas
+        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+            const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
+            if (cuentaRetencion) {
+                detallesAsiento.push({
+                    cuentaCodigo: cuentaRetencion,
+                    debe: d.importe,
+                    haber: 0,
+                });
+            }
         });
 
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
@@ -584,7 +595,7 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
     let totalContabilizado = 0;
     let nextNumero = await getNextAsientoNumero(db);
-    let batch = writeBatch(db);
+    const batch = writeBatch(db);
 
     const processSection = async (
         sec: Seccion,
@@ -594,7 +605,6 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
             const result = await contabilizarFn(db, fechaHasta, batch, nextNumero);
             totalContabilizado += result.count;
             nextNumero = result.nextNumero;
-            // No need to re-assign batch, as it's mutable
         }
     };
 
