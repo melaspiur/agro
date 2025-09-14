@@ -55,29 +55,32 @@ export default function ExportacionPage() {
     setSelectedMovimientos(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleSelectAllTablas = (select: boolean) => {
-      if (!select) {
-        setSelectedTablas({});
-        return;
-      }
+  const areAllTablasSelected = Object.keys(selectedTablas).length === tablasAnexas.length && Object.values(selectedTablas).every(Boolean);
+  const areAllMovimientosSelected = Object.keys(selectedMovimientos).length === tablasMovimientos.length && Object.values(selectedMovimientos).every(Boolean);
+
+  const handleToggleAllTablas = () => {
+    if (areAllTablasSelected) {
+      setSelectedTablas({});
+    } else {
       const allSelected = tablasAnexas.reduce((acc, tabla) => {
-          acc[tabla.id] = true;
-          return acc;
+        acc[tabla.id] = true;
+        return acc;
       }, {} as Record<string, boolean>);
       setSelectedTablas(allSelected);
-  }
+    }
+  };
 
-  const handleSelectAllMovimientos = (select: boolean) => {
-      if (!select) {
-        setSelectedMovimientos({});
-        return;
-      }
-       const allSelected = tablasMovimientos.reduce((acc, mov) => {
-          acc[mov.id] = true;
-          return acc;
+  const handleToggleAllMovimientos = () => {
+    if (areAllMovimientosSelected) {
+      setSelectedMovimientos({});
+    } else {
+      const allSelected = tablasMovimientos.reduce((acc, mov) => {
+        acc[mov.id] = true;
+        return acc;
       }, {} as Record<string, boolean>);
       setSelectedMovimientos(allSelected);
-  }
+    }
+  };
   
   const handleExport = () => {
       setIsExporting(true);
@@ -102,10 +105,9 @@ export default function ExportacionPage() {
           <CardHeader>
             <div className="flex justify-between items-center">
               <CardTitle>Tablas Anexas</CardTitle>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllTablas(true)}>Seleccionar Todos</Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllTablas(false)}>Deseleccionar Todos</Button>
-              </div>
+              <Button type="button" variant="outline" size="sm" onClick={handleToggleAllTablas}>
+                {areAllTablasSelected ? 'Deseleccionar Todos' : 'Seleccionar Todos'}
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
@@ -128,10 +130,9 @@ export default function ExportacionPage() {
           <CardHeader>
              <div className="flex justify-between items-center">
                 <CardTitle>Movimientos</CardTitle>
-                <div className="flex gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllMovimientos(true)}>Seleccionar Todos</Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => handleSelectAllMovimientos(false)}>Deseleccionar Todos</Button>
-                </div>
+                <Button type="button" variant="outline" size="sm" onClick={handleToggleAllMovimientos}>
+                  {areAllMovimientosSelected ? 'Deseleccionar Todos' : 'Seleccionar Todos'}
+                </Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -160,4 +161,3 @@ export default function ExportacionPage() {
     </div>
   );
 }
-
