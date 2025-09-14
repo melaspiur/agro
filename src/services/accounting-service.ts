@@ -13,9 +13,9 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
+// This function now correctly uses the hardcoded catalog config to get the instance
+// for fetching other company details.
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    // Directly use the central catalog config to get the instance for fetching company details.
-    // This breaks the circular dependency.
     const { db: catalogDb } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
     const companyDocRef = doc(catalogDb, "companies_config", companyId);
     const docSnap = await getDoc(companyDocRef);
@@ -117,12 +117,12 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
         detallesMap.get(data.ventaId)!.push(data);
     });
 
-    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "RetencionesCobranza", "cobranzaId", db);
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
         const data = d.data();
-        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
-        anexosMap.get(data.ventaId)!.push(data);
+        if (!anexosMap.has(data.cobranzaId)) anexosMap.set(data.cobranzaId, []);
+        anexosMap.get(data.cobranzaId)!.push(data);
     });
 
     for (const facturaDoc of facturas) {
@@ -134,7 +134,7 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
         const totalFactura = factura.totalComprobante;
         const totalRetenciones = factura.totalRetenciones || 0;
         
-        // DEBE: Cuenta Cliente por el neto a cobrar.
+        // DEBE: Cliente por el neto a cobrar (Total - Retenciones)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: totalFactura,
@@ -341,6 +341,11 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         const proveedor = proveedoresMap.get(recibo.proveedorId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+        
+        let totalRetenciones = 0;
+        (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
+            totalRetenciones += r.importe;
+        });
 
         // 1. Debe: Cuenta Proveedor por el total del recibo
         detallesAsiento.push({
