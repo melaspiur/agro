@@ -24,6 +24,7 @@ import Loader from "@/components/loader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { MedioFinanciero } from "./medio-financiero-form-dialog";
 import type { Ejercicio } from "./ejercicio-form-dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const bancos = ["Nacion", "Provincia", "Macro", "Credicoop", "Otro"];
 
