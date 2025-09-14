@@ -21,6 +21,7 @@ export default function ReciboPage() {
   const [ultimoReciboCompra, setUltimoReciboCompra] = useState<number>(MIN_RECIBO_VALUE);
   const [ultimoReciboVenta, setUltimoReciboVenta] = useState<number>(MIN_RECIBO_VALUE);
   const [ultimoAsientoContable, setUltimoAsientoContable] = useState<number>(MIN_ASIENTO_VALUE);
+  const [ultimoTransaccionFinanciera, setUltimoTransaccionFinanciera] = useState<number>(MIN_RECIBO_VALUE);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
@@ -39,6 +40,7 @@ export default function ReciboPage() {
         setUltimoReciboCompra(data.ultimoReciboCompra ?? MIN_RECIBO_VALUE);
         setUltimoReciboVenta(data.ultimoReciboVenta ?? MIN_RECIBO_VALUE);
         setUltimoAsientoContable(data.ultimoAsientoContable ?? MIN_ASIENTO_VALUE);
+        setUltimoTransaccionFinanciera(data.ultimoTransaccionFinanciera ?? MIN_RECIBO_VALUE);
       } else {
         console.log("Documento de configuración de numeración no encontrado, se usarán valores por defecto.");
       }
@@ -71,14 +73,15 @@ export default function ReciboPage() {
         setUltimoAsientoContable(MIN_ASIENTO_VALUE);
         return;
     }
-     if (ultimoReciboCompra < MIN_RECIBO_VALUE || ultimoReciboVenta < MIN_RECIBO_VALUE) {
+     if (ultimoReciboCompra < MIN_RECIBO_VALUE || ultimoReciboVenta < MIN_RECIBO_VALUE || ultimoTransaccionFinanciera < MIN_RECIBO_VALUE) {
         toast({
             title: "Error de Validación",
-            description: `Los números de recibo no pueden ser negativos.`,
+            description: `Los números de comprobante no pueden ser negativos.`,
             variant: "destructive",
         });
         setUltimoReciboCompra(Math.max(ultimoReciboCompra, MIN_RECIBO_VALUE));
         setUltimoReciboVenta(Math.max(ultimoReciboVenta, MIN_RECIBO_VALUE));
+        setUltimoTransaccionFinanciera(Math.max(ultimoTransaccionFinanciera, MIN_RECIBO_VALUE));
         return;
     }
 
@@ -91,6 +94,7 @@ export default function ReciboPage() {
         ultimoReciboCompra: Number(ultimoReciboCompra),
         ultimoReciboVenta: Number(ultimoReciboVenta),
         ultimoAsientoContable: Number(ultimoAsientoContable),
+        ultimoTransaccionFinanciera: Number(ultimoTransaccionFinanciera),
       }, { merge: true });
 
       toast({
@@ -140,7 +144,7 @@ export default function ReciboPage() {
         <CardHeader>
           <CardTitle>Configuración de Numeración</CardTitle>
           <CardDescription>
-            Actualiza el número del último comprobante emitido. El valor para asientos no puede ser inferior a {MIN_ASIENTO_VALUE} y para recibos no puede ser negativo.
+            Actualiza el número del último comprobante emitido. El valor para asientos no puede ser inferior a {MIN_ASIENTO_VALUE} y para los demás no puede ser negativo.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -177,6 +181,18 @@ export default function ReciboPage() {
               onChange={(e) => handleInputChange(setUltimoAsientoContable, e.target.value)}
               onBlur={() => handleBlur(setUltimoAsientoContable, ultimoAsientoContable, MIN_ASIENTO_VALUE)}
               min={MIN_ASIENTO_VALUE}
+              className="font-mono"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="transaccion-financiera">Último N° Transacción Financiera</Label>
+            <Input
+              id="transaccion-financiera"
+              type="number"
+              value={ultimoTransaccionFinanciera}
+              onChange={(e) => handleInputChange(setUltimoTransaccionFinanciera, e.target.value)}
+              onBlur={() => handleBlur(setUltimoTransaccionFinanciera, ultimoTransaccionFinanciera, MIN_RECIBO_VALUE)}
+              min={MIN_RECIBO_VALUE}
               className="font-mono"
             />
           </div>
