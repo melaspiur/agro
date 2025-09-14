@@ -43,6 +43,7 @@ const tablasMovimientos = [
     { id: "ReciboCobranza", label: "Recibos de Cobranza", sub: ["DetalleFondo", "RetencionesCobranza", "AplicacionCobranza"] },
     { id: "ComprobanteContable", label: "Asientos Contables", sub: ["DetalleAsiento"] },
     { id: "ordenesProduccion", label: "Órdenes de Producción", sub: ["MovimientoCostoOP"] },
+    { id: "ReciboTransaccion", label: "Transacciones", sub: ["DetalleTransaccion"] },
 ]
 
 export default function ExportacionPage() {
