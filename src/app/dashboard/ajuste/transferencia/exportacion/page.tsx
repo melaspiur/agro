@@ -10,7 +10,7 @@ import { Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useCompany } from '@/context/company-context';
 import { getFirebaseInstances } from '@/lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
 
 const tablasAnexas = [
@@ -113,7 +113,18 @@ export default function ExportacionPage() {
         
         for (const collectionName of collectionsToExport) {
             const querySnapshot = await getDocs(collection(db, collectionName));
-            dataToExport[collectionName] = querySnapshot.docs.map(doc => doc.data());
+            if (collectionName === 'cotizacionDolar') {
+                dataToExport[collectionName] = querySnapshot.docs.map(doc => {
+                    const data = doc.data();
+                    // Convert Firestore Timestamp to a serializable format (ISO string)
+                    if (data.fecha instanceof Timestamp) {
+                        return { ...data, fecha: data.fecha.toDate().toISOString() };
+                    }
+                    return data;
+                });
+            } else {
+               dataToExport[collectionName] = querySnapshot.docs.map(doc => doc.data());
+            }
             console.log(`Exported ${querySnapshot.size} documents from ${collectionName}`);
         }
         

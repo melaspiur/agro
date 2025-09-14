@@ -77,8 +77,19 @@ export default function ImportacionPage() {
                 toast({ title: "Limpiando...", description: `Se eliminaron ${existingDocsSnap.size} documentos de "${collectionName}".` });
 
                 // 2. Add new documents from the file
-                const newDocs = fileContent[collectionName];
+                let newDocs = fileContent[collectionName];
                 const addBatch = writeBatch(db);
+
+                if (collectionName === 'cotizacionDolar') {
+                    newDocs = newDocs.map(doc => {
+                        // Convert ISO string back to a Date object before sending to Firestore
+                        if (doc.fecha && typeof doc.fecha === 'string') {
+                            return { ...doc, fecha: new Date(doc.fecha) };
+                        }
+                        return doc;
+                    });
+                }
+                
                 newDocs.forEach(newDocData => {
                     const newDocRef = doc(collectionRef);
                     addBatch.set(newDocRef, newDocData);
