@@ -39,12 +39,12 @@ const articuloSchema = z.object({
   nombre: z.string()
     .min(1, { message: "El nombre es requerido." })
     .max(50, { message: "El nombre no puede tener más de 50 caracteres." }),
+  cuentaContable: z.string()
+    .length(8, { message: "Debes seleccionar una cuenta contable de Resultado." })
+    .min(1, { message: "Debes seleccionar una cuenta contable de Resultado." }),
   cuentaContableActivo: z.string()
     .length(8, { message: "Debes seleccionar una cuenta contable de Activo." })
     .min(1, { message: "Debes seleccionar una cuenta contable de Activo." }),
-  cuentaContableResultado: z.string()
-    .length(8, { message: "Debes seleccionar una cuenta contable de Resultado." })
-    .min(1, { message: "Debes seleccionar una cuenta contable de Resultado." }),
   categoriaId: z.string().min(1, "Debe seleccionar una categoría."),
 });
 
@@ -108,8 +108,8 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
     defaultValues: articulo || {
       codigo: "",
       nombre: "",
+      cuentaContable: "",
       cuentaContableActivo: "",
-      cuentaContableResultado: "",
       categoriaId: "",
     },
   });
@@ -119,8 +119,8 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
       form.reset(articulo || {
         codigo: "",
         nombre: "",
+        cuentaContable: "",
         cuentaContableActivo: "",
-        cuentaContableResultado: "",
         categoriaId: "",
       });
     }
@@ -130,7 +130,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
     onSave(values);
   }
   
-  const cuentasActivo = accounts.filter(a => ['1', '2', '3'].includes(a.codigo[0]));
+  const cuentasActivo = accounts.filter(a => ['1'].includes(a.codigo[0]));
   const cuentasResultado = accounts.filter(a => ['4', '5'].includes(a.codigo[0]));
 
   return (
@@ -176,7 +176,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
               name="cuentaContableActivo"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Cuenta Contable Activo</FormLabel>
+                  <FormLabel>Cuenta Contable Activo (Inventario)</FormLabel>
                    <Combobox
                       options={cuentasActivo.map(c => ({ value: c.codigo, label: `${c.codigo} - ${c.nombre}` }))}
                       value={field.value}
@@ -191,10 +191,10 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
             />
              <FormField
               control={form.control}
-              name="cuentaContableResultado"
+              name="cuentaContable"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Cuenta Contable Resultado</FormLabel>
+                  <FormLabel>Cuenta Contable Resultado (Venta/Costo)</FormLabel>
                    <Combobox
                       options={cuentasResultado.map(c => ({ value: c.codigo, label: `${c.codigo} - ${c.nombre}` }))}
                       value={field.value}

@@ -163,22 +163,22 @@ export default function ArticulosPage() {
         let updatedCount = 0;
         articulosSnapshot.docs.forEach(doc => {
             const articulo = doc.data() as Articulo;
-            let cuentasToUpdate: { cuentaContableActivo: string; cuentaContableResultado: string; } | null = null;
+            let cuentasToUpdate: { cuentaContableActivo: string; cuentaContable: string; } | null = null;
             
             if (articulo.codigo.startsWith('1')) {
                 cuentasToUpdate = {
                     cuentaContableActivo: '10400502', // Agroquimicos y Fertilizantes
-                    cuentaContableResultado: '50100400' // Agroquimicos
+                    cuentaContable: '50100400' // Agroquimicos
                 };
             } else if (articulo.codigo.startsWith('8')) {
                  cuentasToUpdate = {
                     cuentaContableActivo: '10400504', // Almacenes Labores
-                    cuentaContableResultado: '50100200' // Labores
+                    cuentaContable: '50100200' // Labores
                 };
             } else if (articulo.codigo.startsWith('9')) {
                 cuentasToUpdate = {
-                    cuentaContableActivo: '10200100', // Deudores por Venta
-                    cuentaContableResultado: '40100100' // VENTA TRIGO
+                    cuentaContableActivo: '10400101', // Existencia de Granos
+                    cuentaContable: '40100100' // VENTA TRIGO
                 };
             }
             
@@ -291,7 +291,7 @@ export default function ArticulosPage() {
         art.codigo,
         art.nombre,
         art.cuentaContableActivo,
-        art.cuentaContableResultado,
+        art.cuentaContable,
         art.categoriaNombre
       ]),
       startY: 20,
@@ -305,7 +305,7 @@ export default function ArticulosPage() {
         'Código': art.codigo,
         'Nombre': art.nombre,
         'Cta. Contable Activo': art.cuentaContableActivo,
-        'Cta. Contable Resultado': art.cuentaContableResultado,
+        'Cta. Contable Resultado': art.cuentaContable,
         'Categoría': art.categoriaNombre
       }))
     );
@@ -388,7 +388,7 @@ export default function ArticulosPage() {
                   <TableCell className="font-medium">{articulo.codigo}</TableCell>
                   <TableCell>{articulo.nombre}</TableCell>
                   <TableCell>{articulo.cuentaContableActivo}</TableCell>
-                  <TableCell>{articulo.cuentaContableResultado}</TableCell>
+                  <TableCell>{articulo.cuentaContable}</TableCell>
                   <TableCell>{articulo.categoriaNombre}</TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -463,7 +463,7 @@ export default function ArticulosPage() {
                 <ul className="list-disc pl-5 mt-2 space-y-1">
                     <li><b>Si el código empieza con '1':</b><br/>Activo: 10400502 | Resultado: 50100400</li>
                     <li><b>Si el código empieza con '8':</b><br/>Activo: 10400504 | Resultado: 50100200</li>
-                    <li><b>Si el código empieza con '9':</b><br/>Activo: 10200100 | Resultado: 40100100</li>
+                    <li><b>Si el código empieza con '9':</b><br/>Activo: 10400101 | Resultado: 40100100</li>
                 </ul>
                 <p className="mt-2">Los artículos con otros códigos no serán modificados. Esta operación no se puede deshacer.</p>
             </div>

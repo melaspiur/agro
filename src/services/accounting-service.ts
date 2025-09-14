@@ -533,19 +533,10 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
 
         if (movimiento.articuloId) {
             const articulo = articulosMap.get(movimiento.articuloId);
-            cuentaDebe = articulo?.cuentaContableResultado;
+            cuentaDebe = articulo?.cuentaContable;
             cuentaHaber = articulo?.cuentaContableActivo;
         } else {
-            // If there is no article, we assume the cost is a direct expense
-            // and we need to find a counterpart account. Let's use the `cuentaCodigo`
-            // from the movement itself as the expense and find a suitable credit account.
-            // This part is tricky without a clear rule.
-            // For now, we assume the cost is against a generic "Creditors" or similar account.
-            // A better approach would be to have a default account in config.
             cuentaDebe = movimiento.cuentaCodigo;
-            // This is a placeholder. A real implementation would need a defined logic.
-            // For instance, where did the money for this non-stock cost come from?
-            // Let's assume it creates a debt to a generic provider for now.
             const config = await getImputacionesConfig(db);
             cuentaHaber = config.cuentaContableProveedores;
         }
@@ -637,11 +628,6 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         }
     }
     
-    // This logic to update the counter is flawed because multiple batches run.
-    // A more robust solution would re-calculate the next number at the start of each run.
-    // The current getNextAsientoNumero is already robust enough to handle this.
-    // So, removing the explicit counter update is safer.
-
     if (totalContabilizado > 0) {
         return { message: `Se generaron ${totalContabilizado} asientos contables.`, count: totalContabilizado };
     } else {

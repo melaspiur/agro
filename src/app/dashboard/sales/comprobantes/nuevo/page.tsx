@@ -38,7 +38,7 @@ import { Input } from "@/components/ui/input";
 const clienteSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
 const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
 const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContableResultado: z.string() }).optional();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const retencionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
@@ -296,7 +296,7 @@ export default function ComprobanteVentaPage() {
         // 2. Create detail documents
         data.detalles.forEach(detalle => {
             const cuentaContable = detalle.articulo
-              ? cuentas.find(c => c.codigo === detalle.articulo?.cuentaContableResultado)
+              ? cuentas.find(c => c.codigo === detalle.articulo?.cuentaContable)
               : detalle.cuenta;
 
             const detalleRef = doc(collection(db, "DetalleVenta"));
@@ -575,7 +575,7 @@ export default function ComprobanteVentaPage() {
                                                                 onChange(undefined);
                                                             } else {
                                                                 onChange({ ...selectedArticulo, id: selectedArticulo.id! });
-                                                                const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContableResultado);
+                                                                const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable);
                                                                 if (cuentaAsociada) {
                                                                   form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
                                                                 }
