@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -15,8 +14,10 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
-    const companyDocRef = doc(db, "companies_config", companyId);
+    // Directly use the central catalog config to get the instance for fetching company details.
+    // This breaks the circular dependency.
+    const { db: catalogDb } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+    const companyDocRef = doc(catalogDb, "companies_config", companyId);
     const docSnap = await getDoc(companyDocRef);
     if (!docSnap.exists()) {
         throw new Error(`Configuration for company ID "${companyId}" not found in catalog.`);
@@ -728,6 +729,3 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
-
-
-
