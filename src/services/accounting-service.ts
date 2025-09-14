@@ -113,11 +113,13 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+        
+        const totalNetoACobrar = factura.totalComprobante - (factura.totalRetenciones || 0);
 
         // 1. Debe: Cuenta Cliente por el neto a cobrar (Total - Retenciones)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
+            debe: totalNetoACobrar,
             haber: 0,
         });
 
@@ -313,8 +315,10 @@ async function contabilizarPagos(db: any, fechaHasta: Date) {
         const proveedor = proveedoresMap.get(recibo.proveedorId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+        
+        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
 
-        // 1. Debe: Cuenta Proveedor por el total cancelado
+        // 1. Debe: Cuenta Proveedor por el total del recibo
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
@@ -378,7 +382,8 @@ async function contabilizarCobranzas(db: any, fechaHasta: Date) {
     const batch = writeBatch(db);
 
     const recibos = snap.docs;
-    const clienteIds = recibos.map(r => r.data().clienteId);
+    
+    const clienteIds = [...new Set(recibos.map(r => r.data().clienteId))];
     const clientesDocs = await fetchDocsInBatches(clienteIds, "clientes", documentId(), db);
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
