@@ -39,8 +39,8 @@ const tablasAnexas = [
 const tablasMovimientos = [
     { id: "ComprobanteCompra", label: "Comprobantes de Compra", sub: ["DetalleCompra", "AnexoCompra"] },
     { id: "ComprobanteVenta", label: "Comprobantes de Venta", sub: ["DetalleVenta", "AnexoVenta"] },
-    { id: "ReciboPago", label: "Recibos de Pago", sub: ["DetalleFondo", "RetencionPago", "aplicacionesPago"] },
-    { id: "ReciboCobranza", label: "Recibos de Cobranza", sub: ["DetalleFondo", "RetencionesCobranza", "AplicacionCobranza"] },
+    { id: "ReciboPago", label: "Recibos de Pago", sub: ["DetallePago", "RetencionPago", "aplicacionesPago"] },
+    { id: "ReciboCobranza", label: "Recibos de Cobranza", sub: ["DetalleCobranza", "RetencionesCobranza", "AplicacionCobranza"] },
     { id: "ComprobanteContable", label: "Asientos Contables", sub: ["DetalleAsiento"] },
     { id: "ordenesProduccion", label: "Órdenes de Producción", sub: ["MovimientoCostoOP"] },
     { id: "ReciboTransaccion", label: "Transacciones", sub: ["DetalleTransaccion"] },

@@ -437,23 +437,20 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
                  if (detalle.idDetalleFondo) { // It's a third-party check being used
-                    const chequeRef = doc(db, "DetalleFondo", detalle.idDetalleFondo);
+                    const chequeRef = doc(db, "DetalleCobranza", detalle.idDetalleFondo);
                     batch.update(chequeRef, {
                         aplicado: true,
                         fechaAplicado: Timestamp.fromDate(data.fecha),
                     });
                 } else { // It's a new fund movement
-                    const detalleRef = doc(collection(db, "DetalleFondo"));
+                    const detalleRef = doc(collection(db, "DetallePago"));
                     batch.set(detalleRef, {
                         reciboId: reciboRef.id,
                         medioFinancieroId: detalle.cuenta.id,
                         importe: detalle.importe * -1, // Pagos son negativos
-                        importeMoneda: detalle.importe * -1,
                         numeroCheque: detalle.chequePropio || "",
                         banco: detalle.banco || "",
                         fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
-                        aplicado: false,
-                        fechaAplicado: null,
                     });
                 }
             }
@@ -626,7 +623,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                             <TableRow>
                                                 <TableCell className="pb-0">
                                                     <Controller name={`detalles.${index}.cuenta`} control={form.control} render={({ field }) => (
-                                                        <Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading || !!field.value?.idDetalleFondo} />
+                                                        <Combobox options={mediosPago.map(m => ({ value: m.id!, label: `${m.codigo} - ${m.nombre}` }))} value={field.value?.id} onChange={(id) => { const s = mediosPago.find(m => m.id === id); field.onChange(s ? { id: s.id!, nombre: s.nombre, codigo: s.codigo, tipo: s.tipo } : undefined); }} placeholder="Medio de pago..." notfoundtext="No encontrado" disabled={loading || !!form.watch(`detalles.${index}.idDetalleFondo`)} />
                                                     )} />
                                                 </TableCell>
                                                 <TableCell className="pb-0">
