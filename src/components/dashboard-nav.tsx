@@ -60,7 +60,15 @@ const menuItems = [
       { href: "/dashboard/accounting/asientos", label: "Asientos" },
       { href: "/dashboard/accounting/mayor", label: "Mayor Contable" },
       { href: "/dashboard/accounting/balance", label: "Balance Contable" },
-      { href: "/dashboard/accounting/contabilizar", label: "Contabilizar Secciones" },
+      {
+        label: "Contabilizar Secciones",
+        href: "/dashboard/accounting/contabilizar",
+        subItems: [
+          { href: "/dashboard/accounting/contabilizar/estado", label: "Estado de Contabilización" },
+          { href: "/dashboard/accounting/contabilizar/proceso", label: "Proceso de Contabilización" },
+          { href: "/dashboard/accounting/contabilizar/eliminar", label: "Eliminar Contabilizaciones" },
+        ]
+      },
       {
         label: "Tablas Contables",
         href: "/dashboard/accounting/tablas-contables",

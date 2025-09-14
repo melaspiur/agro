@@ -334,12 +334,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
             haber: 0,
         });
         
-        // 2. Haber: Cuentas de Fondos
-        const totalFondos = (detallesMap.get(reciboDoc.id) || []).reduce((sum, d) => sum + Math.abs(d.importe), 0);
-        
-        // 3. Haber: Cuentas de Retenciones a Pagar
-        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
-
+        // 2. Haber: Cuentas de Fondos y Retenciones
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -610,29 +605,26 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         sec: Seccion,
         contabilizarFn: (db: Firestore, fecha: Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>
     ) => {
-        if (seccion === sec || seccion === 'todas') {
-            const result = await contabilizarFn(db, fechaHasta, mainBatch, nextNumero);
-            totalContabilizado += result.count;
-            nextNumero = result.nextNumero;
-        }
+        const result = await contabilizarFn(db, fechaHasta, mainBatch, nextNumero);
+        totalContabilizado += result.count;
+        nextNumero = result.nextNumero;
     };
     
+    const sectionMap = {
+        'compras': contabilizarCompras,
+        'ventas': contabilizarVentas,
+        'pagos': contabilizarPagos,
+        'cobranzas': contabilizarCobranzas,
+        'transacciones': contabilizarTransacciones,
+        'op': contabilizarOP
+    };
+
     if (seccion === 'todas') {
-        await processSection('compras', contabilizarCompras);
-        await processSection('ventas', contabilizarVentas);
-        await processSection('pagos', contabilizarPagos);
-        await processSection('cobranzas', contabilizarCobranzas);
-        await processSection('transacciones', contabilizarTransacciones);
-        await processSection('op', contabilizarOP);
-    } else {
-        await processSection(seccion, 
-            seccion === 'compras' ? contabilizarCompras :
-            seccion === 'ventas' ? contabilizarVentas :
-            seccion === 'pagos' ? contabilizarPagos :
-            seccion === 'cobranzas' ? contabilizarCobranzas :
-            seccion === 'transacciones' ? contabilizarTransacciones :
-            contabilizarOP
-        );
+        for (const fn of Object.values(sectionMap)) {
+            await processSection(seccion, fn);
+        }
+    } else if (sectionMap[seccion]) {
+        await processSection(seccion, sectionMap[seccion]);
     }
     
     if (totalContabilizado > 0) {
@@ -641,4 +633,80 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     } else {
         return { message: `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" hasta el período ${periodo}.`, count: 0 };
     }
+}
+
+export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: string, companyId: string) {
+    const { db } = getFirebaseInstances({ id: companyId } as any);
+
+    const tipoAsientoMap = {
+        compras: 'Compra',
+        ventas: 'Venta',
+        pagos: 'Pagos',
+        cobranzas: 'Cobranzas',
+        transacciones: 'Transacciones',
+        op: 'OP',
+    };
+    const tipoAsiento = tipoAsientoMap[seccion as keyof typeof tipoAsientoMap];
+
+    if (!tipoAsiento) {
+        throw new Error("Sección no válida para revertir.");
+    }
+    
+    const qAsientos = query(
+        collection(db, "ComprobanteContable"), 
+        where("tipo", "==", tipoAsiento),
+        where("periodo", "==", periodo)
+    );
+    const asientosSnap = await getDocs(qAsientos);
+
+    if (asientosSnap.empty) {
+        return { message: `No se encontraron asientos para revertir en la sección "${seccion}" para el período ${periodo}.`, count: 0 };
+    }
+    
+    let count = 0;
+    const batch = writeBatch(db);
+    const origenIdsPorColeccion: Record<string, string[]> = {};
+
+    // Collect all origin IDs and mark asientos for deletion
+    asientosSnap.forEach(asientoDoc => {
+        const asiento = asientoDoc.data();
+        let collectionName = '';
+         switch (asiento.tipo) {
+            case 'Compra': collectionName = 'ComprobanteCompra'; break;
+            case 'Venta': collectionName = 'ComprobanteVenta'; break;
+            case 'Pagos': collectionName = 'ReciboPago'; break;
+            case 'Cobranzas': collectionName = 'ReciboCobranza'; break;
+            case 'Transacciones': collectionName = 'ReciboTransaccion'; break;
+            case 'OP': collectionName = 'MovimientoCostoOP'; break;
+        }
+
+        if (collectionName && asiento.origenId) {
+            if (!origenIdsPorColeccion[collectionName]) {
+                origenIdsPorColeccion[collectionName] = [];
+            }
+            origenIdsPorColeccion[collectionName].push(asiento.origenId);
+        }
+        
+        batch.delete(asientoDoc.ref);
+        count++;
+    });
+
+    // Mark original documents as not 'contabilizado'
+    for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
+        const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db);
+        originDocs.forEach(doc => {
+            batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
+        });
+    }
+    
+    // Delete all DetalleAsiento documents
+    const asientosIds = asientosSnap.docs.map(d => d.id);
+    const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
+    detallesDocs.forEach(doc => {
+        batch.delete(doc.ref);
+    });
+
+    await batch.commit();
+
+    return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
