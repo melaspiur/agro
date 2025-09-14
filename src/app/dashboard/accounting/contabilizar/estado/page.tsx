@@ -1,8 +1,7 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { collection, getDocs, query, orderBy, limit } from "firebase/firestore";
+import { collection, getDocs, query, where, orderBy, limit } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -74,8 +73,10 @@ export default function EstadoContabilizacionPage() {
     }, [company, toast]);
 
     useEffect(() => {
-        fetchEstados();
-    }, [fetchEstados]);
+        if (company) {
+            fetchEstados();
+        }
+    }, [company, fetchEstados]);
 
     return (
         <div className="flex flex-1 flex-col gap-4">
