@@ -113,33 +113,31 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total del comprobante (lo que el cliente debe)
+        // DEBE: Cuenta Cliente por el total del comprobante
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
+            debe: factura.totalComprobante + factura.totalRetenciones,
             haber: 0,
-        });
-        
-        // DEBE: Retenciones sufridas
-        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
-             const cuentaRetencion = retencionesMap.get(d.retencionId)?.cuentaContable || '';
-             if (cuentaRetencion) {
-                detallesAsiento.push({
-                    cuentaCodigo: cuentaRetencion,
-                    debe: d.importe,
-                    haber: 0,
-                });
-             }
         });
 
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
-            detallesAsiento.push({
-                cuentaCodigo: d.cuentaCodigo,
-                debe: 0,
-                haber: (d.cantidad * d.unitario) + d.exento,
-            });
+            const gravado = d.cantidad * d.unitario;
+            if (gravado > 0) {
+                 detallesAsiento.push({
+                    cuentaCodigo: d.cuentaCodigo,
+                    debe: 0,
+                    haber: gravado,
+                });
+            }
+            if (d.exento > 0) {
+                 detallesAsiento.push({
+                    cuentaCodigo: d.cuentaCodigo,
+                    debe: 0,
+                    haber: d.exento,
+                });
+            }
         });
         
         // HABER: IVA Débito Fiscal
@@ -226,11 +224,21 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
         // 2. Debe: Cuentas de Activo/Resultado por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
-            detallesAsiento.push({
-                cuentaCodigo: d.cuentaCodigo,
-                debe: (d.cantidad * d.unitario) + d.exento,
-                haber: 0,
-            });
+            const gravado = d.cantidad * d.unitario;
+            if (gravado > 0) {
+                 detallesAsiento.push({
+                    cuentaCodigo: d.cuentaCodigo,
+                    debe: gravado,
+                    haber: 0,
+                });
+            }
+            if (d.exento > 0) {
+                 detallesAsiento.push({
+                    cuentaCodigo: d.cuentaCodigo,
+                    debe: d.exento,
+                    haber: 0,
+                });
+            }
         });
         
         // 3. Debe: IVA
@@ -319,7 +327,7 @@ async function contabilizarPagos(db: any, fechaHasta: Date) {
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Proveedor por el total del recibo
+        // 1. Debe: Cuenta Proveedor por el total del recibo (lo que se cancela)
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
@@ -643,4 +651,3 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     }
 }
 
-    
