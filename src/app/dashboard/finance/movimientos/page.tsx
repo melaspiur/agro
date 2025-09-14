@@ -72,7 +72,7 @@ export default function MovimientosPage() {
 
             const allMovimientos = fondosSnap.docs.flatMap(doc => {
                 const data = doc.data();
-                const recibo = recibosMap.get(data.comprobanteFondoId);
+                const recibo = recibosMap.get(data.reciboId);
                 const esChequeTercero = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id;
                 
                 let referencia = recibo?.numero || "N/A";

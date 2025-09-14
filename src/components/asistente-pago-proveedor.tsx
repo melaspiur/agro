@@ -445,7 +445,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                 } else { // It's a new fund movement
                     const detalleRef = doc(collection(db, "DetalleFondo"));
                     batch.set(detalleRef, {
-                        comprobanteFondoId: reciboRef.id,
+                        reciboId: reciboRef.id,
                         medioFinancieroId: detalle.cuenta.id,
                         importe: detalle.importe * -1, // Pagos son negativos
                         importeMoneda: detalle.importe * -1,

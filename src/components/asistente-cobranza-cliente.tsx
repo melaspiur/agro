@@ -246,7 +246,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
             if(detalle.importe > 0 && detalle.cuenta) {
                 const detalleRef = doc(collection(db, "DetalleFondo"));
                  batch.set(detalleRef, {
-                    comprobanteFondoId: reciboRef.id,
+                    reciboId: reciboRef.id,
                     medioFinancieroId: detalle.cuenta.id,
                     importe: detalle.importe,
                     importeMoneda: detalle.importe,
