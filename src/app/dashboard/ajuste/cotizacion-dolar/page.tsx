@@ -11,6 +11,7 @@ import {
   doc,
   query,
   orderBy,
+  Timestamp,
 } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import {
@@ -57,11 +58,14 @@ export default function CotizacionDolarPage() {
     try {
       const q = query(collection(db, "cotizacionDolar"), orderBy("fecha", "desc"));
       const querySnapshot = await getDocs(q);
-      const list = querySnapshot.docs.map(doc => ({
+      const list = querySnapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
         id: doc.id,
-        ...doc.data(),
-        fecha: doc.data().fecha.toDate(),
-      } as CotizacionDolar));
+        ...data,
+        fecha: (data.fecha as Timestamp).toDate(),
+      } as CotizacionDolar
+    });
       setCotizaciones(list);
     } catch (error: any) {
       console.error("Error fetching cotizaciones: ", error);
