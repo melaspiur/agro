@@ -5,6 +5,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import type { Company } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { collection, getDocs, doc, setDoc } from "firebase/firestore";
+import { COMPANY_CATALOG_CONFIG } from "@/lib/company-config";
 
 
 interface CompanyContextType {
@@ -20,21 +21,6 @@ interface CompanyContextType {
 const CompanyContext = createContext<CompanyContextType | null>(null);
 
 const SELECTED_COMPANY_ID_KEY = "selectedCompanyId";
-
-// New central configuration pointing to the unauthenticated Firebase project.
-export const COMPANY_CATALOG_CONFIG: Company = {
-    id: 'agromenu-catalog', // Unique ID for this special config
-    name: 'Company Catalog',
-    cuit: '00000000000', // Placeholder CUIT
-    config: {
-        apiKey: "AIzaSyCPiMgTcPgJJVCVc9UtUZ7C5U4ECIFkDI8",
-        authDomain: "agromenu-ccb11.firebaseapp.com",
-        projectId: "agromenu-ccb11",
-        storageBucket: "agromenu-ccb11.appspot.com",
-        messagingSenderId: "1058404932388",
-        appId: "1:1058404932388:web:5f796a1d19ef455b3b31b1",
-    },
-};
 
 
 export const CompanyProvider = ({ children }: { children: React.ReactNode }) => {
