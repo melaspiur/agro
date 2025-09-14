@@ -153,7 +153,7 @@ export default function MovimientosPage() {
 
     const handleExportPDF = () => {
         const doc = new jsPDF();
-        doc.text("Movimientos Financieros", 14, 16);
+        doc.text("Listado de Movimientos Financieros", 14, 16);
         
         (doc as any).autoTable({
             head: [['Fecha', 'Medio Financiero', 'Referencia', 'Débito', 'Crédito', 'Saldo']],
@@ -192,7 +192,7 @@ export default function MovimientosPage() {
 
     return (
         <div className="flex flex-1 flex-col gap-4">
-            <h1 className="text-3xl font-bold tracking-tight">Movimientos Financieros</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Listado de Movimientos Financieros</h1>
              <Card>
                 <CardHeader>
                     <CardTitle>Filtros</CardTitle>

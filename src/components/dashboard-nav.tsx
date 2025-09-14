@@ -171,7 +171,7 @@ const menuItems = [
         href: "/dashboard/finance/medios-financieros",
         label: "Medios Financieros",
       },
-      { href: "/dashboard/finance/movimientos", label: "Movimientos" },
+      { href: "/dashboard/finance/movimientos", label: "Listado de Movimientos" },
       { href: "/dashboard/finance/varios", label: "Varios" },
     ],
   },
