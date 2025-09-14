@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -128,11 +129,12 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+        const totalDeudaCliente = factura.totalComprobante;
         
-        // DEBE: Cuenta Cliente
+        // DEBE: Cuenta Cliente por el total que adeuda.
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
+            debe: totalDeudaCliente,
             haber: 0,
         });
 
@@ -248,7 +250,7 @@ async function contabilizarCompras(db: Firestore, fechaHasta: Date, batch: Write
                  detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0 });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.exento, debe: d.exento, haber: 0 });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0 });
             }
         });
         
@@ -337,7 +339,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Proveedor por el total del recibo (lo que se paga)
+        // 1. Debe: Cuenta Proveedor por el total del recibo
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
@@ -345,6 +347,9 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: WriteBa
         });
         
         // 2. Haber: Cuentas de Fondos y Retenciones
+        const totalFondos = (detallesMap.get(reciboDoc.id) || []).reduce((sum, d) => sum + Math.abs(d.importe), 0);
+        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
+
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -723,4 +728,5 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
+
 
