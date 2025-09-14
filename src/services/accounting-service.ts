@@ -50,6 +50,12 @@ async function getMediosMap(db: any): Promise<Map<string, { cuentaContable: stri
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
+async function getPercepcionesMap(db: any): Promise<Map<string, { cuentaContable: string }>> {
+    const snap = await getDocs(collection(db, "percepciones"));
+    return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
+}
+
+
 async function getRetencionesPagoMap(db: any): Promise<Map<string, { cuentaContable: string }>> {
     const snap = await getDocs(collection(db, "retenciones"));
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
@@ -104,24 +110,14 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Debe: Cuenta Cliente (por el neto a cobrar)
+        // 1. Debe: Cuenta Cliente
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
+            debe: factura.totalComprobante + factura.totalRetenciones,
             haber: 0,
         });
 
-        // 2. Debe: Retenciones sufridas
-        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
-             detallesAsiento.push({
-                cuentaCodigo: retencionesMap.get(d.retencionId)?.cuentaContable || '',
-                debe: d.importe,
-                haber: 0,
-            });
-        });
-
-
-        // 3. Haber: Cuentas de Resultado (Ventas) por cada detalle
+        // 2. Haber: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             detallesAsiento.push({
@@ -131,7 +127,7 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
             });
         });
         
-        // 4. Haber: IVA
+        // 3. Haber: IVA
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: '20200100', // IVA Debito Fiscal
@@ -140,9 +136,21 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
             });
         }
         
+        // 4. Haber: Retenciones sufridas (esto es conceptualmente un DEBE en la cta de activo pero va al HABER del asiento para balancear)
+        // Corrección: Es un DEBE, no un haber. La cuenta de cliente se reduce.
+         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
+             detallesAsiento.push({
+                cuentaCodigo: retencionesMap.get(d.retencionId)?.cuentaContable || '',
+                debe: 0, // Las retenciones sufridas son un crédito para nosotros, pero en el asiento de venta, disminuyen el monto a cobrar al cliente.
+                haber: -d.importe, // Se resta del haber para balancear el debe del cliente.
+            });
+        });
+
         detallesAsiento.forEach(detalle => {
-            const detalleRef = doc(collection(db, "DetalleAsiento"));
-            batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            if(detalle.cuentaCodigo) {
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
+                batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            }
         });
         
         batch.set(asientoRef, {
@@ -171,7 +179,7 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
-    const percepcionesMap = await getRetencionesPagoMap(db); // Usa el mismo mapa si las cuentas son similares, o crear uno nuevo.
+    const percepcionesMap = await getPercepcionesMap(db);
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
@@ -239,8 +247,10 @@ async function contabilizarCompras(db: any, fechaHasta: Date) {
         });
         
         detallesAsiento.forEach(detalle => {
-            const detalleRef = doc(collection(db, "DetalleAsiento"));
-            batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            if(detalle.cuentaCodigo) {
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
+                batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            }
         });
         
         batch.set(asientoRef, {
@@ -300,8 +310,10 @@ async function contabilizarPagos(db: any, fechaHasta: Date) {
         const proveedor = proveedoresMap.get(recibo.proveedorId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+        
+        const totalRetenciones = (retencionesPorPagoMap.get(reciboDoc.id) || []).reduce((sum, r) => sum + r.importe, 0);
 
-        // 1. Debe: Cuenta Proveedor
+        // 1. Debe: Cuenta Proveedor por el total cancelado
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
@@ -327,8 +339,10 @@ async function contabilizarPagos(db: any, fechaHasta: Date) {
         });
 
         detallesAsiento.forEach(detalle => {
-            const detalleRef = doc(collection(db, "DetalleAsiento"));
-            batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+             if(detalle.cuentaCodigo) {
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
+                batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            }
         });
         
         batch.set(asientoRef, {
@@ -415,8 +429,10 @@ async function contabilizarCobranzas(db: any, fechaHasta: Date) {
         });
 
         detallesAsiento.forEach(detalle => {
-            const detalleRef = doc(collection(db, "DetalleAsiento"));
-            batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            if(detalle.cuentaCodigo){
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
+                batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            }
         });
         
         batch.set(asientoRef, {
@@ -472,8 +488,10 @@ async function contabilizarTransacciones(db: any, fechaHasta: Date) {
         });
 
         detallesAsiento.forEach(detalle => {
-            const detalleRef = doc(collection(db, "DetalleAsiento"));
-            batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            if(detalle.cuentaCodigo){
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
+                batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
+            }
         });
         
         batch.set(asientoRef, {
@@ -511,9 +529,7 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
         
         const costoTotal = movimiento.cantidad * movimiento.costoUnitario;
         
-        // Use cuenta de resultado del artículo si existe, sino la del movimiento
         const cuentaDebe = articulo?.cuentaContableResultado || movimiento.cuentaCodigo;
-        // Use cuenta de activo del artículo si existe, sino no se puede determinar la contrapartida
         const cuentaHaber = articulo?.cuentaContableActivo;
 
         if (!cuentaDebe || !cuentaHaber) {
@@ -523,11 +539,9 @@ async function contabilizarOP(db: any, fechaHasta: Date) {
 
         const asientoRef = doc(collection(db, "ComprobanteContable"));
 
-        // Debe: Cuenta de Resultado (Costo)
         const debeRef = doc(collection(db, "DetalleAsiento"));
         batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0 });
 
-        // Haber: Cuenta de Activo (Insumo consumido)
         const haberRef = doc(collection(db, "DetalleAsiento"));
         batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal });
 
