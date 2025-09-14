@@ -116,25 +116,15 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
+        const totalDeudaCliente = factura.totalComprobante + factura.totalRetenciones;
+
         // DEBE: Cuenta Cliente por el total del comprobante
-         detallesAsiento.push({
+        detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
+            debe: totalDeudaCliente,
             haber: 0,
         });
         
-        // DEBE: Retenciones sufridas
-        (anexosMap.get(facturaDoc.id) || []).forEach(d => {
-            const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
-            if (cuentaRetencion) {
-                detallesAsiento.push({
-                    cuentaCodigo: cuentaRetencion,
-                    debe: d.importe,
-                    haber: 0,
-                });
-            }
-        });
-
         // HABER: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
@@ -597,14 +587,14 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
     let totalContabilizado = 0;
     let nextNumero = await getNextAsientoNumero(db);
-    const batch = writeBatch(db);
+    const mainBatch = writeBatch(db);
 
     const processSection = async (
         sec: Seccion,
         contabilizarFn: (db: Firestore, fecha: Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>
     ) => {
         if (seccion === sec || seccion === 'todas') {
-            const result = await contabilizarFn(db, fechaHasta, batch, nextNumero);
+            const result = await contabilizarFn(db, fechaHasta, mainBatch, nextNumero);
             totalContabilizado += result.count;
             nextNumero = result.nextNumero;
         }
@@ -618,7 +608,7 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     await processSection('op', contabilizarOP);
     
     if (totalContabilizado > 0) {
-        await batch.commit();
+        await mainBatch.commit();
         return { message: `Se generaron ${totalContabilizado} asientos contables.`, count: totalContabilizado };
     } else {
         return { message: `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" hasta el período ${periodo}.`, count: 0 };
