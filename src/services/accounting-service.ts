@@ -1,3 +1,4 @@
+
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -115,14 +116,14 @@ async function contabilizarVentas(db: Firestore, fechaHasta: Date, batch: WriteB
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // DEBE: Cuenta Cliente por el total que adeuda (neto de retenciones)
-        detallesAsiento.push({
+        // DEBE: Cuenta Cliente por el total del comprobante
+         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
             haber: 0,
         });
         
-        // DEBE: Retenciones sufridas (crédito a nuestro favor)
+        // DEBE: Retenciones sufridas
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -394,12 +395,12 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Wri
     const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "comprobanteFondoId", db);
+    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "reciboId", db);
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
-        if (!detallesMap.has(data.comprobanteFondoId)) detallesMap.set(data.comprobanteFondoId, []);
-        detallesMap.get(data.comprobanteFondoId)!.push(data);
+        if (!detallesMap.has(data.reciboId)) detallesMap.set(data.reciboId, []);
+        detallesMap.get(data.reciboId)!.push(data);
     });
     
     const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId", db);
@@ -429,6 +430,7 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Wri
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.importe,
                 haber: 0,
+                descripcion: d.numeroCheque ? `Cheque N° ${d.numeroCheque} - Banco ${d.banco || ''}`: undefined,
             });
         });
         
