@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
@@ -81,7 +82,6 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
     if (snap.empty) return { count: 0, batch: writeBatch(db), lastNumero: 0 };
 
     const config = await getImputacionesConfig(db);
-    const retencionesMap = await getRetencionesVentaMap(db);
     let ultimoAsientoNumero = await getNextAsientoNumero(db);
     const batch = writeBatch(db);
 
@@ -99,28 +99,20 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
         detallesMap.get(data.ventaId)!.push(data);
     });
 
-    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
-    const anexosMap = new Map<string, any[]>();
-    anexosDocs.forEach(d => {
-        const data = d.data();
-        if (!anexosMap.has(data.ventaId)) anexosMap.set(data.ventaId, []);
-        anexosMap.get(data.ventaId)!.push(data);
-    });
-
     for (const facturaDoc of facturas) {
         const factura = facturaDoc.data();
         const cliente = clientesMap.get(factura.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // 1. Debe: Cuenta Cliente por el total del comprobante
+        // DEBE: Cuenta Cliente por el total del comprobante
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: factura.totalComprobante,
             haber: 0,
         });
 
-        // 2. Haber: Cuentas de Resultado (Ventas) por cada detalle
+        // HABER: Cuentas de Resultado (Ventas) por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             detallesAsiento.push({
@@ -130,7 +122,7 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
             });
         });
         
-        // 3. Haber: IVA Débito Fiscal
+        // HABER: IVA Débito Fiscal
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: '20200100', // TODO: Hardcoded IVA Debito Fiscal
@@ -139,44 +131,6 @@ async function contabilizarVentas(db: any, fechaHasta: Date) {
             });
         }
         
-         // 4. Haber: Retenciones sufridas (son un crédito, pero para balancear el asiento del cliente, se acreditan aquí)
-         // Esto es incorrecto. Las retenciones sufridas son un ACTIVO (un crédito a favor nuestro). El asiento correcto es:
-         // DEBE: Deudores por Venta (lo que efectivamente nos van a pagar)
-         // DEBE: Retenciones Sufridas (el crédito a nuestro favor)
-         // HABER: Venta (el ingreso)
-         // HABER: IVA Débito Fiscal
-         
-         const totalNetoACobrar = factura.totalComprobante + (factura.totalRetenciones || 0);
-
-         // ASIENTO CORRECTO
-         detallesAsiento.length = 0; // Reset details
-
-         // DEBE: Deudores por Venta (Total de la factura)
-        detallesAsiento.push({
-            cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: factura.totalComprobante,
-            haber: 0,
-        });
-        
-        // HABER: Venta (neto gravado + exento)
-        detalles.forEach(d => {
-            detallesAsiento.push({
-                cuentaCodigo: d.cuentaCodigo,
-                debe: 0,
-                haber: (d.cantidad * d.unitario) + d.exento,
-            });
-        });
-
-        // HABER: IVA Debito
-        if (factura.totalIva > 0) {
-            detallesAsiento.push({
-                cuentaCodigo: '20200100', // IVA Debito Fiscal
-                debe: 0,
-                haber: factura.totalIva,
-            });
-        }
-
-
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo) {
                 const detalleRef = doc(collection(db, "DetalleAsiento"));
@@ -514,6 +468,7 @@ async function contabilizarTransacciones(db: any, fechaHasta: Date) {
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.tipo === 'entrada' ? d.importe : 0,
                 haber: d.tipo === 'salida' ? Math.abs(d.importe) : 0,
+                descripcion: `Cheque N° ${d.chequeNumero || ''} - Banco ${d.banco || ''}`,
             });
         });
 
