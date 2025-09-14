@@ -289,6 +289,8 @@ export default function ComprobanteVentaPage() {
             totalComprobante,
             Aplicacion: 0,
             createdAt: Timestamp.now(),
+            contabilizado: false,
+            idComprobanteContable: null,
         });
 
         // 2. Create detail documents

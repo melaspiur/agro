@@ -302,7 +302,10 @@ export default function ComprobanteCompraPage() {
             tipoComprobanteId: data.tipoComprobante.id, tipoComprobanteNombre: data.tipoComprobante.nombre, tipoComprobanteCodigo: data.tipoComprobante.codigo,
             numero: data.numero, fecha: Timestamp.fromDate(data.fecha), periodo: data.periodo,
             totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante,
-            Aplicacion: 0, createdAt: Timestamp.now(),
+            Aplicacion: 0, 
+            createdAt: Timestamp.now(),
+            contabilizado: false,
+            idComprobanteContable: null,
         });
 
         data.detalles.forEach(detalle => {
