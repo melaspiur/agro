@@ -40,9 +40,12 @@ import { getFirebaseInstances } from "@/lib/firebase";
 import { AsientoContableFormDialog, ComprobanteContable, DetalleAsiento } from "@/components/asiento-contable-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+type ComprobanteConBalance = ComprobanteContable & { isBalanced: boolean };
 
 export default function AsientosPage() {
-  const [asientos, setAsientos] = useState<ComprobanteContable[]>([]);
+  const [asientos, setAsientos] = useState<ComprobanteConBalance[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -60,12 +63,30 @@ export default function AsientosPage() {
     setLoading(true);
     try {
       const q = query(collection(db, "ComprobanteContable"), orderBy("fecha", "desc"));
-      const asientosSnapshot = await getDocs(q);
-      const asientosList = asientosSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        fecha: doc.data().fecha.toDate(),
-      } as ComprobanteContable));
+      const [asientosSnapshot, detallesSnapshot] = await Promise.all([
+        getDocs(q),
+        getDocs(collection(db, "DetalleAsiento"))
+      ]);
+
+      const detallesPorAsiento = new Map<string, { debe: number, haber: number }>();
+      detallesSnapshot.forEach(doc => {
+        const detalle = doc.data() as DetalleAsiento & { comprobanteContableId: string };
+        const balance = detallesPorAsiento.get(detalle.comprobanteContableId) || { debe: 0, haber: 0 };
+        balance.debe += detalle.debe;
+        balance.haber += detalle.haber;
+        detallesPorAsiento.set(detalle.comprobanteContableId, balance);
+      });
+
+      const asientosList = asientosSnapshot.docs.map(doc => {
+        const balance = detallesPorAsiento.get(doc.id) || { debe: 0, haber: 0 };
+        const isBalanced = Math.abs(balance.debe - balance.haber) < 0.01;
+        return {
+          id: doc.id,
+          ...doc.data(),
+          fecha: doc.data().fecha.toDate(),
+          isBalanced: isBalanced,
+        } as ComprobanteConBalance
+      });
       setAsientos(asientosList);
     } catch (error: any) {
       console.error("Error fetching asientos: ", error);
@@ -253,7 +274,7 @@ export default function AsientosPage() {
                 </TableRow>
             ) : filteredAsientos.length > 0 ? (
               filteredAsientos.map((asiento) => (
-                <TableRow key={asiento.id}>
+                <TableRow key={asiento.id} className={cn(!asiento.isBalanced && "bg-destructive/10")}>
                   <TableCell>{format(asiento.fecha, 'dd/MM/yyyy')}</TableCell>
                   <TableCell className="font-mono">{String(asiento.numero).padStart(8, '0')}</TableCell>
                   <TableCell>{asiento.tipo}</TableCell>
