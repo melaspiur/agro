@@ -15,7 +15,10 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, `catalog-fetcher-${Date.now()}`);
+    // This function must create its own independent, uniquely named Firebase app instance
+    // to connect to the central catalog, avoiding conflicts with other instances.
+    const catalogAppName = `catalog-fetcher-${Date.now()}`;
+    const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, catalogAppName);
     const catalogDb = getFirestore(catalogApp);
     
     const companyDocRef = doc(catalogDb, "companies_config", companyId);
