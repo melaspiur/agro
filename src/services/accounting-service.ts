@@ -145,17 +145,17 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         const descripcionGeneral = `Venta a ${nombreCliente} - Fac N° ${factura.numero}`;
         
         const totalNetoGravado = factura.totalGravado || 0;
-        const totalExento = factura.totalExento || 0;
-        const totalRetenciones = factura.totalRetenciones || 0;
-        const totalFactura = factura.totalComprobante;
-        
+        const totalIva = factura.totalIva || 0;
+
+        // El DEBE en Deudores por Venta es el total de la factura (Neto + IVA)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalFactura + totalRetenciones,
+            debe: totalNetoGravado + totalIva,
             haber: 0,
             descripcion: descripcionGeneral,
         });
 
+        // Las retenciones sufridas son un ACTIVO que aumenta (DEBE)
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -168,12 +168,13 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             }
         });
         
+        // Las ventas y el IVA Débito Fiscal son el HABER
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
                  detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: descripcionGeneral });
-            } else if (gravado < 0) {
+            } else if (gravado < 0) { // Devolución o nota de crédito en la misma factura
                  detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: Math.abs(gravado), haber: 0, descripcion: descripcionGeneral });
             }
 
@@ -269,7 +270,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: 0,
             haber: factura.totalComprobante,
-            descripcion: descripcionGeneral
+            descripcion: descripcionGeneral,
         });
 
         const detalles = detallesMap.get(facturaDoc.id) || [];
@@ -832,6 +833,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
