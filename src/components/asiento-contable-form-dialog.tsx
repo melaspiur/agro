@@ -180,10 +180,9 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
                     <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} value={field.value ?? ''} disabled /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input {...field} disabled={readOnly} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
-
-                <div className="flex-grow relative">
-                <ScrollArea className="absolute inset-0">
-                    <Table className="text-sm">
+                
+                <div className="flex-grow overflow-y-auto border rounded-md">
+                    <Table className="text-xs">
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-[35%]">Cuenta</TableHead>
@@ -205,7 +204,6 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
                             ))}
                         </TableBody>
                     </Table>
-                </ScrollArea>
                 </div>
                  {!readOnly && <Button type="button" variant="outline" size="sm" className="mt-2 flex-shrink-0" onClick={() => append({ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Línea</Button>}
                 
