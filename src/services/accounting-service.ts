@@ -145,14 +145,16 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         const descripcionGeneral = `Venta a ${nombreCliente} - Fac N° ${factura.numero}`;
         
         const totalNetoGravado = factura.totalGravado || 0;
+        const totalExento = factura.totalExento || 0;
         const totalIva = factura.totalIva || 0;
+        const totalRetenciones = factura.totalRetenciones || 0;
 
-        // El DEBE en Deudores por Venta es el total de la factura (Neto + IVA)
+        // El DEBE en Deudores por Venta es el total que el cliente debe pagar
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalNetoGravado + totalIva,
+            debe: (totalNetoGravado + totalExento + totalIva) - totalRetenciones,
             haber: 0,
-            descripcion: descripcionGeneral,
+            descripcion: `Venta a ${nombreCliente}`,
         });
 
         // Las retenciones sufridas son un ACTIVO que aumenta (DEBE)
@@ -173,13 +175,13 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: descripcionGeneral });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: `Venta a ${nombreCliente}` });
             } else if (gravado < 0) { // Devolución o nota de crédito en la misma factura
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: Math.abs(gravado), haber: 0, descripcion: descripcionGeneral });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: Math.abs(gravado), haber: 0, descripcion: `Venta a ${nombreCliente}` });
             }
 
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: descripcionGeneral });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: `Venta a ${nombreCliente}` });
             }
         });
         
@@ -188,7 +190,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
                 cuentaCodigo: config.cuentaIvaVentas,
                 debe: 0,
                 haber: factura.totalIva,
-                descripcion: descripcionGeneral,
+                descripcion: `Venta a ${nombreCliente}`,
             });
         }
         
@@ -214,6 +216,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
 
     return { count: facturas.length, batch, nextNumero: currentNumero };
 }
+
 
 async function contabilizarCompras(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
@@ -270,17 +273,17 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: 0,
             haber: factura.totalComprobante,
-            descripcion: descripcionGeneral,
+            descripcion: `Compra a ${nombreProveedor}`,
         });
 
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: descripcionGeneral });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: `Compra a ${nombreProveedor}` });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: descripcionGeneral });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: `Compra a ${nombreProveedor}` });
             }
         });
         
@@ -289,7 +292,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                 cuentaCodigo: config.cuentaIvaCompras,
                 debe: factura.totalIva,
                 haber: 0,
-                descripcion: descripcionGeneral,
+                descripcion: `Compra a ${nombreProveedor}`,
             });
         }
         
@@ -833,6 +836,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
