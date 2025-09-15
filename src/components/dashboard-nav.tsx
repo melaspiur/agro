@@ -18,6 +18,7 @@ import {
   DollarSign,
   TrendingUp,
   ArrowRightLeft,
+  DatabaseZap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -286,6 +287,7 @@ const menuItems = [
       { href: "/dashboard/ajuste/ejercicio", label: "Ejercicio" },
       { href: "/dashboard/ajuste/recibo", label: "Configuracion Comprobantes" },
       { href: "/dashboard/ajuste/cotizacion-dolar", label: "Cotización Dólar", icon: DollarSign },
+       { href: "/dashboard/ajuste/inicializar-contabilizacion", label: "Inicializar Estados de Contabilización", icon: DatabaseZap },
       { href: "/dashboard/ajuste/transferencia", label: "Transferencia de Datos", icon: ArrowRightLeft,
         subItems: [
           { href: "/dashboard/ajuste/transferencia/exportacion", label: "Exportación" },
