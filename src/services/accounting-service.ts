@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { initializeApp } from 'firebase/app';
@@ -96,10 +97,13 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
     const snap = await getDocs(q);
     
     const facturas = snap.docs.filter(doc => {
-        const periodoDoc = doc.data().periodo; // MM/YYYY
+        const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
-        const [mes, anio] = periodoDoc.split('/');
-        return `${anio}/${mes}` <= periodoContableHasta;
+        
+        const [mesDoc, anioDoc] = periodoDoc.split('/');
+        const [mesHasta, anioHasta] = periodoContableHasta.split('/');
+        
+        return new Date(`${anioDoc}-${mesDoc}-01`) <= new Date(`${anioHasta}-${mesHasta}-01`);
     });
 
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
@@ -138,16 +142,19 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         const detallesAsiento: DetalleAsiento[] = [];
 
         const nombreCliente = cliente?.nombre || 'Consumidor Final';
+        const totalNetoGravado = factura.totalGravado || 0;
+        const totalExento = factura.totalExento || 0;
         const totalFactura = factura.totalComprobante;
-        const totalRetenciones = factura.totalRetenciones || 0;
         
+        // Asiento DEUDORES POR VENTA (DEBE)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalFactura + totalRetenciones, 
+            debe: totalFactura, 
             haber: 0,
             descripcion: `Venta a ${nombreCliente} - Fac N° ${factura.numero}`,
         });
 
+        // Asiento RETENCIONES SUFRIDAS (DEBE)
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -160,6 +167,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             }
         });
         
+        // Asiento VENTAS (HABER)
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
@@ -171,6 +179,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             }
         });
         
+        // Asiento IVA DEBITO FISCAL (HABER)
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: config.cuentaIvaVentas,
@@ -180,6 +189,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             });
         }
         
+        // Generar los detalles del asiento
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo) {
                 const detalleRef = doc(collection(db, "DetalleAsiento"));
@@ -187,6 +197,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             }
         });
         
+        // Asiento General
         batch.set(asientoRef, {
             fecha: factura.fecha,
             periodo: factura.periodo,
@@ -210,8 +221,11 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
-        const [mes, anio] = periodoDoc.split('/');
-        return `${anio}/${mes}` <= periodoContableHasta;
+        
+        const [mesDoc, anioDoc] = periodoDoc.split('/');
+        const [mesHasta, anioHasta] = periodoContableHasta.split('/');
+        
+        return new Date(`${anioDoc}-${mesDoc}-01`) <= new Date(`${anioHasta}-${mesHasta}-01`);
     });
 
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
@@ -249,22 +263,23 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
         const nombreProveedor = proveedor?.nombre || 'Proveedor Desconocido';
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+        const descripcionGeneral = `Compra a ${nombreProveedor} - Fac N° ${factura.numero}`;
 
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: 0,
             haber: factura.totalComprobante,
-            descripcion: `Compra a ${nombreProveedor} - Fac N° ${factura.numero}`
+            descripcion: descripcionGeneral
         });
 
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: `Compra a ${nombreProveedor} - ${d.descripcion}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: descripcionGeneral });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: `Compra a ${nombreProveedor} - ${d.descripcion}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: descripcionGeneral });
             }
         });
         
@@ -273,7 +288,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                 cuentaCodigo: config.cuentaIvaCompras,
                 debe: factura.totalIva,
                 haber: 0,
-                descripcion: `Compra a ${nombreProveedor} - IVA Crédito Fiscal`,
+                descripcion: descripcionGeneral,
             });
         }
         
@@ -284,7 +299,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                     cuentaCodigo: cuentaPercepcion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre}`,
+                    descripcion: descripcionGeneral,
                 });
             }
         });
@@ -300,7 +315,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
             fecha: factura.fecha,
             periodo: factura.periodo,
             numero: currentNumero,
-            descripcion: `Compra a ${nombreProveedor} - Fac N° ${factura.numero}`,
+            descripcion: descripcionGeneral,
             tipo: 'Compra',
             origenId: facturaDoc.id,
         });
@@ -624,7 +639,6 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     const { db } = getFirebaseInstances(company);
 
     const [mes, anio] = periodo.split('/');
-    const periodoContableHasta = `${anio}/${mes}`;
     const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
 
     let totalContabilizado = 0;
@@ -642,8 +656,8 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     };
     
     const sectionMap = {
-        'compras': { fn: contabilizarCompras, filter: periodoContableHasta },
-        'ventas': { fn: contabilizarVentas, filter: periodoContableHasta },
+        'compras': { fn: contabilizarCompras, filter: periodo },
+        'ventas': { fn: contabilizarVentas, filter: periodo },
         'pagos': { fn: contabilizarPagos, filter: fechaHasta },
         'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta },
         'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta },
@@ -818,5 +832,6 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
