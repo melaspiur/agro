@@ -96,7 +96,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
     const snap = await getDocs(q);
     
     const facturas = snap.docs.filter(doc => {
-        const periodoDoc = doc.data().periodo;
+        const periodoDoc = doc.data().periodo; // MM/YYYY
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
         const [mes, anio] = periodoDoc.split('/');
         return `${anio}/${mes}` <= periodoContableHasta;
@@ -105,6 +105,9 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
     const config = await getImputacionesConfig(db);
+    if(!config.cuentaIvaVentas){
+        throw new Error("La cuenta contable para IVA Ventas (Débito Fiscal) no está configurada en Imputaciones Varias.");
+    }
     const retencionesVentaMap = await getRetencionesVentaMap(db);
     let currentNumero = startNumero;
     
@@ -170,7 +173,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         
         if(factura.totalIva > 0) {
             detallesAsiento.push({
-                cuentaCodigo: '20200100', // IVA Debito Fiscal
+                cuentaCodigo: config.cuentaIvaVentas,
                 debe: 0,
                 haber: factura.totalIva,
                 descripcion: `Venta a ${nombreCliente} - IVA Débito Fiscal`,
@@ -214,6 +217,9 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
     const config = await getImputacionesConfig(db);
+    if(!config.cuentaIvaCompras){
+        throw new Error("La cuenta contable para IVA Compras (Crédito Fiscal) no está configurada en Imputaciones Varias.");
+    }
     const percepcionesMap = await getPercepcionesMap(db);
     let currentNumero = startNumero;
     
@@ -264,7 +270,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
         
         if(factura.totalIva > 0) {
             detallesAsiento.push({
-                cuentaCodigo: '10201001', // IVA Credito Fiscal
+                cuentaCodigo: config.cuentaIvaCompras,
                 debe: factura.totalIva,
                 haber: 0,
                 descripcion: `Compra a ${nombreProveedor} - IVA Crédito Fiscal`,
@@ -812,4 +818,5 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 

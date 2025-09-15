@@ -21,6 +21,8 @@ const CONFIG_DOC_ID = "imputacionesConfig";
 const formSchema = z.object({
   cuentaContableProveedores: z.string().optional(),
   cuentaContableClientes: z.string().optional(),
+  cuentaIvaVentas: z.string().optional(),
+  cuentaIvaCompras: z.string().optional(),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -37,6 +39,8 @@ export default function ImputacionesVariasPage() {
     defaultValues: {
       cuentaContableProveedores: "",
       cuentaContableClientes: "",
+      cuentaIvaVentas: "",
+      cuentaIvaCompras: "",
     }
   });
 
@@ -60,6 +64,8 @@ export default function ImputacionesVariasPage() {
         form.reset({
             cuentaContableProveedores: data.cuentaContableProveedores || "",
             cuentaContableClientes: data.cuentaContableClientes || "",
+            cuentaIvaVentas: data.cuentaIvaVentas || "",
+            cuentaIvaCompras: data.cuentaIvaCompras || "",
         });
       }
     } catch (error) {
@@ -107,6 +113,8 @@ export default function ImputacionesVariasPage() {
   }
 
   const accountOptions = accounts.map(acc => ({ value: acc.codigo, label: `${acc.codigo} - ${acc.nombre}` }));
+  const ivaVentasOptions = accounts.filter(a => a.codigo.startsWith('2')).map(acc => ({ value: acc.codigo, label: `${acc.codigo} - ${acc.nombre}` }));
+  const ivaComprasOptions = accounts.filter(a => a.codigo.startsWith('1')).map(acc => ({ value: acc.codigo, label: `${acc.codigo} - ${acc.nombre}` }));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -114,17 +122,17 @@ export default function ImputacionesVariasPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Imputaciones Varias</h1>
           <p className="text-muted-foreground">
-            Configura las cuentas contables generales para clientes y proveedores.
+            Configura las cuentas contables generales para clientes, proveedores e impuestos.
           </p>
         </div>
       </div>
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)}>
-        <Card className="max-w-2xl">
+        <Card className="max-w-4xl">
             <CardHeader>
             <CardTitle>Cuentas Contables Generales</CardTitle>
             <CardDescription>
-                Estas cuentas se usarán por defecto si un cliente o proveedor no tiene una cuenta específica asignada.
+                Estas cuentas se usarán por defecto si un tercero no tiene una cuenta específica o para impuestos generales.
             </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -156,6 +164,40 @@ export default function ImputacionesVariasPage() {
                             value={field.value}
                             onChange={field.onChange}
                             placeholder="Seleccionar cuenta..."
+                            notfoundtext="No encontrada."
+                        />
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                />
+                <FormField
+                    control={form.control}
+                    name="cuentaIvaVentas"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Cuenta IVA Ventas (Débito Fiscal)</FormLabel>
+                        <Combobox
+                            options={ivaVentasOptions}
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Seleccionar cuenta de pasivo..."
+                            notfoundtext="No encontrada."
+                        />
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                />
+                <FormField
+                    control={form.control}
+                    name="cuentaIvaCompras"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Cuenta IVA Compras (Crédito Fiscal)</FormLabel>
+                        <Combobox
+                            options={ivaComprasOptions}
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Seleccionar cuenta de activo..."
                             notfoundtext="No encontrada."
                         />
                         <FormMessage />
