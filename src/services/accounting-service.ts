@@ -93,9 +93,13 @@ type ContabilizacionResult = {
 
 
 async function contabilizarVentas(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(collection(db, "ComprobanteVenta"), where("contabilizado", "==", false));
+    const q = query(
+        collection(db, "ComprobanteVenta"),
+        where("contabilizado", "==", false),
+        where("periodoContable", "<=", periodoContableHasta)
+    );
     const snap = await getDocs(q);
-    const facturas = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
+    const facturas = snap.docs;
 
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -192,9 +196,13 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
 }
 
 async function contabilizarCompras(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
+    const q = query(
+        collection(db, "ComprobanteCompra"), 
+        where("contabilizado", "==", false),
+        where("periodoContable", "<=", periodoContableHasta)
+    );
     const snap = await getDocs(q);
-    const facturas = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
+    const facturas = snap.docs;
 
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -292,9 +300,12 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
 }
 
 async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(collection(db, "ReciboPago"), where("contabilizado", "==", false));
+    const q = query(collection(db, "ReciboPago"), 
+        where("contabilizado", "==", false),
+        where("fecha", "<=", fechaHasta)
+    );
     const snap = await getDocs(q);
-    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const recibos = snap.docs;
     
     if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -386,9 +397,13 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
 }
 
 async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(collection(db, "ReciboCobranza"), where("contabilizado", "==", false));
+    const q = query(
+        collection(db, "ReciboCobranza"), 
+        where("contabilizado", "==", false),
+        where("fecha", "<=", fechaHasta)
+    );
     const snap = await getDocs(q);
-    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const recibos = snap.docs;
     
     if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -476,9 +491,13 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
 }
 
 async function contabilizarTransacciones(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(collection(db, "ReciboTransaccion"), where("contabilizado", "==", false));
+    const q = query(
+        collection(db, "ReciboTransaccion"), 
+        where("contabilizado", "==", false),
+        where("fecha", "<=", fechaHasta)
+    );
     const snap = await getDocs(q);
-    const transacciones = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const transacciones = snap.docs;
     
     if (transacciones.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -532,10 +551,13 @@ async function contabilizarTransacciones(company: Company, db: Firestore, fechaH
 }
 
 async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(collection(db, "MovimientoCostoOP"), where("contabilizado", "==", false));
+    const q = query(
+        collection(db, "MovimientoCostoOP"), 
+        where("contabilizado", "==", false),
+        where("fecha", "<=", fechaHasta)
+    );
     const snap = await getDocs(q);
-
-    const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const movimientosPendientes = snap.docs;
     
     if (movimientosPendientes.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
