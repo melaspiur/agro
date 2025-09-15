@@ -30,7 +30,6 @@ async function getCompanyConfigById(companyId: string): Promise<Company> {
     return docSnap.data() as Company;
 }
 
-
 async function getNextAsientoNumero(db: Firestore): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
     const docSnap = await getDoc(configDocRef);
@@ -735,3 +734,6 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
+
+
+    
