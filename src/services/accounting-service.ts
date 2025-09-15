@@ -2,8 +2,9 @@
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
-import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore, getFirestore } from 'firebase/firestore';
+import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
+import { getFirestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
 import type { Company } from '@/lib/company-config';
@@ -15,9 +16,7 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    // This function must create its own independent, uniquely named Firebase app instance
-    // to connect to the central catalog, avoiding conflicts with other instances.
-    const catalogAppName = `catalog-fetcher-${Date.now()}`;
+    const catalogAppName = `catalog-fetcher-${Date.now()}-${Math.random()}`;
     const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, catalogAppName);
     const catalogDb = getFirestore(catalogApp);
     
@@ -200,17 +199,18 @@ async function contabilizarVentas(company: Company, db: Firestore, fechaHasta: D
 async function contabilizarCompras(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
      const q = query(
         collection(db, "ComprobanteCompra"),
-        where("contabilizado", "==", false),
-        where("fecha", "<=", fechaHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
-    if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
+    const facturasPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+
+    if (facturasPendientes.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
     const config = await getImputacionesConfig(db);
     const percepcionesMap = await getPercepcionesMap(db);
     let currentNumero = startNumero;
     
-    const facturas = snap.docs;
+    const facturas = facturasPendientes;
     
     const proveedorIds = [...new Set(facturas.map(f => f.data().proveedorId))];
     const proveedoresDocs = proveedorIds.length > 0 ? await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db) : [];
@@ -735,5 +735,7 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
 
+
+    
 
     
