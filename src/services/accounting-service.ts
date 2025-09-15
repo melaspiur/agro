@@ -3,8 +3,7 @@
 
 import { getFirebaseInstances } from '@/lib/firebase';
 import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
-import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
+import { getFirestore, collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
 import type { Company } from '@/lib/company-config';
@@ -16,11 +15,7 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    // Unique name for the temporary app instance to avoid conflicts.
-    const catalogAppName = `catalog-fetcher-${Date.now()}-${Math.random()}`;
-    
-    // Directly initialize a temporary Firebase app for the catalog.
-    const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, catalogAppName);
+    const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, `catalog-fetcher-${Date.now()}-${Math.random()}`);
     const catalogDb = getFirestore(catalogApp);
     
     const companyDocRef = doc(catalogDb, "companies_config", companyId);
