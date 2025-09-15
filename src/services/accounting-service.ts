@@ -2,9 +2,9 @@
 'use server';
 
 import { getFirebaseInstances } from '@/lib/firebase';
-import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
 import { initializeApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
+import { collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
 import type { Company } from '@/lib/company-config';
@@ -16,7 +16,10 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 async function getCompanyConfigById(companyId: string): Promise<Company> {
+    // Unique name for the temporary app instance to avoid conflicts.
     const catalogAppName = `catalog-fetcher-${Date.now()}-${Math.random()}`;
+    
+    // Directly initialize a temporary Firebase app for the catalog.
     const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, catalogAppName);
     const catalogDb = getFirestore(catalogApp);
     
@@ -28,6 +31,7 @@ async function getCompanyConfigById(companyId: string): Promise<Company> {
     }
     return docSnap.data() as Company;
 }
+
 
 async function getNextAsientoNumero(db: Firestore): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
@@ -202,7 +206,10 @@ async function contabilizarCompras(company: Company, db: Firestore, fechaHasta: 
         where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
-    const facturasPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const facturasPendientes = snap.docs.filter(doc => {
+        const fecha = (doc.data().fecha as Timestamp).toDate();
+        return fecha <= fechaHasta;
+    });
 
     if (facturasPendientes.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
