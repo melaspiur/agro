@@ -129,7 +129,7 @@ export default function ContabilizarProcesoPage() {
                                 name="periodo"
                                 render={({ field }) => (
                                     <FormItem>
-                                    <FormLabel>Contabilizar el Período</FormLabel>
+                                    <FormLabel>Contabilizar hasta el Período</FormLabel>
                                     <FormControl>
                                         <PeriodoInput value={field.value} onChange={field.onChange} />
                                     </FormControl>
