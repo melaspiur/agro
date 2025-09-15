@@ -718,5 +718,63 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
 
+export async function revertirTodaContabilizacion(companyId: string) {
+    const company = await getCompanyConfigById(companyId);
+    const { db } = getFirebaseInstances(company);
 
+    const qAsientos = query(
+        collection(db, "ComprobanteContable"),
+        where("numero", ">=", 1000)
+    );
+    const asientosSnap = await getDocs(qAsientos);
+
+    if (asientosSnap.empty) {
+        return { message: `No se encontraron asientos automáticos (N° >= 1000) para revertir.`, count: 0 };
+    }
     
+    const batch = writeBatch(db);
+    const origenIdsPorColeccion: Record<string, string[]> = {};
+    let count = 0;
+
+    asientosSnap.forEach(asientoDoc => {
+        const asiento = asientoDoc.data();
+        let collectionName = '';
+        switch (asiento.tipo) {
+            case 'Compra': collectionName = 'ComprobanteCompra'; break;
+            case 'Venta': collectionName = 'ComprobanteVenta'; break;
+            case 'Pagos': collectionName = 'ReciboPago'; break;
+            case 'Cobranzas': collectionName = 'ReciboCobranza'; break;
+            case 'Transacciones': collectionName = 'ReciboTransaccion'; break;
+            case 'OP': collectionName = 'MovimientoCostoOP'; break;
+        }
+
+        if (collectionName && asiento.origenId) {
+            if (!origenIdsPorColeccion[collectionName]) {
+                origenIdsPorColeccion[collectionName] = [];
+            }
+            origenIdsPorColeccion[collectionName].push(asiento.origenId);
+        }
+        
+        batch.delete(asientoDoc.ref);
+        count++;
+    });
+
+    for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
+         if (ids.length > 0) {
+            const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db);
+            originDocs.forEach(doc => {
+                batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
+            });
+        }
+    }
+    
+    const asientosIds = asientosSnap.docs.map(d => d.id);
+    const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
+    detallesDocs.forEach(doc => {
+        batch.delete(doc.ref);
+    });
+
+    await batch.commit();
+
+    return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
+}
