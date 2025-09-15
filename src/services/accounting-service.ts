@@ -734,8 +734,3 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
-
-
-    
-
-    
