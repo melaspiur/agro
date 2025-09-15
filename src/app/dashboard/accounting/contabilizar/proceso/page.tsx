@@ -80,7 +80,7 @@ export default function ContabilizarProcesoPage() {
         <div className="flex flex-1 flex-col gap-4">
             <h1 className="text-3xl font-bold tracking-tight">Proceso de Contabilización</h1>
             <p className="text-muted-foreground">
-                Genere asientos contables automáticos para los movimientos de cada sección hasta un período determinado.
+                Genere asientos contables automáticos para los movimientos de cada sección en un período determinado.
             </p>
 
              <Alert variant="destructive">
@@ -98,7 +98,7 @@ export default function ContabilizarProcesoPage() {
                         <CardHeader>
                             <CardTitle>Procesar Asientos</CardTitle>
                             <CardDescription>
-                                Se procesarán todos los movimientos no contabilizados de la sección seleccionada, hasta el último día del período indicado (inclusive).
+                                Se procesarán todos los movimientos no contabilizados de la sección para el período indicado.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
@@ -129,7 +129,7 @@ export default function ContabilizarProcesoPage() {
                                 name="periodo"
                                 render={({ field }) => (
                                     <FormItem>
-                                    <FormLabel>Contabilizar hasta el Período</FormLabel>
+                                    <FormLabel>Contabilizar el Período</FormLabel>
                                     <FormControl>
                                         <PeriodoInput value={field.value} onChange={field.onChange} />
                                     </FormControl>
