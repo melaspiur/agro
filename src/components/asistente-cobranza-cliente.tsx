@@ -296,7 +296,8 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
         await batch.commit();
 
         toast({ title: "Éxito", description: `La cobranza N° ${String(nuevoNumeroRecibo).padStart(8, '0')} ha sido guardada.` });
-        onFinish();
+        setShowAsistenteDialog(true);
+        setUltimoRecibo(nuevoNumeroRecibo);
 
     } catch (error) {
         console.error("Error saving payment:", error);
@@ -310,6 +311,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
   if (loading) return <Loader />;
 
   return (
+    <>
     <div className="flex flex-1 flex-col gap-4 mt-4">
         <Form {...form}>
          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -397,7 +399,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
                                 <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                                 <FormItem><FormLabel className="text-sm">Número de Recibo</FormLabel><Input readOnly disabled value={String(ultimoRecibo + 1).padStart(8, '0')} className="font-mono text-base" /></FormItem>
                             </div>
-                            <div className="flex justify-between items-center font-medium"><FormLabel className="text-sm">Total a Cobrar:</FormLabel><span>{(totalACobrar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
+                            <div className="flex justify-between items-center font-medium border-t pt-4"><FormLabel className="text-sm">Total a Cobrar:</FormLabel><span>{(totalACobrar || 0).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span></div>
                              <div className="space-y-2">
                                 <Label className="text-sm font-medium">Retenciones Sufridas</Label>
                                  <Table>
@@ -427,5 +429,21 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
          </form>
         </Form>
     </div>
+    <AlertDialog open={showAsistenteDialog}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Cobranza Guardada</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Se ha generado el Recibo de Cobranza N° {String(ultimoRecibo).padStart(8, '0')}.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogAction onClick={() => onFinish()}>Cerrar</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
+    </>
   )
 }
+
+    

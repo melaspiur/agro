@@ -185,6 +185,8 @@ export default function AsignacionGrupalArticulosPage() {
                     cuentaCodigo: cuentaContable?.codigo || '',
                     cantidad: detalle.cantidad,
                     costoUnitario: detalle.precio,
+                    contabilizado: false,
+                    idComprobanteContable: null,
                 });
 
                 // Create Inventory Issue (DetalleVenta) linked to the dummy sale
@@ -286,5 +288,7 @@ export default function AsignacionGrupalArticulosPage() {
         </div>
     );
 }
+
+    
 
     

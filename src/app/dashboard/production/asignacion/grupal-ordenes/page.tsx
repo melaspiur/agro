@@ -242,6 +242,8 @@ export default function AsignacionGrupalOrdenesPage() {
                         cuentaCodigo: cuentaContable?.codigo || '',
                         cantidad: cantidadAsignada,
                         costoUnitario: data.precio,
+                        contabilizado: false,
+                        idComprobanteContable: null,
                     });
 
                     // 3. Create the inventory issue (DetalleVenta) linked to the unique voucher
@@ -338,3 +340,5 @@ export default function AsignacionGrupalOrdenesPage() {
         </>
     );
 }
+
+    

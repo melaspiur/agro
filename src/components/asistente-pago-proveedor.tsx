@@ -436,7 +436,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             descripcionGeneral: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
             createdAt: Timestamp.now(),
             contabilizado: false,
-            idComprobanteContable: null
+            idComprobanteContable: null,
         });
         
         data.detalles.forEach(detalle => {
@@ -770,3 +770,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
+
+    

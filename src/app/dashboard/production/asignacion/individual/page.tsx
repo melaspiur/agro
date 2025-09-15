@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, addDoc, documentId, writeBatch } from "firebase/firestore";
@@ -247,6 +247,8 @@ export default function AsignacionIndividualPage() {
                 cuentaCodigo: cuentaContable?.codigo || '',
                 cantidad: data.cantidad,
                 costoUnitario: data.precio,
+                contabilizado: false,
+                idComprobanteContable: null,
             });
 
             // 3. Create the inventory issue document (DetalleVenta)
@@ -332,6 +334,8 @@ export default function AsignacionIndividualPage() {
         </div>
     );
 }
+
+    
 
     
 
