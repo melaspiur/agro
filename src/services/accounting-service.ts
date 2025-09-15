@@ -10,6 +10,8 @@ import { COMPANY_CATALOG_CONFIG } from '@/lib/company-config';
 import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
+import { getFirebaseInstances } from '@/lib/firebase';
+
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
@@ -555,7 +557,6 @@ async function contabilizarOP(company: Company, db: Firestore, periodoContableHa
     const q = query(
         collection(db, "MovimientoCostoOP"),
         where("contabilizado", "==", false)
-        // No date filter here, as it requires index. Filter below.
     );
     const snap = await getDocs(q);
     const [mes, anio] = periodoContableHasta.split('/');
