@@ -92,11 +92,9 @@ type ContabilizacionResult = {
 
 
 async function contabilizarVentas(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(
-        collection(db, "ComprobanteVenta"),
-        where("contabilizado", "==", false)
-    );
+    const q = query(collection(db, "ComprobanteVenta"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
+    
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo; // MM/YYYY
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
@@ -104,7 +102,6 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         const periodoFormateado = `${anio}/${mes}`;
         return periodoFormateado <= periodoContableHasta;
     });
-
 
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -145,6 +142,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: totalFactura + totalRetenciones, 
             haber: 0,
+            descripcion: `Venta a ${cliente?.nombre || 'Consumidor Final'}`,
         });
 
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
@@ -154,6 +152,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
                     cuentaCodigo: cuentaRetencion,
                     debe: d.importe,
                     haber: 0,
+                    descripcion: d.retencionNombre,
                 });
             }
         });
@@ -162,10 +161,10 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: d.descripcion });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: d.descripcion });
             }
         });
         
@@ -174,6 +173,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
                 cuentaCodigo: '20200100', // IVA Debito Fiscal
                 debe: 0,
                 haber: factura.totalIva,
+                descripcion: 'IVA Débito Fiscal',
             });
         }
         
@@ -201,11 +201,9 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
 }
 
 async function contabilizarCompras(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(
-        collection(db, "ComprobanteCompra"), 
-        where("contabilizado", "==", false)
-    );
+    const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
+
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo; // MM/YYYY
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
@@ -213,7 +211,6 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
         const periodoFormateado = `${anio}/${mes}`;
         return periodoFormateado <= periodoContableHasta;
     });
-
 
     if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -247,35 +244,33 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // 1. Haber: Cuenta Proveedor
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: 0,
             haber: factura.totalComprobante,
+            descripcion: `Compra a ${proveedor?.nombre || 'Proveedor Desconocido'}`
         });
 
-        // 2. Debe: Cuentas de Activo/Resultado por cada detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0 });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: d.descripcion });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0 });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: d.descripcion });
             }
         });
         
-        // 3. Debe: IVA
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: '10201001', // IVA Credito Fiscal
                 debe: factura.totalIva,
                 haber: 0,
+                descripcion: 'IVA Crédito Fiscal',
             });
         }
         
-        // 4. Debe: Percepciones
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaPercepcion = percepcionesMap.get(d.percepcionId)?.cuentaContable || '';
             if (cuentaPercepcion) {
@@ -283,6 +278,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                     cuentaCodigo: cuentaPercepcion,
                     debe: d.importe,
                     haber: 0,
+                    descripcion: d.percepcionNombre,
                 });
             }
         });
@@ -313,11 +309,10 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
 async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboPago"), 
-        where("contabilizado", "==", false),
-        where("fecha", "<=", fechaHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
-    const recibos = snap.docs;
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -357,14 +352,12 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             totalRetenciones += r.importe;
         });
 
-        // 1. Debe: Cuenta Proveedor por el total del recibo
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
             haber: 0,
         });
         
-        // 2. Haber: Cuentas de Fondos
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -373,7 +366,6 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             });
         });
         
-        // 3. Haber: Cuentas de Retenciones
         (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -411,11 +403,10 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
 async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboCobranza"), 
-        where("contabilizado", "==", false),
-        where("fecha", "<=", fechaHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
-    const recibos = snap.docs;
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -450,14 +441,12 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         
-        // 1. Haber: Cuenta Cliente por el total que se cancela
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: 0,
             haber: recibo.total,
         });
 
-        // 2. Debe: Cuentas de Fondos
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -467,7 +456,6 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
             });
         });
         
-        // 3. Debe: Cuentas de Retenciones Sufridas
         (retencionesPorCobranzaMap.get(reciboDoc.id) || []).forEach(r => {
              const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
              if (cuentaRetencion) {
@@ -505,11 +493,10 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
 async function contabilizarTransacciones(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboTransaccion"), 
-        where("contabilizado", "==", false),
-        where("fecha", "<=", fechaHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
-    const transacciones = snap.docs;
+    const transacciones = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (transacciones.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -565,16 +552,17 @@ async function contabilizarTransacciones(company: Company, db: Firestore, fechaH
 async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "MovimientoCostoOP"), 
-        where("contabilizado", "==", false),
-        where("fecha", "<=", fechaHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
-    const movimientosPendientes = snap.docs;
+    const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (movimientosPendientes.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
     let currentNumero = startNumero;
     const articulosMap = await getArticulosMap(db);
+    const config = await getImputacionesConfig(db);
+
 
     for (const movDoc of movimientosPendientes) {
         const movimiento = movDoc.data();
@@ -589,7 +577,6 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
             cuentaHaber = articulo?.cuentaContableActivo;
         } else {
             cuentaDebe = movimiento.cuentaCodigo;
-            const config = await getImputacionesConfig(db);
             cuentaHaber = config.cuentaContableProveedores;
         }
 
@@ -602,10 +589,10 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
         const asientoRef = doc(collection(db, "ComprobanteContable"));
 
         const debeRef = doc(collection(db, "DetalleAsiento"));
-        batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0 });
+        batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0, descripcion: movimiento.concepto });
 
         const haberRef = doc(collection(db, "DetalleAsiento"));
-        batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal });
+        batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal, descripcion: movimiento.concepto });
 
         batch.set(asientoRef, {
             fecha: movimiento.fecha,
@@ -734,18 +721,22 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     // Mark original documents as not 'contabilizado'
     for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
-        const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db);
-        originDocs.forEach(doc => {
-            batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
-        });
+        if (ids.length > 0) {
+            const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db);
+            originDocs.forEach(doc => {
+                batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
+            });
+        }
     }
     
     // Delete all DetalleAsiento documents
     const asientosIds = asientosSnap.docs.map(d => d.id);
-    const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
-    detallesDocs.forEach(doc => {
-        batch.delete(doc.ref);
-    });
+    if (asientosIds.length > 0) {
+        const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
+        detallesDocs.forEach(doc => {
+            batch.delete(doc.ref);
+        });
+    }
 
     await batch.commit();
 
@@ -803,16 +794,20 @@ export async function revertirTodaContabilizacion(companyId: string) {
     }
     
     const asientosIds = asientosSnap.docs.map(d => d.id);
-    const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
-    detallesDocs.forEach(doc => {
-        batch.delete(doc.ref);
-    });
+    if (asientosIds.length > 0) {
+        const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
+        detallesDocs.forEach(doc => {
+            batch.delete(doc.ref);
+        });
+    }
 
     await batch.commit();
 
     return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
 }
 
+
+    
 
     
 
