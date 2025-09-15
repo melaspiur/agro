@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -319,6 +320,7 @@ export default function ModificarComprobanteVentaPage() {
 
     try {
         const batch = writeBatch(db);
+        const [mes, anio] = data.periodo.split('/');
         const comprobanteRef = doc(db, "ComprobanteVenta", editingComprobante.id);
         
         batch.update(comprobanteRef, {
@@ -331,6 +333,7 @@ export default function ModificarComprobanteVentaPage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
+            periodoContable: `${anio}/${mes}`,
             totalGravado, totalIva, totalExento, totalRetenciones, totalComprobante,
             Aplicacion: editingComprobante.Aplicacion || 0,
         });
@@ -666,3 +669,4 @@ export default function ModificarComprobanteVentaPage() {
     </div>
   );
 }
+

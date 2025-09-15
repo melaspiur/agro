@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -225,6 +226,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
     }
 
     const nuevoNumeroRecibo = ultimoRecibo + 1;
+    const [mes, anio] = format(data.fecha, 'MM/yyyy').split('/');
     
     try {
         const batch = writeBatch(db);
@@ -236,22 +238,24 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
             clienteNombre: cliente.nombre,
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
+            periodoContable: `${anio}/${mes}`,
             total: totalACobrar,
             Aplicacion: totalFacturasSeleccionadas,
             descripcionGeneral: data.descripcionGeneral || `Cobranza de ${cliente.nombre}`,
             createdAt: Timestamp.now(),
+            contabilizado: false,
+            idComprobanteContable: null,
         });
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
                 const detalleRef = doc(collection(db, "DetalleFondo"));
-                 batch.set(detalleRef, {
+                batch.set(detalleRef, {
                     reciboId: reciboRef.id,
                     medioFinancieroId: detalle.cuenta.id,
                     importe: detalle.importe,
-                    importeMoneda: detalle.importe,
-                    numeroCheque: detalle.chequeNumero || "",
-                    banco: detalle.banco || "",
+                    chequeNumero: detalle.chequeNumero || null,
+                    banco: detalle.banco || null,
                     fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
                     aplicado: false,
                     fechaAplicado: null,
@@ -370,15 +374,13 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
                                                 <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                             </TableRow>
                                             {showExtendedFields && (
-                                                <TableRow>
-                                                    <TableCell colSpan={3} className="pt-2">
-                                                        <div className="grid grid-cols-3 gap-2">
-                                                            <Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Nro..." /> } />
-                                                            <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
-                                                            <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
+                                                <TableRow><TableCell colSpan={3} className="pt-2">
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        <Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Nro..." /> } />
+                                                        <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
+                                                        <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
+                                                    </div>
+                                                </TableCell></TableRow>
                                             )}
                                         </React.Fragment>
                                 )})}

@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -172,6 +173,7 @@ export function TransaccionFinancieraForm() {
     setIsSaving(true);
     try {
         const batch = writeBatch(db);
+        const [mes, anio] = format(data.fecha, 'MM/yyyy').split('/');
         
         // Main transaction document
         const transaccionRef = doc(collection(db, "ReciboTransaccion"));
@@ -181,7 +183,10 @@ export function TransaccionFinancieraForm() {
             descripcionGeneral: data.descripcionGeneral || `Transacción Financiera N° ${data.numero}`,
             totalEntrada: totalEntradas,
             totalSalida: totalSalidas,
+            periodoContable: `${anio}/${mes}`,
             createdAt: Timestamp.now(),
+            contabilizado: false,
+            idComprobanteContable: null,
         });
 
         const processDetalles = (detalles: z.infer<typeof detalleSchema>[], tipo: 'entrada' | 'salida') => {
@@ -234,7 +239,7 @@ export function TransaccionFinancieraForm() {
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {renderDetalles('entradas', entradaFields, appendEntrada, removeEntrada)}
             {renderDetalles('salidas', salidaFields, appendSalida, removeSalida)}
         </div>

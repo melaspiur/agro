@@ -295,12 +295,15 @@ export default function ComprobanteCompraPage() {
         }
 
         const batch = writeBatch(db);
+        const [mes, anio] = data.periodo.split('/');
 
         const comprobanteRef = doc(collection(db, "ComprobanteCompra"));
         batch.set(comprobanteRef, {
             proveedorId: data.proveedor.id, proveedorNombre: data.proveedor.nombre, proveedorCuit: data.proveedor.cuit,
             tipoComprobanteId: data.tipoComprobante.id, tipoComprobanteNombre: data.tipoComprobante.nombre, tipoComprobanteCodigo: data.tipoComprobante.codigo,
-            numero: data.numero, fecha: Timestamp.fromDate(data.fecha), periodo: data.periodo,
+            numero: data.numero, fecha: Timestamp.fromDate(data.fecha), 
+            periodo: data.periodo,
+            periodoContable: `${anio}/${mes}`,
             totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante,
             Aplicacion: 0, 
             createdAt: Timestamp.now(),

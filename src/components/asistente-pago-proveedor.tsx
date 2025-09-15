@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -417,6 +418,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     }
 
     const nuevoNumeroRecibo = ultimoRecibo + 1;
+    const [mes, anio] = format(data.fecha, 'MM/yyyy').split('/');
     
     try {
         const batch = writeBatch(db);
@@ -428,29 +430,32 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             proveedorNombre: proveedor.nombre,
             numero: nuevoNumeroRecibo,
             fecha: Timestamp.fromDate(data.fecha),
+            periodoContable: `${anio}/${mes}`,
             total: totalAPagar,
             Aplicacion: totalAPagar - (adelanto.activo ? adelanto.monto : 0),
             descripcionGeneral: data.descripcionGeneral || `Pago a ${proveedor.nombre}`,
             createdAt: Timestamp.now(),
+            contabilizado: false,
+            idComprobanteContable: null
         });
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
-                 if (detalle.idDetalleFondo) { // It's a third-party check being used
-                    const chequeRef = doc(db, "DetalleCobranza", detalle.idDetalleFondo);
+                const detalleRef = doc(collection(db, "DetallePago"));
+                batch.set(detalleRef, {
+                    reciboId: reciboRef.id,
+                    medioFinancieroId: detalle.cuenta.id,
+                    importe: -detalle.importe, // Pagos son negativos
+                    numeroCheque: detalle.chequePropio || null,
+                    banco: detalle.banco || null,
+                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null
+                });
+
+                if (detalle.idDetalleFondo) { // It's a third-party check being used
+                    const chequeRef = doc(db, "DetalleFondo", detalle.idDetalleFondo);
                     batch.update(chequeRef, {
                         aplicado: true,
                         fechaAplicado: Timestamp.fromDate(data.fecha),
-                    });
-                } else { // It's a new fund movement
-                    const detalleRef = doc(collection(db, "DetallePago"));
-                    batch.set(detalleRef, {
-                        reciboId: reciboRef.id,
-                        medioFinancieroId: detalle.cuenta.id,
-                        importe: detalle.importe * -1, // Pagos son negativos
-                        numeroCheque: detalle.chequePropio || "",
-                        banco: detalle.banco || "",
-                        fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
                     });
                 }
             }
@@ -658,7 +663,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                     </Card>
 
                     <Card>
-                         <CardHeader><CardTitle>3. Resumen del Recibo</CardTitle></CardHeader>
+                         <CardHeader><CardTitle>3. Resumen del Pago</CardTitle></CardHeader>
                          <CardContent className="space-y-4 text-lg">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel className="text-sm">Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccionar</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} disabled={(date) => (activeEjercicio && (date < activeEjercicio.fechaInicio || date > activeEjercicio.fechaCierre)) || false} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />

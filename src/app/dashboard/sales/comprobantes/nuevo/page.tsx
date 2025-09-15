@@ -268,6 +268,7 @@ export default function ComprobanteVentaPage() {
         }
 
         const batch = writeBatch(db);
+        const [mes, anio] = data.periodo.split('/');
 
         // 1. Create main comprobante document
         const comprobanteRef = doc(collection(db, "ComprobanteVenta"));
@@ -282,6 +283,7 @@ export default function ComprobanteVentaPage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
+            periodoContable: `${anio}/${mes}`,
             totalGravado,
             totalIva,
             totalExento,
@@ -563,18 +565,16 @@ export default function ComprobanteVentaPage() {
                                             <Controller
                                                 name={`detalles.${index}.articulo`}
                                                 control={form.control}
-                                                render={({ field: { value, onChange } }) => (
+                                                render={({ field }) => (
                                                   <FormItem>
                                                     <FormLabel>Artículo</FormLabel>
                                                     <Combobox
                                                         options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))}
-                                                        value={value?.id}
+                                                        value={field.value?.id}
                                                         onChange={(id) => {
                                                             const selectedArticulo = articulos.find(a => a.id === id);
-                                                            if (!id || !selectedArticulo) {
-                                                                onChange(undefined);
-                                                            } else {
-                                                                onChange({ ...selectedArticulo, id: selectedArticulo.id! });
+                                                            field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined);
+                                                            if (selectedArticulo) {
                                                                 const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable);
                                                                 if (cuentaAsociada) {
                                                                   form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
@@ -603,7 +603,7 @@ export default function ComprobanteVentaPage() {
                                                             field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);
                                                         }}
                                                         placeholder="Buscar almacén..."
-                                                        notfoundtext="No encontrado."
+                                                        notfoundtext="No se encontró el almacén."
                                                         disabled={loading}
                                                     />
                                                    </FormItem>

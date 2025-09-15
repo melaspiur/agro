@@ -64,7 +64,7 @@ type AnexoCompra = { id?: string; compraId: string; importe: number; percepcionI
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
 const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
 const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContable: z.string() }).optional();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContableResultado: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
@@ -329,6 +329,7 @@ export default function ModificarComprobantePage() {
 
     try {
         const batch = writeBatch(db);
+        const [mes, anio] = data.periodo.split('/');
         const comprobanteRef = doc(db, "ComprobanteCompra", editingComprobante.id);
         
         // Delete old details and annexes
@@ -350,6 +351,7 @@ export default function ModificarComprobantePage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
+            periodoContable: `${anio}/${mes}`,
             totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante,
             Aplicacion: editingComprobante.Aplicacion || 0,
         });
@@ -589,7 +591,7 @@ export default function ModificarComprobantePage() {
                                                     const selectedArticulo = articulos.find(a => a.id === id);
                                                     if (selectedArticulo) {
                                                         onChange({ ...selectedArticulo, id: selectedArticulo.id! });
-                                                        const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable);
+                                                        const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContableActivo);
                                                         if (cuentaAsociada) {
                                                             form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
                                                         }
@@ -689,6 +691,7 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
+
 
 
 
