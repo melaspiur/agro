@@ -16,11 +16,8 @@ import { getFirebaseInstances } from '@/lib/firebase';
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 async function getCompanyConfigById(companyId: string): Promise<Company> {
-    const appName = `catalog-fetcher-${Date.now()}-${Math.random()}`;
-    const catalogApp = initializeApp(COMPANY_CATALOG_CONFIG.config, appName);
-    const catalogDb = getFirestore(catalogApp);
-    
-    const companyDocRef = doc(catalogDb, "companies_config", companyId);
+    const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+    const companyDocRef = doc(db, "companies_config", companyId);
     const docSnap = await getDoc(companyDocRef);
 
     if (!docSnap.exists()) {
@@ -95,16 +92,12 @@ type ContabilizacionResult = {
 
 
 async function contabilizarVentas(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(
-        collection(db, "ComprobanteVenta"),
-        where("contabilizado", "==", false),
-        where("periodoContable", "<=", periodoContableHasta)
-    );
+    const q = query(collection(db, "ComprobanteVenta"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
+    const facturas = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
 
-    if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
+    if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
-    const facturas = snap.docs;
     const config = await getImputacionesConfig(db);
     const retencionesVentaMap = await getRetencionesVentaMap(db);
     let currentNumero = startNumero;
@@ -198,16 +191,12 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
 }
 
 async function contabilizarCompras(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-     const q = query(
-        collection(db, "ComprobanteCompra"),
-        where("contabilizado", "==", false),
-        where("periodoContable", "<=", periodoContableHasta)
-    );
+    const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
+    const facturas = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
 
-    if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
+    if (facturas.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
-    const facturas = snap.docs;
     const config = await getImputacionesConfig(db);
     const percepcionesMap = await getPercepcionesMap(db);
     let currentNumero = startNumero;
@@ -304,14 +293,13 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
 async function contabilizarPagos(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboPago"),
-        where("contabilizado", "==", false),
-        where("periodoContable", "<=", periodoContableHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
+    const recibos = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
     
-    if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
+    if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
-    const recibos = snap.docs;
     const config = await getImputacionesConfig(db);
     const mediosMap = await getMediosMap(db);
     const retencionesMap = await getRetencionesPagoMap(db);
@@ -402,14 +390,13 @@ async function contabilizarPagos(company: Company, db: Firestore, periodoContabl
 async function contabilizarCobranzas(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboCobranza"),
-        where("contabilizado", "==", false),
-        where("periodoContable", "<=", periodoContableHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
+    const recibos = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
     
-    if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
+    if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
-    const recibos = snap.docs;
     const config = await getImputacionesConfig(db);
     const mediosMap = await getMediosMap(db);
     const retencionesMap = await getRetencionesVentaMap(db);
@@ -496,14 +483,13 @@ async function contabilizarCobranzas(company: Company, db: Firestore, periodoCon
 async function contabilizarTransacciones(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
         collection(db, "ReciboTransaccion"),
-        where("contabilizado", "==", false),
-        where("periodoContable", "<=", periodoContableHasta)
+        where("contabilizado", "==", false)
     );
     const snap = await getDocs(q);
+    const transacciones = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
     
-    if (snap.empty) return { count: 0, batch, nextNumero: startNumero };
+    if (transacciones.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
-    const transacciones = snap.docs;
     const mediosMap = await getMediosMap(db);
     let currentNumero = startNumero;
     
@@ -740,3 +726,6 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
+
+
+    
