@@ -183,7 +183,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
 
                 <div className="flex-grow relative">
                 <ScrollArea className="absolute inset-0">
-                    <Table>
+                    <Table className="text-sm">
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-[35%]">Cuenta</TableHead>
@@ -229,3 +229,4 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
     </Dialog>
   );
 }
+
