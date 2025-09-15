@@ -87,8 +87,8 @@ export default function SelectCompanyPage() {
         <Image
             src="https://picsum.photos/1200/800"
             alt="Entrada de un campo"
-            layout="fill"
-            objectFit="cover"
+            fill
+            priority
             className="z-0 opacity-20"
             data-ai-hint="country gate"
         />

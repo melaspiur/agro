@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useCallback } from "react";
-import { collection, getDocs, writeBatch } from "firebase/firestore";
+import { collection, getDocs, writeBatch, doc, query } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Progress } from "@/components/ui/progress";
+import Loader from "@/components/loader";
 
 const collectionsToUpdate = [
   "ComprobanteCompra",
