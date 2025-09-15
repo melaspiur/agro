@@ -30,7 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, PlusCircle, ServerCrash, FileText, FileDown, Pencil, Trash2, Eye } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
@@ -46,6 +46,7 @@ export default function AsientosPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isReadOnly, setIsReadOnly] = useState(false);
   const [isAlertDialogOpen, setIsAlertDialogOpen] = useState(false);
   const [selectedAsiento, setSelectedAsiento] = useState<ComprobanteContable | null>(null);
   const [asientoToDelete, setAsientoToDelete] = useState<ComprobanteContable | null>(null);
@@ -87,6 +88,13 @@ export default function AsientosPage() {
 
   const handleAddAsiento = () => {
     setSelectedAsiento(null);
+    setIsReadOnly(false);
+    setIsDialogOpen(true);
+  };
+  
+  const handleViewAsiento = (asiento: ComprobanteContable) => {
+    setSelectedAsiento(asiento);
+    setIsReadOnly(true);
     setIsDialogOpen(true);
   };
 
@@ -96,6 +104,7 @@ export default function AsientosPage() {
         return;
     }
     setSelectedAsiento(asiento);
+    setIsReadOnly(false);
     setIsDialogOpen(true);
   };
   
@@ -252,16 +261,19 @@ export default function AsientosPage() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0" disabled={asiento.tipo !== 'Manual'}>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
                           <span className="sr-only">Abrir menú</span>
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleEditAsiento(asiento)}>
+                         <DropdownMenuItem onClick={() => handleViewAsiento(asiento)}>
+                          <Eye className="mr-2 h-4 w-4" /> Consultar
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleEditAsiento(asiento)} disabled={asiento.tipo !== 'Manual'}>
                           <Pencil className="mr-2 h-4 w-4" /> Editar
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => openDeleteConfirm(asiento)} className="text-destructive focus:text-destructive">
+                        <DropdownMenuItem onClick={() => openDeleteConfirm(asiento)} className="text-destructive focus:text-destructive" disabled={asiento.tipo !== 'Manual'}>
                           <Trash2 className="mr-2 h-4 w-4" /> Eliminar
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -289,6 +301,7 @@ export default function AsientosPage() {
         onSave={handleSaveAsiento}
         asiento={selectedAsiento}
         isSaving={isSaving}
+        readOnly={isReadOnly}
       />
       <AlertDialog open={isAlertDialogOpen} onOpenChange={setIsAlertDialogOpen}>
         <AlertDialogContent>

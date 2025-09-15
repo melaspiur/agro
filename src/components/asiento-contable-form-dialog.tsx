@@ -80,9 +80,10 @@ interface AsientoContableFormDialogProps {
   onSave: (data: Omit<ComprobanteContable, 'id' | 'fecha'> & { fecha: Date, detalles: DetalleAsiento[] }) => Promise<boolean>;
   asiento: (ComprobanteContable & { detalles?: DetalleAsiento[] }) | null;
   isSaving: boolean;
+  readOnly?: boolean;
 }
 
-export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento, isSaving }: AsientoContableFormDialogProps) {
+export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento, isSaving, readOnly = false }: AsientoContableFormDialogProps) {
   const { toast } = useToast();
   const { company } = useCompany();
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -166,16 +167,18 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>{asiento ? `Editar Asiento Manual N° ${asiento.numero}` : "Crear Nuevo Asiento Manual"}</DialogTitle>
-          <DialogDescription>Complete los detalles del asiento. El total del Debe debe ser igual al Haber.</DialogDescription>
+          <DialogTitle>{readOnly ? 'Consultar Asiento' : (asiento ? `Editar Asiento Manual N° ${asiento.numero}` : "Crear Nuevo Asiento Manual")}</DialogTitle>
+          <DialogDescription>
+            {readOnly ? `Visualizando detalles del asiento N° ${asiento?.numero}.` : 'Complete los detalles del asiento. El total del Debe debe ser igual al Haber.'}
+            </DialogDescription>
         </DialogHeader>
         {loading ? <Loader /> : (
             <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 flex-grow flex flex-col">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
+                    <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")} disabled={readOnly}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} value={field.value ?? ''} disabled /></FormControl><FormMessage /></FormItem>)} />
-                    <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+                    <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input {...field} disabled={readOnly} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
 
                 <div className="flex-grow overflow-hidden">
@@ -187,24 +190,24 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
                                 <TableHead className="w-[30%]">Descripción</TableHead>
                                 <TableHead className="w-[15%] text-right">Debe</TableHead>
                                 <TableHead className="w-[15%] text-right">Haber</TableHead>
-                                <TableHead className="w-[5%]"><span className="sr-only">Del</span></TableHead>
+                                {!readOnly && <TableHead className="w-[5%]"><span className="sr-only">Del</span></TableHead>}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {fields.map((field, index) => (
                                 <TableRow key={field.id}>
-                                    <TableCell><Controller name={`detalles.${index}.cuentaCodigo`} control={form.control} render={({ field }) => <Combobox options={accounts.map(a => ({ value: a.codigo, label: `${a.codigo} - ${a.nombre}` }))} value={field.value} onChange={field.onChange} notfoundtext="No encontrada." placeholder="Seleccione..." /> } /></TableCell>
-                                    <TableCell><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <Input {...field} value={field.value || ''} /> } /></TableCell>
-                                    <TableCell><Controller name={`detalles.${index}.debe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} /> } /></TableCell>
-                                    <TableCell><Controller name={`detalles.${index}.haber`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} /> } /></TableCell>
-                                    <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+                                    <TableCell><Controller name={`detalles.${index}.cuentaCodigo`} control={form.control} render={({ field }) => <Combobox options={accounts.map(a => ({ value: a.codigo, label: `${a.codigo} - ${a.nombre}` }))} value={field.value} onChange={field.onChange} notfoundtext="No encontrada." placeholder="Seleccione..." disabled={readOnly} /> } /></TableCell>
+                                    <TableCell><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <Input {...field} value={field.value || ''} disabled={readOnly} /> } /></TableCell>
+                                    <TableCell><Controller name={`detalles.${index}.debe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} disabled={readOnly} /> } /></TableCell>
+                                    <TableCell><Controller name={`detalles.${index}.haber`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} disabled={readOnly} /> } /></TableCell>
+                                    {!readOnly && <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>}
                                 </TableRow>
                             ))}
                         </TableBody>
                     </Table>
                 </ScrollArea>
                 </div>
-                 <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => append({ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Línea</Button>
+                 {!readOnly && <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => append({ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Línea</Button>}
                 
                 <div className="flex justify-between items-center font-bold text-lg border-t pt-4">
                     <div className={cn(diferencia !== 0 && "text-destructive")}>Diferencia: {diferencia.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</div>
@@ -216,8 +219,8 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
                 {form.formState.errors.detalles?.root && <p className="text-sm font-medium text-destructive">{form.formState.errors.detalles.root.message}</p>}
                 
                 <DialogFooter>
-                    <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-                    <Button type="submit" loading={isSaving}>Guardar Asiento</Button>
+                    <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cerrar</Button>
+                    {!readOnly && <Button type="submit" loading={isSaving}>Guardar Asiento</Button>}
                 </DialogFooter>
             </form>
             </Form>
