@@ -113,8 +113,6 @@ export default function ImputacionesVariasPage() {
   }
 
   const accountOptions = accounts.map(acc => ({ value: acc.codigo, label: `${acc.codigo} - ${acc.nombre}` }));
-  const ivaVentasOptions = accounts.filter(a => a.codigo.startsWith('2')).map(acc => ({ value: acc.codigo, label: `${acc.codigo} - ${acc.nombre}` }));
-  const ivaComprasOptions = accounts.filter(a => a.codigo.startsWith('1')).map(acc => ({ value: acc.codigo, label: `${acc.codigo} - ${acc.nombre}` }));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -177,10 +175,10 @@ export default function ImputacionesVariasPage() {
                         <FormItem>
                         <FormLabel>Cuenta IVA Ventas (Débito Fiscal)</FormLabel>
                         <Combobox
-                            options={ivaVentasOptions}
+                            options={accountOptions}
                             value={field.value}
                             onChange={field.onChange}
-                            placeholder="Seleccionar cuenta de pasivo..."
+                            placeholder="Seleccionar cuenta..."
                             notfoundtext="No encontrada."
                         />
                         <FormMessage />
@@ -194,10 +192,10 @@ export default function ImputacionesVariasPage() {
                         <FormItem>
                         <FormLabel>Cuenta IVA Compras (Crédito Fiscal)</FormLabel>
                         <Combobox
-                            options={ivaComprasOptions}
+                            options={accountOptions}
                             value={field.value}
                             onChange={field.onChange}
-                            placeholder="Seleccionar cuenta de activo..."
+                            placeholder="Seleccionar cuenta..."
                             notfoundtext="No encontrada."
                         />
                         <FormMessage />
