@@ -647,7 +647,7 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         await mainBatch.commit();
         return { message: `Se generaron ${totalContabilizado} asientos contables.`, count: totalContabilizado };
     } else {
-        return { message: `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo}.`, count: 0 };
+        return { message: `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores.`, count: 0 };
     }
 }
 
