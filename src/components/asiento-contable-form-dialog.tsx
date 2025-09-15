@@ -165,7 +165,7 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+      <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{readOnly ? 'Consultar Asiento' : (asiento ? `Editar Asiento Manual N° ${asiento.numero}` : "Crear Nuevo Asiento Manual")}</DialogTitle>
           <DialogDescription>
@@ -174,15 +174,15 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
         </DialogHeader>
         {loading ? <Loader /> : (
             <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 flex-grow flex flex-col">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 flex-grow flex flex-col min-h-0">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <FormField control={form.control} name="fecha" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Fecha</FormLabel><Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("justify-start text-left font-normal", !field.value && "text-muted-foreground")} disabled={readOnly}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Seleccione</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="numero" render={({ field }) => (<FormItem><FormLabel>Número</FormLabel><FormControl><Input type="number" {...field} value={field.value ?? ''} disabled /></FormControl><FormMessage /></FormItem>)} />
                     <FormField control={form.control} name="descripcion" render={({ field }) => (<FormItem><FormLabel>Descripción General</FormLabel><FormControl><Input {...field} disabled={readOnly} /></FormControl><FormMessage /></FormItem>)} />
                 </div>
 
-                <div className="flex-grow overflow-hidden">
-                <ScrollArea className="h-full">
+                <div className="flex-grow relative">
+                <ScrollArea className="absolute inset-0">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -207,18 +207,18 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
                     </Table>
                 </ScrollArea>
                 </div>
-                 {!readOnly && <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => append({ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Línea</Button>}
+                 {!readOnly && <Button type="button" variant="outline" size="sm" className="mt-2 flex-shrink-0" onClick={() => append({ cuentaCodigo: "", debe: 0, haber: 0, descripcion: "" })}><PlusCircle className="mr-2 h-4 w-4" /> Agregar Línea</Button>}
                 
-                <div className="flex justify-between items-center font-bold text-lg border-t pt-4">
+                <div className="flex justify-between items-center font-bold text-lg border-t pt-4 flex-shrink-0">
                     <div className={cn(diferencia !== 0 && "text-destructive")}>Diferencia: {diferencia.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</div>
                     <div className="flex gap-8">
                         <span>Debe: {totalDebe.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                         <span>Haber: {totalHaber.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
                     </div>
                 </div>
-                {form.formState.errors.detalles?.root && <p className="text-sm font-medium text-destructive">{form.formState.errors.detalles.root.message}</p>}
+                {form.formState.errors.detalles?.root && <p className="text-sm font-medium text-destructive flex-shrink-0">{form.formState.errors.detalles.root.message}</p>}
                 
-                <DialogFooter>
+                <DialogFooter className="flex-shrink-0">
                     <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cerrar</Button>
                     {!readOnly && <Button type="submit" loading={isSaving}>Guardar Asiento</Button>}
                 </DialogFooter>
