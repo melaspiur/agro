@@ -291,10 +291,10 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
     return { count: facturas.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarPagos(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ReciboPago"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
-    const recibos = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -385,10 +385,10 @@ async function contabilizarPagos(company: Company, db: Firestore, periodoContabl
     return { count: recibos.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarCobranzas(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ReciboCobranza"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
-    const recibos = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (recibos.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -475,10 +475,10 @@ async function contabilizarCobranzas(company: Company, db: Firestore, periodoCon
     return { count: recibos.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarTransacciones(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarTransacciones(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ReciboTransaccion"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
-    const transacciones = snap.docs.filter(doc => doc.data().periodoContable <= periodoContableHasta);
+    const transacciones = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
     if (transacciones.length === 0) return { count: 0, batch, nextNumero: startNumero };
 
@@ -531,11 +531,9 @@ async function contabilizarTransacciones(company: Company, db: Firestore, period
     return { count: transacciones.length, batch, nextNumero: currentNumero };
 }
 
-async function contabilizarOP(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
+async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "MovimientoCostoOP"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
-    const [mes, anio] = periodoContableHasta.split('/');
-    const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes)-1));
 
     const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     
@@ -600,6 +598,7 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
     const [mes, anio] = periodo.split('/');
     const periodoContableHasta = `${anio}/${mes}`;
+    const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
 
     let totalContabilizado = 0;
     let nextNumero = await getNextAsientoNumero(db);
@@ -607,28 +606,31 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
     const processSection = async (
         sec: Seccion,
-        contabilizarFn: (company: Company, db: Firestore, periodoContable: string, b: WriteBatch, num: number) => Promise<ContabilizacionResult>
+        contabilizarFn: (company: Company, db: Firestore, filter: string | Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>,
+        filter: string | Date
     ) => {
-        const result = await contabilizarFn(company, db, periodoContableHasta, mainBatch, nextNumero);
+        const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
         totalContabilizado += result.count;
         nextNumero = result.nextNumero;
     };
     
     const sectionMap = {
-        'compras': contabilizarCompras,
-        'ventas': contabilizarVentas,
-        'pagos': contabilizarPagos,
-        'cobranzas': contabilizarCobranzas,
-        'transacciones': contabilizarTransacciones,
-        'op': contabilizarOP
+        'compras': { fn: contabilizarCompras, filter: periodoContableHasta },
+        'ventas': { fn: contabilizarVentas, filter: periodoContableHasta },
+        'pagos': { fn: contabilizarPagos, filter: fechaHasta },
+        'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta },
+        'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta },
+        'op': { fn: contabilizarOP, filter: fechaHasta }
     };
 
     if (seccion === 'todas') {
-        for (const fn of Object.values(sectionMap)) {
-            await processSection(seccion, fn);
+        for (const secKey of Object.keys(sectionMap)) {
+            const { fn, filter } = sectionMap[secKey as keyof typeof sectionMap];
+            await processSection(secKey as Seccion, fn, filter);
         }
     } else if (sectionMap[seccion]) {
-        await processSection(seccion, sectionMap[seccion]);
+        const { fn, filter } = sectionMap[seccion];
+        await processSection(seccion, fn, filter);
     }
     
     if (totalContabilizado > 0) {
