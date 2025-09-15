@@ -142,19 +142,20 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         const detallesAsiento: DetalleAsiento[] = [];
 
         const nombreCliente = cliente?.nombre || 'Consumidor Final';
+        const descripcionGeneral = `Venta a ${nombreCliente} - Fac N° ${factura.numero}`;
+        
         const totalNetoGravado = factura.totalGravado || 0;
         const totalExento = factura.totalExento || 0;
+        const totalRetenciones = factura.totalRetenciones || 0;
         const totalFactura = factura.totalComprobante;
         
-        // Asiento DEUDORES POR VENTA (DEBE)
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
-            debe: totalFactura, 
+            debe: totalFactura + totalRetenciones,
             haber: 0,
-            descripcion: `Venta a ${nombreCliente} - Fac N° ${factura.numero}`,
+            descripcion: descripcionGeneral,
         });
 
-        // Asiento RETENCIONES SUFRIDAS (DEBE)
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaRetencion = retencionesVentaMap.get(d.retencionId)?.cuentaContable || '';
             if (cuentaRetencion) {
@@ -167,29 +168,29 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             }
         });
         
-        // Asiento VENTAS (HABER)
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: `Venta a ${nombreCliente} - ${d.descripcion}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: descripcionGeneral });
+            } else if (gravado < 0) {
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: Math.abs(gravado), haber: 0, descripcion: descripcionGeneral });
             }
+
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: `Venta a ${nombreCliente} - ${d.descripcion}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: descripcionGeneral });
             }
         });
         
-        // Asiento IVA DEBITO FISCAL (HABER)
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: config.cuentaIvaVentas,
                 debe: 0,
                 haber: factura.totalIva,
-                descripcion: `Venta a ${nombreCliente} - IVA Débito Fiscal`,
+                descripcion: descripcionGeneral,
             });
         }
         
-        // Generar los detalles del asiento
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo) {
                 const detalleRef = doc(collection(db, "DetalleAsiento"));
@@ -197,12 +198,11 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             }
         });
         
-        // Asiento General
         batch.set(asientoRef, {
             fecha: factura.fecha,
             periodo: factura.periodo,
             numero: currentNumero,
-            descripcion: `Venta a ${nombreCliente} - Fac N° ${factura.numero}`,
+            descripcion: descripcionGeneral,
             tipo: 'Venta',
             origenId: facturaDoc.id,
         });
@@ -299,7 +299,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                     cuentaCodigo: cuentaPercepcion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: descripcionGeneral,
+                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre}`,
                 });
             }
         });
@@ -473,7 +473,7 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.importe,
                 haber: 0,
-                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}`: undefined,
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}` : undefined,
             });
         });
         
@@ -832,6 +832,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
