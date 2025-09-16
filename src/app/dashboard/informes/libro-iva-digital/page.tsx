@@ -34,17 +34,12 @@ const pad = (str: string, len: number, char = ' ', dir: 'left' | 'right' = 'righ
 };
 
 const formatAmount = (num: number): string => {
+  if (typeof num !== 'number' || isNaN(num)) {
+    num = 0;
+  }
   const isNegative = num < 0;
   const absNum = Math.abs(num);
   const formatted = Math.round(absNum * 100).toString().padStart(15, '0');
-  
-  if (isNegative) {
-      // This is tricky as padding is on the left. The spec is a bit ambiguous here.
-      // Assuming the sign takes a character if present, but the total length is 15.
-      // A common interpretation is to not include a sign for positives and use it for negatives
-      // but let's stick to the 15-digit numeric representation. AFIP systems often handle the sign based on the doc type.
-  }
-
   return formatted;
 };
 
@@ -116,8 +111,9 @@ export default function LibroIvaDigitalPage() {
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(doc => {
             const det = doc.data();
-            if (!detallesMap.has(det[mainIdField])) detallesMap.set(det[mainIdField], []);
-            detallesMap.get(det[mainIdField])!.push(det);
+            const key = det[mainIdField];
+            if (!detallesMap.has(key)) detallesMap.set(key, []);
+            detallesMap.get(key)!.push(det);
         });
 
         const anexosMap = new Map<string, any[]>();
@@ -137,8 +133,8 @@ export default function LibroIvaDigitalPage() {
             const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
             const [rawPuntoVenta, rawNumeroComprobante] = c.numero.split('/');
             const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
-            const numeroComprobante = pad(rawNumeroComprobante, 8, '0', 'left');
-
+            const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
+            
             const docNumeroRaw = c[`${terceroFieldPrefix}Cuit`] || '0';
             let docTipo = '80'; // CUIT
             if(docNumeroRaw.length > 8 && docNumeroRaw.length < 11 ) docTipo = '86'; // CUIL / CDI
@@ -166,21 +162,21 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += pad(fecha, 8); // 1
                 comprobantesTxt += pad(tipoComprobante, 3); // 2
                 comprobantesTxt += pad(puntoVenta, 5); // 3
-                comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 4
+                comprobantesTxt += numeroComprobante; // 4
                 comprobantesTxt += pad('', 16, '0', 'left'); // 5 - Despacho importacion
                 comprobantesTxt += pad(docTipo, 2); // 6
                 comprobantesTxt += docNumero; // 7
                 comprobantesTxt += nombre; // 8
                 comprobantesTxt += formatAmount(c.totalComprobante); // 9
-                comprobantesTxt += formatAmount(0); // 10 No gravado
+                comprobantesTxt += formatAmount(0); // 10 No gravado (Ajustar si aplica)
                 comprobantesTxt += formatAmount(c.totalExento); // 11 Exento
-                comprobantesTxt += formatAmount(0); // 12 Percepcion a cuenta de IVA
-                comprobantesTxt += formatAmount(0); // 13 Otras percepciones
+                comprobantesTxt += formatAmount(0); // 12 Percepcion a cuenta de IVA (Ajustar si aplica)
+                comprobantesTxt += formatAmount(0); // 13 Otras percepciones Nacionales (Ajustar si aplica)
                 comprobantesTxt += formatAmount(c.totalPercepciones); // 14 Percepciones IIBB
                 comprobantesTxt += formatAmount(0); // 15 Percepciones Municipales
                 comprobantesTxt += formatAmount(0); // 16 Impuestos Internos
                 comprobantesTxt += pad('PES', 3); // 17 Codigo Moneda
-                comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18 Tipo de Cambio
+                comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18 Tipo de Cambio (1.000000)
                 comprobantesTxt += pad(String(ivaRates.size), 1); // 19 Cantidad alicuotas IVA
                 comprobantesTxt += pad('0', 1); // 20 Codigo operacion
                 comprobantesTxt += formatAmount(c.totalIva); // 21 Credito fiscal computable
@@ -193,8 +189,8 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += pad(fecha, 8); // 1
                  comprobantesTxt += pad(tipoComprobante, 3); // 2
                  comprobantesTxt += pad(puntoVenta, 5); // 3
-                 comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 4
-                 comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 5 (AFIP requirement)
+                 comprobantesTxt += numeroComprobante; // 4
+                 comprobantesTxt += numeroComprobante; // 5 (AFIP requirement)
                  comprobantesTxt += pad(docTipo, 2); // 6
                  comprobantesTxt += docNumero; // 7
                  comprobantesTxt += nombre; // 8
@@ -218,40 +214,46 @@ export default function LibroIvaDigitalPage() {
 
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            ivaRates.forEach((value, key) => {
-              let codigoIva;
-              switch(key) {
-                  case 21: codigoIva = '0005'; break;
-                  case 10.5: codigoIva = '0004'; break;
-                  case 27: codigoIva = '0006'; break;
-                  case 5: codigoIva = '0008'; break;
-                  case 2.5: codigoIva = '0009'; break;
-                  case 0: return;
-                  default: codigoIva = '0005';
-              }
+            if (ivaRates.size > 0) {
+              ivaRates.forEach((value, key) => {
+                let codigoIva;
+                switch(key) {
+                    case 21: codigoIva = '0005'; break;
+                    case 10.5: codigoIva = '0004'; break;
+                    case 27: codigoIva = '0006'; break;
+                    case 5: codigoIva = '0008'; break;
+                    case 2.5: codigoIva = '0009'; break;
+                    case 0: return; // No se genera línea para tasa 0
+                    default: codigoIva = '0005';
+                }
 
-              alicuotasTxt += pad(tipoComprobante, 3);
-              alicuotasTxt += pad(puntoVenta, 5);
-              alicuotasTxt += pad(numeroComprobante, 20, '0', 'left');
-              if (tipo === 'compras') {
-                alicuotasTxt += pad(docTipo, 2);
-                alicuotasTxt += docNumero;
-              }
-              alicuotasTxt += formatAmount(value.base);
-              alicuotasTxt += pad(codigoIva, 4);
-              alicuotasTxt += formatAmount(value.iva);
-              alicuotasTxt += '\r\n';
-            });
+                alicuotasTxt += pad(tipoComprobante, 3);
+                alicuotasTxt += pad(puntoVenta, 5);
+                alicuotasTxt += numeroComprobante;
+                if (tipo === 'compras') {
+                  alicuotasTxt += pad(docTipo, 2);
+                  alicuotasTxt += docNumero;
+                }
+                alicuotasTxt += formatAmount(value.base);
+                alicuotasTxt += pad(codigoIva, 4);
+                alicuotasTxt += formatAmount(value.iva);
+                alicuotasTxt += '\r\n';
+              });
+            }
         });
 
         const periodoStr = data.periodo.replace('/', '');
         
         if (tipo === 'compras') {
             downloadFile(`IVA_COMPRAS_CBTE_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
-            downloadFile(`IVA_COMPRAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
+            if (alicuotasTxt) {
+              downloadFile(`IVA_COMPRAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
+            }
         } else {
             downloadFile(`IVA_VENTAS_CBTE_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
-            downloadFile(`IVA_VENTAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
+             if (alicuotasTxt) {
+              downloadFile(`IVA_VENTAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
+            }
         }
       
       toast({ title: "Éxito", description: `Archivos para ${tipo} generados y descargados.` });
@@ -304,7 +306,3 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
-
-    
-
-    
