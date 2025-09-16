@@ -28,7 +28,6 @@ type FormData = z.infer<typeof formSchema>;
 
 const pad = (str: string | number, len: number, char = ' ', dir: 'left' | 'right' = 'right'): string => {
   let s = String(str);
-  // Truncate if the string is longer than the allowed length before padding
   if (s.length > len) {
     s = s.substring(0, len);
   }
@@ -49,14 +48,24 @@ const formatAmount = (num: number): string => {
 };
 
 const downloadFile = (filename: string, content: string) => {
-  const element = document.createElement('a');
-  const file = new Blob([content], { type: 'text/plain;charset=windows-1252' });
-  element.href = URL.createObjectURL(file);
-  element.download = filename;
-  document.body.appendChild(element);
-  element.click();
-  document.body.removeChild(element);
+    // Create a Uint8Array with the correct character codes for windows-1252 (which overlaps with ASCII for these characters)
+    const data = new Uint8Array(content.length);
+    for (let i = 0; i < content.length; i++) {
+        data[i] = content.charCodeAt(i);
+    }
+    
+    // Create a Blob from the Uint8Array
+    const file = new Blob([data], { type: 'text/plain' });
+
+    const element = document.createElement('a');
+    element.href = URL.createObjectURL(file);
+    element.download = filename;
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+    URL.revokeObjectURL(element.href);
 };
+
 
 export default function LibroIvaDigitalPage() {
   const { toast } = useToast();
@@ -109,14 +118,11 @@ export default function LibroIvaDigitalPage() {
         const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         const mainIds = comprobantes.map(c => c.id);
       
-        const [detallesDocs] = await Promise.all([
+        const [detallesDocs, anexosDocs] = await Promise.all([
             fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db),
+            tipo === 'compras' ? fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) : []
         ]);
 
-        const anexosDocs = tipo === 'compras' 
-            ? await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db)
-            : [];
-            
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(d => {
             const det = d.data();
@@ -185,23 +191,21 @@ export default function LibroIvaDigitalPage() {
                     if (percCodigo.startsWith('1')) totalPercepcionesIva += anexo.importe;
                     else if (percCodigo.startsWith('2')) totalPercepcionesIibb += anexo.importe;
                     else if (percCodigo.startsWith('3')) totalPercepcionesMunicipales += anexo.importe;
-                    else totalOtrosImpuestos += anexo.importe; // O considerarlo Nacional
+                    else totalOtrosImpuestos += anexo.importe;
                 });
-                totalPercepcionesNacionales = totalOtrosImpuestos;
             } else if (tipo === 'ventas') {
-                const retencionesSnap = await getDocs(query(collection(db, "RetencionesCobranza"), where("cobranzaId", "==", c.id)));
-                retencionesSnap.forEach(doc => {
-                    totalRetenciones += doc.data().importe;
-                });
+                if (c.totalRetenciones && c.totalRetenciones > 0) {
+                   totalRetenciones = c.totalRetenciones;
+                }
             }
 
+            const totalConceptosNoIntegranNetoGravado = totalPercepcionesNacionales + totalOtrosImpuestos;
             const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
             
             const cantAlicuotas = ivaRates.size;
-            const esOperacionExenta = ivaRates.size === 0 && totalExentoFinal > 0;
+            const esOperacionExenta = totalExentoFinal > 0 && ivaRates.size === 0;
             const codigoOperacion = esOperacionExenta ? 'E' : ' ';
-
-            // COMPRAS_CBTE / VENTAS_CBTE
+            
             if (tipo === 'compras') {
                 comprobantesTxt += fecha; // 1
                 comprobantesTxt += tipoComprobante; // 2
@@ -224,7 +228,7 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19 Cantidad alicuotas IVA
                 comprobantesTxt += codigoOperacion; // 20 Codigo operacion
                 comprobantesTxt += formatAmount(totalIvaCalculado); // 21 Credito fiscal computable
-                comprobantesTxt += formatAmount(0); // 22 Otros tributos
+                comprobantesTxt += formatAmount(totalOtrosImpuestos); // 22 Otros tributos
                 comprobantesTxt += pad('', 11, '0', 'left'); // 23 CUIT emisor/corredor
                 comprobantesTxt += pad('', 30); // 24 Denominacion emisor/corredor
                 comprobantesTxt += formatAmount(0); // 25 IVA comision
@@ -240,7 +244,7 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += nombre; // 8
                  comprobantesTxt += formatAmount(c.totalComprobante); // 9
                  comprobantesTxt += formatAmount(0); // 10 No gravado
-                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 11 Percepcion a cuenta de IVA 
+                 comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA 
                  comprobantesTxt += formatAmount(totalRetenciones); // 12 Otras percepciones (Retenciones sufridas)
                  comprobantesTxt += formatAmount(totalExentoFinal); // 13 Exento
                  comprobantesTxt += formatAmount(0); // 14 Impuestos internos
@@ -257,31 +261,30 @@ export default function LibroIvaDigitalPage() {
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            if (ivaRates.size > 0) {
-                ivaRates.forEach((value, key) => {
-                    let codigoIva;
-                    switch(key) {
-                        case 21: codigoIva = '0005'; break;
-                        case 10.5: codigoIva = '0004'; break;
-                        case 27: codigoIva = '0006'; break;
-                        case 5: codigoIva = '0008'; break;
-                        case 2.5: codigoIva = '0009'; break;
-                        default: return; // Skip if no valid IVA code
-                    }
+            ivaRates.forEach((value, key) => {
+                let codigoIva;
+                switch(key) {
+                    case 21: codigoIva = '0005'; break;
+                    case 10.5: codigoIva = '0004'; break;
+                    case 27: codigoIva = '0006'; break;
+                    case 5: codigoIva = '0008'; break;
+                    case 2.5: codigoIva = '0009'; break;
+                    default: return; // Skip if no valid IVA code
+                }
 
-                    alicuotasTxt += tipoComprobante;
-                    alicuotasTxt += puntoVenta;
-                    alicuotasTxt += numeroComprobante;
-                    if (tipo === 'compras') {
-                    alicuotasTxt += docTipo;
-                    alicuotasTxt += docNumero;
-                    }
-                    alicuotasTxt += formatAmount(value.base);
-                    alicuotasTxt += codigoIva;
-                    alicuotasTxt += formatAmount(value.iva);
-                    alicuotasTxt += '\r\n';
-                });
-            }
+                alicuotasTxt += tipoComprobante;
+                alicuotasTxt += puntoVenta;
+                alicuotasTxt += numeroComprobante;
+                if (tipo === 'compras') {
+                alicuotasTxt += docTipo;
+                alicuotasTxt += docNumero;
+                }
+                alicuotasTxt += formatAmount(value.base);
+                alicuotasTxt += codigoIva;
+                alicuotasTxt += formatAmount(value.iva);
+                alicuotasTxt += '\r\n';
+            });
+            
         }
 
         const periodoStr = data.periodo.replace('/', '');
@@ -350,3 +353,4 @@ export default function LibroIvaDigitalPage() {
 }
 
     
+
