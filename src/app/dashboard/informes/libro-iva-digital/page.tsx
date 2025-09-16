@@ -27,13 +27,16 @@ type FormData = z.infer<typeof formSchema>;
 // --- Helper Functions for AFIP Formatting ---
 
 const pad = (str: string | number, len: number, char = ' ', dir: 'left' | 'right' = 'right'): string => {
-  const s = String(str);
+  let s = String(str);
+  // Truncate if the string is longer than the allowed length
+  if (s.length > len) {
+    s = s.substring(0, len);
+  }
   if (dir === 'left') {
     return s.padStart(len, char);
   }
   return s.padEnd(len, char);
 };
-
 
 const formatAmount = (num: number): string => {
   if (typeof num !== 'number' || isNaN(num)) {
@@ -45,9 +48,6 @@ const formatAmount = (num: number): string => {
 
   const formatted = Math.round(absNum * 100).toString().padStart(15, '0');
   
-  // AFIP format for negative values is sign + 14 digits.
-  // This implementation assumes the validator handles the sign logic based on standard accounting practices.
-  // We'll return a 15-digit string and let the calling context handle the sign if necessary.
   return formatted;
 };
 
@@ -101,6 +101,10 @@ export default function LibroIvaDigitalPage() {
         
         let q = query(collection(db, collectionName), where("periodo", "==", data.periodo));
         
+        if (tipo === 'compras') {
+          // q = query(q, where("proveedorCuit", "==", "30999002230"));
+        }
+
         const querySnapshot = await getDocs(q);
 
         if (querySnapshot.empty) {
@@ -114,7 +118,9 @@ export default function LibroIvaDigitalPage() {
       
         const [detallesDocs, anexosDocs] = await Promise.all([
             fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db),
-            fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db),
+            tipo === 'compras' 
+              ? fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) 
+              : fetchDocsInBatches(mainIds, 'RetencionesCobranza', 'cobranzaId', db) // Assuming this is the collection for sales retentions
         ]);
 
         const detallesMap = new Map<string, any[]>();
@@ -128,7 +134,7 @@ export default function LibroIvaDigitalPage() {
         const anexosMap = new Map<string, any[]>();
         anexosDocs.forEach(doc => {
             const ane = doc.data();
-            const key = ane.compraId || ane.ventaId;
+            const key = ane.compraId || ane.ventaId || ane.cobranzaId;
             if (!anexosMap.has(key)) anexosMap.set(key, []);
             anexosMap.get(key)!.push(ane);
         });
@@ -197,6 +203,11 @@ export default function LibroIvaDigitalPage() {
 
             // COMPRAS_CBTE / VENTAS_CBTE
             if (tipo === 'compras') {
+                const totalNetoGravado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.base, 0);
+                const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
+
+                const totalComprobanteCalculado = totalNetoGravado + totalIvaCalculado + totalExentoFinal + totalPercepcionesIva + totalPercepcionesIibb + totalPercepcionesMunicipales + totalOtrosImpuestos;
+
                 comprobantesTxt += fecha; // 1
                 comprobantesTxt += tipoComprobante; // 2
                 comprobantesTxt += puntoVenta; // 3
@@ -216,8 +227,8 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += pad('PES', 3); // 17 Codigo Moneda
                 comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18 Tipo de Cambio (1.000000)
                 comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19 Cantidad alicuotas IVA
-                comprobantesTxt += esOperacionExenta ? 'E' : ' '; // 20 Codigo operacion
-                comprobantesTxt += formatAmount(c.totalIva || 0); // 21 Credito fiscal computable
+                comprobantesTxt += (totalNetoGravado === 0 && totalExentoFinal > 0) ? 'E' : ' '; // 20 Codigo operacion
+                comprobantesTxt += formatAmount(totalIvaCalculado); // 21 Credito fiscal computable
                 comprobantesTxt += formatAmount(0); // 22 Otros tributos
                 comprobantesTxt += pad('', 11, '0', 'left'); // 23 CUIT emisor/corredor
                 comprobantesTxt += pad('', 30); // 24 Denominacion emisor/corredor
@@ -227,8 +238,8 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += fecha; // 1
                  comprobantesTxt += tipoComprobante; // 2
                  comprobantesTxt += puntoVenta; // 3
-                 comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 4
-                 comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 5 (AFIP requirement)
+                 comprobantesTxt += numeroComprobante; // 4
+                 comprobantesTxt += numeroComprobante; // 5 (AFIP requirement)
                  comprobantesTxt += docTipo; // 6
                  comprobantesTxt += docNumero; // 7
                  comprobantesTxt += nombre; // 8
@@ -241,7 +252,7 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
                  comprobantesTxt += pad('1000000', 10, '0', 'left'); // 16 Tipo de Cambio
                  comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 17 Cantidad alicuotas IVA
-                 comprobantesTxt += esOperacionExenta ? 'E' : ' '; // 18 Codigo operacion
+                 comprobantesTxt += (ivaRates.size === 0 && totalExentoFinal > 0) ? 'E' : ' '; // 18 Codigo operacion
                  comprobantesTxt += formatAmount(0); // 19 Credito fiscal computable (no aplica en ventas)
                  comprobantesTxt += formatAmount(c.totalIva || 0); // 20 Otros tributos -> Debito Fiscal
                  comprobantesTxt += pad('', 11, '0', 'left'); // 21 CUIT emisor/corredor
@@ -264,7 +275,7 @@ export default function LibroIvaDigitalPage() {
 
                 alicuotasTxt += tipoComprobante;
                 alicuotasTxt += puntoVenta;
-                alicuotasTxt += pad(numeroComprobante, 20, '0', 'left');
+                alicuotasTxt += numeroComprobante;
                 if (tipo === 'compras') {
                   alicuotasTxt += docTipo;
                   alicuotasTxt += docNumero;
@@ -275,10 +286,11 @@ export default function LibroIvaDigitalPage() {
                 alicuotasTxt += '\r\n';
             });
             
+            // Generate line for exempt amount if it exists
             if (totalExentoFinal > 0) {
                  alicuotasTxt += tipoComprobante;
                  alicuotasTxt += puntoVenta;
-                 alicuotasTxt += pad(numeroComprobante, 20, '0', 'left');
+                 alicuotasTxt += numeroComprobante;
                  if (tipo === 'compras') {
                   alicuotasTxt += docTipo;
                   alicuotasTxt += docNumero;
