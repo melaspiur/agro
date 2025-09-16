@@ -105,7 +105,9 @@ export default function LibroIvaDigitalPage() {
       
         const [detallesDocs, anexosDocs] = await Promise.all([
             fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db),
-            anexosDocs, // Anexos ya no se usa aquí, se recalcula
+            tipo === 'compras' 
+              ? fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) 
+              : Promise.resolve([]),
         ]);
 
         const detallesMap = new Map<string, any[]>();
@@ -118,8 +120,7 @@ export default function LibroIvaDigitalPage() {
         
         const anexosMap = new Map<string, any[]>();
         if (tipo === 'compras') {
-             const anexosSnap = await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db);
-             anexosSnap.forEach(doc => {
+             anexosDocs.forEach(doc => {
                 const ane = doc.data();
                 if (!anexosMap.has(ane.compraId)) anexosMap.set(ane.compraId, []);
                 anexosMap.get(ane.compraId)!.push(ane);
@@ -221,7 +222,7 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += nombre; // 8
                  comprobantesTxt += formatAmount(c.totalComprobante); // 9
                  comprobantesTxt += formatAmount(0); // 10 No gravado (segun manual AFIP 2019)
-                 comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA (no aplica en ventas)
+                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 11 Percepcion a cuenta de IVA (no aplica en ventas)
                  comprobantesTxt += formatAmount(c.totalRetenciones || 0); // 12 Otras percepciones (Retenciones sufridas)
                  comprobantesTxt += formatAmount(totalExentoFinal); // 13 Exento
                  comprobantesTxt += formatAmount(0); // 14 Impuestos internos
