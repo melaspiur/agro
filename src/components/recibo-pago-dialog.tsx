@@ -116,10 +116,10 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
   }, [company, recibo, toast]);
 
   useEffect(() => {
-    if (open) {
+    if (open && recibo) {
       fetchData();
     }
-  }, [open, fetchData]);
+  }, [open, recibo, fetchData]);
 
   const handleGeneratePDF = () => {
     if (!recibo || !datosEmpresa) return;
@@ -227,11 +227,12 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
             </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={handleGeneratePDF} disabled={loading}><FileText className="mr-2 h-4 w-4"/>Generar PDF</Button>
+          <Button variant="outline" onClick={handleGeneratePDF} disabled={loading}>
+            <FileText className="mr-2 h-4 w-4"/>Generar PDF
+          </Button>
           <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
-
