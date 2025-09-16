@@ -19,7 +19,7 @@ import { useCompany } from "@/context/company-context";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -28,7 +28,7 @@ type FormData = z.infer<typeof formSchema>;
 
 const pad = (str: string | number, len: number, char = ' ', dir: 'left' | 'right' = 'right'): string => {
   let s = String(str);
-  // Truncate if the string is longer than the allowed length
+  // Truncate if the string is longer than the allowed length before padding
   if (s.length > len) {
     s = s.substring(0, len);
   }
@@ -196,7 +196,7 @@ export default function LibroIvaDigitalPage() {
 
             const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
             
-            const cantAlicuotas = ivaRates.size + (totalExentoFinal > 0 ? 1 : 0);
+            const cantAlicuotas = ivaRates.size;
             const esOperacionExenta = ivaRates.size === 0 && totalExentoFinal > 0;
             const codigoOperacion = esOperacionExenta ? 'E' : (c.totalExento > 0 ? 'X' : ' ');
 
@@ -264,7 +264,7 @@ export default function LibroIvaDigitalPage() {
                     case 27: codigoIva = '0006'; break;
                     case 5: codigoIva = '0008'; break;
                     case 2.5: codigoIva = '0009'; break;
-                    default: return;
+                    default: return; // Skip if no valid IVA code
                 }
 
                 alicuotasTxt += tipoComprobante;
@@ -279,20 +279,6 @@ export default function LibroIvaDigitalPage() {
                 alicuotasTxt += formatAmount(value.iva);
                 alicuotasTxt += '\r\n';
             });
-            
-            if (totalExentoFinal > 0) {
-                 alicuotasTxt += tipoComprobante;
-                 alicuotasTxt += puntoVenta;
-                 alicuotasTxt += numeroComprobante;
-                 if (tipo === 'compras') {
-                  alicuotasTxt += docTipo;
-                  alicuotasTxt += docNumero;
-                }
-                alicuotasTxt += formatAmount(totalExentoFinal);
-                alicuotasTxt += '0003'; // Código para Exento / Tasa Cero
-                alicuotasTxt += formatAmount(0);
-                alicuotasTxt += '\r\n';
-            }
         }
 
         const periodoStr = data.periodo.replace('/', '');
