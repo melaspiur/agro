@@ -28,9 +28,9 @@ type FormData = z.infer<typeof formSchema>;
 
 const pad = (str: string, len: number, char = ' ', dir: 'left' | 'right' = 'right'): string => {
   if (dir === 'left') {
-    return str.padStart(len, char);
+    return String(str).padStart(len, char);
   }
-  return str.padEnd(len, char);
+  return String(str).padEnd(len, char);
 };
 
 const formatAmount = (num: number): string => {
@@ -137,7 +137,7 @@ export default function LibroIvaDigitalPage() {
             const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
             const [rawPuntoVenta, rawNumeroComprobante] = c.numero.split('/');
             const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
-            const numeroComprobante = pad(rawNumeroComprobante, 8, '0', 'left'); // AFIP uses 8 digits here, padded to 20 later.
+            const numeroComprobante = pad(rawNumeroComprobante, 8, '0', 'left');
             
             const docNumeroRaw = c[`${terceroFieldPrefix}Cuit`] || '0';
             let docTipo = '80'; // CUIT
@@ -149,19 +149,23 @@ export default function LibroIvaDigitalPage() {
             
             const detalles = detallesMap.get(c.id) || [];
             const ivaRates = new Map<number, {base: number, iva:number}>();
+            let baseImponibleTasaCero = 0;
           
             detalles.forEach(d => {
                 const gravado = (d.cantidad * d.unitario);
-                if (gravado > 0 && d.tasaIva > 0) {
+                if (d.tasaIva > 0) {
                     const tasa = d.tasaIva;
                     if(!ivaRates.has(tasa)) ivaRates.set(tasa, {base: 0, iva: 0});
                     const current = ivaRates.get(tasa)!;
                     current.base += gravado;
                     current.iva += gravado * (tasa / 100);
+                } else if (d.tasaIva === 0 && gravado > 0) {
+                    baseImponibleTasaCero += gravado;
                 }
             });
 
-            const cantAlicuotas = ivaRates.size + (c.totalExento > 0 ? 1 : 0);
+            const cantAlicuotas = ivaRates.size + (c.totalExento > 0 || baseImponibleTasaCero > 0 ? 1 : 0);
+            const totalExentoFinal = (c.totalExento || 0) + baseImponibleTasaCero;
             
             let totalPercepcionesIva = 0;
             let totalPercepcionesIibb = 0;
@@ -179,6 +183,7 @@ export default function LibroIvaDigitalPage() {
 
             // COMPRAS_CBTE / VENTAS_CBTE
             if (tipo === 'compras') {
+                const percepcionesNoIva = totalPercepcionesIibb + totalPercepcionesMunicipales;
                 comprobantesTxt += fecha; // 1
                 comprobantesTxt += tipoComprobante; // 2
                 comprobantesTxt += puntoVenta; // 3
@@ -188,8 +193,8 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += docNumero; // 7
                 comprobantesTxt += nombre; // 8
                 comprobantesTxt += formatAmount(c.totalComprobante); // 9
-                comprobantesTxt += formatAmount(c.totalPercepcionesIva || 0); // 10 No gravado -> percepciones IVA
-                comprobantesTxt += formatAmount(c.totalExento || 0); // 11 Exento
+                comprobantesTxt += formatAmount(percepcionesNoIva); // 10 No gravado
+                comprobantesTxt += formatAmount(totalExentoFinal); // 11 Exento
                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 12 Percepcion a cuenta de IVA 
                 comprobantesTxt += formatAmount(0); // 13 Otras percepciones Nacionales (Ajustar si aplica)
                 comprobantesTxt += formatAmount(totalPercepcionesIibb); // 14 Percepciones IIBB
@@ -215,10 +220,10 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += docNumero; // 7
                  comprobantesTxt += nombre; // 8
                  comprobantesTxt += formatAmount(c.totalComprobante); // 9
-                 comprobantesTxt += formatAmount(0); // 10 No gravado
+                 comprobantesTxt += formatAmount(0); // 10 No gravado (segun manual AFIP 2019)
                  comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA (no aplica en ventas)
                  comprobantesTxt += formatAmount(c.totalRetenciones || 0); // 12 Otras percepciones (Retenciones sufridas)
-                 comprobantesTxt += formatAmount(c.totalExento || 0); // 13 Exento
+                 comprobantesTxt += formatAmount(totalExentoFinal); // 13 Exento
                  comprobantesTxt += formatAmount(0); // 14 Impuestos internos
                  comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
                  comprobantesTxt += pad('1000000', 10, '0', 'left'); // 16 Tipo de Cambio
@@ -233,6 +238,8 @@ export default function LibroIvaDigitalPage() {
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
+            
+            // Primero, las alícuotas gravadas
             ivaRates.forEach((value, key) => {
                 let codigoIva;
                 switch(key) {
@@ -257,7 +264,8 @@ export default function LibroIvaDigitalPage() {
                 alicuotasTxt += '\r\n';
             });
             
-            if (c.totalExento > 0 && ivaRates.size === 0) {
+            // Luego, la línea de exentos si corresponde
+            if (totalExentoFinal > 0) {
                  alicuotasTxt += tipoComprobante;
                  alicuotasTxt += puntoVenta;
                  alicuotasTxt += pad(numeroComprobante, 20, '0', 'left');
@@ -265,9 +273,9 @@ export default function LibroIvaDigitalPage() {
                   alicuotasTxt += docTipo;
                   alicuotasTxt += docNumero;
                 }
-                alicuotasTxt += formatAmount(c.totalExento);
-                alicuotasTxt += '0003';
-                alicuotasTxt += formatAmount(0);
+                alicuotasTxt += formatAmount(totalExentoFinal); // La base imponible es el monto exento
+                alicuotasTxt += '0003'; // Código para Tasa Cero / Exento
+                alicuotasTxt += formatAmount(0); // El impuesto liquidado es cero
                 alicuotasTxt += '\r\n';
             }
         });
@@ -336,3 +344,4 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
