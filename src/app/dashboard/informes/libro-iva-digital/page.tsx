@@ -109,13 +109,14 @@ export default function LibroIvaDigitalPage() {
         const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         const mainIds = comprobantes.map(c => c.id);
       
-        const [detallesDocs, anexosDocs] = await Promise.all([
+        const [detallesDocs] = await Promise.all([
             fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db),
-            tipo === 'compras' 
-              ? fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db)
-              : Promise.resolve([]) 
         ]);
 
+        const anexosDocs = tipo === 'compras' 
+            ? await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db)
+            : [];
+            
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(d => {
             const det = d.data();
@@ -198,7 +199,7 @@ export default function LibroIvaDigitalPage() {
             
             const cantAlicuotas = ivaRates.size;
             const esOperacionExenta = ivaRates.size === 0 && totalExentoFinal > 0;
-            const codigoOperacion = esOperacionExenta ? 'E' : (c.totalExento > 0 ? 'X' : ' ');
+            const codigoOperacion = esOperacionExenta ? 'E' : ' ';
 
             // COMPRAS_CBTE / VENTAS_CBTE
             if (tipo === 'compras') {
@@ -239,7 +240,7 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += nombre; // 8
                  comprobantesTxt += formatAmount(c.totalComprobante); // 9
                  comprobantesTxt += formatAmount(0); // 10 No gravado
-                 comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA (no aplica en ventas)
+                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 11 Percepcion a cuenta de IVA 
                  comprobantesTxt += formatAmount(totalRetenciones); // 12 Otras percepciones (Retenciones sufridas)
                  comprobantesTxt += formatAmount(totalExentoFinal); // 13 Exento
                  comprobantesTxt += formatAmount(0); // 14 Impuestos internos
@@ -256,29 +257,31 @@ export default function LibroIvaDigitalPage() {
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            ivaRates.forEach((value, key) => {
-                let codigoIva;
-                switch(key) {
-                    case 21: codigoIva = '0005'; break;
-                    case 10.5: codigoIva = '0004'; break;
-                    case 27: codigoIva = '0006'; break;
-                    case 5: codigoIva = '0008'; break;
-                    case 2.5: codigoIva = '0009'; break;
-                    default: return; // Skip if no valid IVA code
-                }
+            if (ivaRates.size > 0) {
+                ivaRates.forEach((value, key) => {
+                    let codigoIva;
+                    switch(key) {
+                        case 21: codigoIva = '0005'; break;
+                        case 10.5: codigoIva = '0004'; break;
+                        case 27: codigoIva = '0006'; break;
+                        case 5: codigoIva = '0008'; break;
+                        case 2.5: codigoIva = '0009'; break;
+                        default: return; // Skip if no valid IVA code
+                    }
 
-                alicuotasTxt += tipoComprobante;
-                alicuotasTxt += puntoVenta;
-                alicuotasTxt += numeroComprobante;
-                if (tipo === 'compras') {
-                  alicuotasTxt += docTipo;
-                  alicuotasTxt += docNumero;
-                }
-                alicuotasTxt += formatAmount(value.base);
-                alicuotasTxt += codigoIva;
-                alicuotasTxt += formatAmount(value.iva);
-                alicuotasTxt += '\r\n';
-            });
+                    alicuotasTxt += tipoComprobante;
+                    alicuotasTxt += puntoVenta;
+                    alicuotasTxt += numeroComprobante;
+                    if (tipo === 'compras') {
+                    alicuotasTxt += docTipo;
+                    alicuotasTxt += docNumero;
+                    }
+                    alicuotasTxt += formatAmount(value.base);
+                    alicuotasTxt += codigoIva;
+                    alicuotasTxt += formatAmount(value.iva);
+                    alicuotasTxt += '\r\n';
+                });
+            }
         }
 
         const periodoStr = data.periodo.replace('/', '');
@@ -345,3 +348,5 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
+    
