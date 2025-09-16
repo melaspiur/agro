@@ -61,19 +61,21 @@ export default function ListarPagosPage() {
         setShowResults(true);
         setRecibos([]);
         try {
-            const q = query(
-                collection(db, "ReciboPago"),
-                where("periodoContable", "==", data.periodo.replace('/', ''))
-            );
+            const q = query(collection(db, "ReciboPago"));
             const snap = await getDocs(q);
             
-            if (snap.empty) {
+            const recibosFiltradosPorPeriodo = snap.docs.filter(doc => {
+                const fechaRecibo = (doc.data().fecha as Timestamp).toDate();
+                return format(fechaRecibo, 'MM/yyyy') === data.periodo;
+            });
+
+            if (recibosFiltradosPorPeriodo.length === 0) {
                 toast({ title: "Sin Resultados", description: `No se encontraron pagos para el período ${data.periodo}.` });
                 setLoading(false);
                 return;
             }
             
-            const recibosData = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as ReciboPago));
+            const recibosData = recibosFiltradosPorPeriodo.map(doc => ({ id: doc.id, ...doc.data() } as ReciboPago));
             
             const proveedorIds = [...new Set(recibosData.map(r => r.proveedorId))];
             const proveedoresDocs = await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db);
@@ -175,4 +177,3 @@ export default function ListarPagosPage() {
         </>
     );
 }
-
