@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where, Timestamp, documentId } from "firebase/firestore";
+import { collection, getDocs, query, where, Timestamp, documentId, doc, getDoc } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { format } from "date-fns";
 
@@ -43,8 +43,6 @@ const formatAmount = (num: number): string => {
       // Assuming the sign takes a character if present, but the total length is 15.
       // A common interpretation is to not include a sign for positives and use it for negatives
       // but let's stick to the 15-digit numeric representation. AFIP systems often handle the sign based on the doc type.
-      // Re-reading: "Si son negativos, que el signo “–” esté en la primer posición de los enteros".
-      // This is complex with padding. For now, we will submit absolute values as is most common and let the doc type define the sign.
   }
 
   return formatted;
@@ -82,6 +80,15 @@ export default function LibroIvaDigitalPage() {
     setLoading(true);
 
     try {
+        const companyDataDoc = await getDoc(doc(db, "configuracion", "datosEmpresa"));
+        if (!companyDataDoc.exists() || !companyDataDoc.data().cuit) {
+            toast({ title: "Error", description: "No se encontró el CUIT de la empresa en la configuración.", variant: "destructive" });
+            setLoading(false);
+            return;
+        }
+        const cuitEmpresa = companyDataDoc.data().cuit;
+
+
         const collectionName = tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
         const detailCollectionName = tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
         const annexCollectionName = tipo === 'compras' ? 'AnexoCompra' : 'AnexoVenta';
@@ -128,11 +135,13 @@ export default function LibroIvaDigitalPage() {
         comprobantes.forEach(c => {
             const fecha = format((c.fecha as Timestamp).toDate(), 'yyyyMMdd');
             const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
-            const [puntoVenta, numeroComprobante] = c.numero.split('/').map((s: string) => String(s).padStart(5, '0'));
-            
+            const [rawPuntoVenta, rawNumeroComprobante] = c.numero.split('/');
+            const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
+            const numeroComprobante = pad(rawNumeroComprobante, 8, '0', 'left');
+
             const docNumeroRaw = c[`${terceroFieldPrefix}Cuit`] || '0';
             let docTipo = '80'; // CUIT
-            if(docNumeroRaw.length === 8) docTipo = '86'; // CUIL / CDI
+            if(docNumeroRaw.length > 8 && docNumeroRaw.length < 11 ) docTipo = '86'; // CUIL / CDI
             if(docNumeroRaw.length === 0 || docNumeroRaw === '0') docTipo = '99'; // Consumidor Final
             
             const docNumero = pad(docNumeroRaw, 20, '0', 'left');
@@ -142,13 +151,13 @@ export default function LibroIvaDigitalPage() {
             const ivaRates = new Map<number, {base: number, iva:number}>();
           
             detalles.forEach(d => {
-                if (d.tasaIva > 0) {
+                const gravado = (d.cantidad * d.unitario);
+                if (gravado > 0) {
                     const tasa = d.tasaIva;
                     if(!ivaRates.has(tasa)) ivaRates.set(tasa, {base: 0, iva: 0});
                     const current = ivaRates.get(tasa)!;
-                    const base = (d.cantidad * d.unitario);
-                    current.base += base;
-                    current.iva += base * (tasa / 100);
+                    current.base += gravado;
+                    current.iva += gravado * (tasa / 100);
                 }
             });
 
@@ -157,8 +166,8 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += pad(fecha, 8); // 1
                 comprobantesTxt += pad(tipoComprobante, 3); // 2
                 comprobantesTxt += pad(puntoVenta, 5); // 3
-                comprobantesTxt += pad(numeroComprobante, 20); // 4
-                comprobantesTxt += pad('', 16); // 5 - Despacho importacion
+                comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 4
+                comprobantesTxt += pad('', 16, '0', 'left'); // 5 - Despacho importacion
                 comprobantesTxt += pad(docTipo, 2); // 6
                 comprobantesTxt += docNumero; // 7
                 comprobantesTxt += nombre; // 8
@@ -184,22 +193,22 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += pad(fecha, 8); // 1
                  comprobantesTxt += pad(tipoComprobante, 3); // 2
                  comprobantesTxt += pad(puntoVenta, 5); // 3
-                 comprobantesTxt += pad(numeroComprobante, 20); // 4
-                 comprobantesTxt += pad(numeroComprobante, 20); // 5 (AFIP requirement)
+                 comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 4
+                 comprobantesTxt += pad(numeroComprobante, 20, '0', 'left'); // 5 (AFIP requirement)
                  comprobantesTxt += pad(docTipo, 2); // 6
                  comprobantesTxt += docNumero; // 7
                  comprobantesTxt += nombre; // 8
                  comprobantesTxt += formatAmount(c.totalComprobante); // 9
                  comprobantesTxt += formatAmount(0); // 10 No gravado
                  comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA
-                 comprobantesTxt += formatAmount(c.totalRetenciones); // 12 Otras percepciones
+                 comprobantesTxt += formatAmount(c.totalRetenciones); // 12 Otras percepciones (Retenciones sufridas)
                  comprobantesTxt += formatAmount(c.totalExento); // 13 Pagos a cuenta (exento)
                  comprobantesTxt += formatAmount(0); // 14 Impuestos internos
                  comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
                  comprobantesTxt += pad('1000000', 10, '0', 'left'); // 16 Tipo de Cambio
                  comprobantesTxt += pad(String(ivaRates.size), 1); // 17 Cantidad alicuotas IVA
                  comprobantesTxt += pad('0', 1); // 18 Codigo operacion
-                 comprobantesTxt += formatAmount(0); // 19 Credito fiscal computable
+                 comprobantesTxt += formatAmount(0); // 19 Credito fiscal computable (no aplica en ventas)
                  comprobantesTxt += formatAmount(0); // 20 Otros tributos
                  comprobantesTxt += pad('', 11, '0', 'left'); // 21 CUIT emisor/corredor
                  comprobantesTxt += pad('', 30); // 22 Denominacion emisor/corredor
@@ -223,7 +232,7 @@ export default function LibroIvaDigitalPage() {
 
               alicuotasTxt += pad(tipoComprobante, 3);
               alicuotasTxt += pad(puntoVenta, 5);
-              alicuotasTxt += pad(numeroComprobante, 20);
+              alicuotasTxt += pad(numeroComprobante, 20, '0', 'left');
               if (tipo === 'compras') {
                 alicuotasTxt += pad(docTipo, 2);
                 alicuotasTxt += docNumero;
@@ -236,9 +245,7 @@ export default function LibroIvaDigitalPage() {
         });
 
         const periodoStr = data.periodo.replace('/', '');
-        //TODO: Fetch CUIT from company data
-        const cuitEmpresa = '30708090105'; 
-
+        
         if (tipo === 'compras') {
             downloadFile(`IVA_COMPRAS_CBTE_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
             downloadFile(`IVA_COMPRAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
@@ -297,5 +304,7 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
+    
 
     
