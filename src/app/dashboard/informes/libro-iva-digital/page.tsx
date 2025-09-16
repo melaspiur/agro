@@ -19,7 +19,7 @@ import { useCompany } from "@/context/company-context";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -198,7 +198,7 @@ export default function LibroIvaDigitalPage() {
                 }
             }
 
-            const totalConceptosNoIntegranNetoGravado = 0; // Se ajusta a 0 como se discutió.
+            const totalConceptosNoIntegranNetoGravado = 0;
             const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
             
             const cantAlicuotas = ivaRates.size;
@@ -259,31 +259,32 @@ export default function LibroIvaDigitalPage() {
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            // Se itera sobre las alícuotas con IVA > 0
-            ivaRates.forEach((value, key) => {
-                let codigoIva;
-                switch(key) {
-                    case 21: codigoIva = '0005'; break;
-                    case 10.5: codigoIva = '0004'; break;
-                    case 27: codigoIva = '0006'; break;
-                    case 5: codigoIva = '0008'; break;
-                    case 2.5: codigoIva = '0009'; break;
-                    default: return; // Skip si no es una alícuota válida
-                }
+            // Solo se generan líneas si hay alícuotas de IVA > 0.
+            if (cantAlicuotas > 0) {
+                ivaRates.forEach((value, key) => {
+                    let codigoIva;
+                    switch(key) {
+                        case 21: codigoIva = '0005'; break;
+                        case 10.5: codigoIva = '0004'; break;
+                        case 27: codigoIva = '0006'; break;
+                        case 5: codigoIva = '0008'; break;
+                        case 2.5: codigoIva = '0009'; break;
+                        default: return;
+                    }
 
-                alicuotasTxt += tipoComprobante;
-                alicuotasTxt += puntoVenta;
-                alicuotasTxt += numeroComprobante;
-                if (tipo === 'compras') {
-                  alicuotasTxt += docTipo;
-                  alicuotasTxt += docNumero;
-                }
-                alicuotasTxt += formatAmount(value.base);
-                alicuotasTxt += codigoIva;
-                alicuotasTxt += formatAmount(value.iva);
-                alicuotasTxt += '\r\n';
-            });
-            
+                    alicuotasTxt += tipoComprobante;
+                    alicuotasTxt += puntoVenta;
+                    alicuotasTxt += numeroComprobante;
+                    if (tipo === 'compras') {
+                      alicuotasTxt += docTipo;
+                      alicuotasTxt += docNumero;
+                    }
+                    alicuotasTxt += formatAmount(value.base);
+                    alicuotasTxt += codigoIva;
+                    alicuotasTxt += formatAmount(value.iva);
+                    alicuotasTxt += '\r\n';
+                });
+            }
         }
 
         const periodoStr = data.periodo.replace('/', '');
@@ -350,7 +351,3 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
-
-    
-
-
