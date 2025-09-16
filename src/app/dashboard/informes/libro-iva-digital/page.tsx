@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -162,22 +162,22 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += pad(fecha, 8); // 1
                 comprobantesTxt += pad(tipoComprobante, 3); // 2
                 comprobantesTxt += pad(puntoVenta, 5); // 3
-                comprobantesTxt += numeroComprobante; // 4
+                comprobantesTxt += pad(rawNumeroComprobante, 20, '0', 'left'); // 4
                 comprobantesTxt += pad('', 16, '0', 'left'); // 5 - Despacho importacion
                 comprobantesTxt += pad(docTipo, 2); // 6
                 comprobantesTxt += docNumero; // 7
                 comprobantesTxt += nombre; // 8
                 comprobantesTxt += formatAmount(c.totalComprobante); // 9
-                comprobantesTxt += formatAmount(0); // 10 No gravado (Ajustar si aplica)
+                comprobantesTxt += formatAmount(c.totalPercepciones || 0); // 10 No gravado (Ajustar si aplica) - Uso este campo para Percepciones de IVA
                 comprobantesTxt += formatAmount(c.totalExento); // 11 Exento
                 comprobantesTxt += formatAmount(0); // 12 Percepcion a cuenta de IVA (Ajustar si aplica)
                 comprobantesTxt += formatAmount(0); // 13 Otras percepciones Nacionales (Ajustar si aplica)
-                comprobantesTxt += formatAmount(c.totalPercepciones); // 14 Percepciones IIBB
+                comprobantesTxt += formatAmount(c.totalPercepciones || 0); // 14 Percepciones IIBB
                 comprobantesTxt += formatAmount(0); // 15 Percepciones Municipales
                 comprobantesTxt += formatAmount(0); // 16 Impuestos Internos
                 comprobantesTxt += pad('PES', 3); // 17 Codigo Moneda
                 comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18 Tipo de Cambio (1.000000)
-                comprobantesTxt += pad(String(ivaRates.size), 1); // 19 Cantidad alicuotas IVA
+                comprobantesTxt += pad(String(ivaRates.size > 0 ? ivaRates.size : (c.totalExento > 0 ? 1 : 0)), 1); // 19 Cantidad alicuotas IVA
                 comprobantesTxt += pad('0', 1); // 20 Codigo operacion
                 comprobantesTxt += formatAmount(c.totalIva); // 21 Credito fiscal computable
                 comprobantesTxt += formatAmount(0); // 22 Otros tributos
@@ -197,12 +197,12 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += formatAmount(c.totalComprobante); // 9
                  comprobantesTxt += formatAmount(0); // 10 No gravado
                  comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA
-                 comprobantesTxt += formatAmount(c.totalRetenciones); // 12 Otras percepciones (Retenciones sufridas)
+                 comprobantesTxt += formatAmount(c.totalRetenciones || 0); // 12 Otras percepciones (Retenciones sufridas)
                  comprobantesTxt += formatAmount(c.totalExento); // 13 Pagos a cuenta (exento)
                  comprobantesTxt += formatAmount(0); // 14 Impuestos internos
                  comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
                  comprobantesTxt += pad('1000000', 10, '0', 'left'); // 16 Tipo de Cambio
-                 comprobantesTxt += pad(String(ivaRates.size), 1); // 17 Cantidad alicuotas IVA
+                 comprobantesTxt += pad(String(ivaRates.size > 0 ? ivaRates.size : (c.totalExento > 0 ? 1 : 0)), 1); // 17 Cantidad alicuotas IVA
                  comprobantesTxt += pad('0', 1); // 18 Codigo operacion
                  comprobantesTxt += formatAmount(0); // 19 Credito fiscal computable (no aplica en ventas)
                  comprobantesTxt += formatAmount(0); // 20 Otros tributos
@@ -214,7 +214,20 @@ export default function LibroIvaDigitalPage() {
 
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            if (ivaRates.size > 0) {
+            if (c.totalGravado === 0 && c.totalExento > 0 && ivaRates.size === 0) {
+                 alicuotasTxt += pad(tipoComprobante, 3);
+                alicuotasTxt += pad(puntoVenta, 5);
+                alicuotasTxt += numeroComprobante;
+                 if (tipo === 'compras') {
+                  alicuotasTxt += pad(docTipo, 2);
+                  alicuotasTxt += docNumero;
+                }
+                alicuotasTxt += formatAmount(0); // Importe Neto Gravado para exento es 0
+                alicuotasTxt += '0003'; // Codigo de alicuota 0
+                alicuotasTxt += formatAmount(0); // Impuesto liquidado para exento es 0
+                alicuotasTxt += '\r\n';
+            }
+            else if (ivaRates.size > 0) {
               ivaRates.forEach((value, key) => {
                 let codigoIva;
                 switch(key) {
@@ -306,3 +319,5 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
+    
