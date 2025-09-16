@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
+import { collection, getDocs, query, where, Timestamp, documentId } from "firebase/firestore";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { format } from "date-fns";
 
@@ -16,6 +16,7 @@ import { PeriodoInput } from "@/components/periodo-input";
 import { useToast } from "@/hooks/use-toast";
 import { Download } from "lucide-react";
 import { useCompany } from "@/context/company-context";
+import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
   periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
@@ -78,16 +79,17 @@ export default function LibroIvaDigitalPage() {
       
       const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       const mainIds = comprobantes.map(c => c.id);
-
-      const detallesSnap = await getDocs(query(collection(db, detailCollectionName), where(mainIdField, "in", mainIds)));
+      
+      const detallesDocs = await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db);
       const detallesMap = new Map<string, any[]>();
-      detallesSnap.forEach(doc => {
+      detallesDocs.forEach(doc => {
           const det = doc.data();
           if (!detallesMap.has(det[mainIdField])) {
               detallesMap.set(det[mainIdField], []);
           }
           detallesMap.get(det[mainIdField])!.push(det);
       });
+
 
       let comprobantesTxt = '';
       let alicuotasTxt = '';
