@@ -111,9 +111,13 @@ const menuItems = [
           { href: "/dashboard/purchases/pagos/listar", label: "Listar Pagos" },
         ]
       },
-       {
+      {
+        label: "Aplicaciones Pagos",
         href: "/dashboard/purchases/aplicaciones",
-        label: "Aplicaciones",
+        subItems: [
+            { href: "/dashboard/purchases/aplicaciones", label: "Aplicaciones" },
+            { href: "/dashboard/purchases/desaplicaciones", label: "Desaplicaciones" },
+        ]
       },
       {
         href: "/dashboard/purchases/cuenta-corriente",
