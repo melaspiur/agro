@@ -133,7 +133,6 @@ export default function LibroIvaDigitalPage() {
             const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
             const [rawPuntoVenta, rawNumeroComprobante] = c.numero.split('/');
             const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
-            const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
             
             const docNumeroRaw = c[`${terceroFieldPrefix}Cuit`] || '0';
             let docTipo = '80'; // CUIT
@@ -189,8 +188,8 @@ export default function LibroIvaDigitalPage() {
                  comprobantesTxt += pad(fecha, 8); // 1
                  comprobantesTxt += pad(tipoComprobante, 3); // 2
                  comprobantesTxt += pad(puntoVenta, 5); // 3
-                 comprobantesTxt += numeroComprobante; // 4
-                 comprobantesTxt += numeroComprobante; // 5 (AFIP requirement)
+                 comprobantesTxt += pad(rawNumeroComprobante, 20, '0', 'left'); // 4
+                 comprobantesTxt += pad(rawNumeroComprobante, 20, '0', 'left'); // 5 (AFIP requirement)
                  comprobantesTxt += pad(docTipo, 2); // 6
                  comprobantesTxt += docNumero; // 7
                  comprobantesTxt += nombre; // 8
@@ -214,10 +213,10 @@ export default function LibroIvaDigitalPage() {
 
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            if (c.totalGravado === 0 && c.totalExento > 0 && ivaRates.size === 0) {
+            if (ivaRates.size === 0 && c.totalExento > 0) {
                  alicuotasTxt += pad(tipoComprobante, 3);
                 alicuotasTxt += pad(puntoVenta, 5);
-                alicuotasTxt += numeroComprobante;
+                alicuotasTxt += pad(rawNumeroComprobante, 20, '0', 'left');
                  if (tipo === 'compras') {
                   alicuotasTxt += pad(docTipo, 2);
                   alicuotasTxt += docNumero;
@@ -227,7 +226,7 @@ export default function LibroIvaDigitalPage() {
                 alicuotasTxt += formatAmount(0); // Impuesto liquidado para exento es 0
                 alicuotasTxt += '\r\n';
             }
-            else if (ivaRates.size > 0) {
+            else {
               ivaRates.forEach((value, key) => {
                 let codigoIva;
                 switch(key) {
@@ -242,7 +241,7 @@ export default function LibroIvaDigitalPage() {
 
                 alicuotasTxt += pad(tipoComprobante, 3);
                 alicuotasTxt += pad(puntoVenta, 5);
-                alicuotasTxt += numeroComprobante;
+                alicuotasTxt += pad(rawNumeroComprobante, 20, '0', 'left');
                 if (tipo === 'compras') {
                   alicuotasTxt += pad(docTipo, 2);
                   alicuotasTxt += docNumero;
@@ -319,5 +318,3 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
-
-    
