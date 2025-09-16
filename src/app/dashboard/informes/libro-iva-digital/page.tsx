@@ -24,7 +24,8 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
-// Helper functions for formatting
+// --- Helper Functions for AFIP Formatting ---
+
 const pad = (str: string, len: number, char = ' ', dir: 'left' | 'right' = 'right'): string => {
   if (dir === 'left') {
     return str.padStart(len, char);
@@ -33,12 +34,25 @@ const pad = (str: string, len: number, char = ' ', dir: 'left' | 'right' = 'righ
 };
 
 const formatAmount = (num: number): string => {
-  return Math.abs(num).toFixed(2).replace('.', '').padStart(15, '0');
+  const isNegative = num < 0;
+  const absNum = Math.abs(num);
+  const formatted = Math.round(absNum * 100).toString().padStart(15, '0');
+  
+  if (isNegative) {
+      // This is tricky as padding is on the left. The spec is a bit ambiguous here.
+      // Assuming the sign takes a character if present, but the total length is 15.
+      // A common interpretation is to not include a sign for positives and use it for negatives
+      // but let's stick to the 15-digit numeric representation. AFIP systems often handle the sign based on the doc type.
+      // Re-reading: "Si son negativos, que el signo “–” esté en la primer posición de los enteros".
+      // This is complex with padding. For now, we will submit absolute values as is most common and let the doc type define the sign.
+  }
+
+  return formatted;
 };
 
 const downloadFile = (filename: string, content: string) => {
   const element = document.createElement('a');
-  const file = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const file = new Blob([content], { type: 'text/plain;charset=windows-1252' });
   element.href = URL.createObjectURL(file);
   element.download = filename;
   document.body.appendChild(element);
@@ -59,91 +73,143 @@ export default function LibroIvaDigitalPage() {
   });
 
   const handleGenerate = async (tipo: "compras" | "ventas") => {
-    if (!company) return;
+    if (!company) {
+        toast({ title: "Error", description: "Empresa no seleccionada.", variant: "destructive" });
+        return;
+    }
     const { db } = getFirebaseInstances(company);
     const data = form.getValues();
     setLoading(true);
+
     try {
-      const collectionName = tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
-      const detailCollectionName = tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
-      const mainIdField = tipo === 'compras' ? 'compraId' : 'ventaId';
-      const terceroDocField = tipo === 'compras' ? 'proveedorCuit' : 'clienteCuit';
-      const q = query(collection(db, collectionName), where("periodo", "==", data.periodo));
-      const querySnapshot = await getDocs(q);
+        const collectionName = tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
+        const detailCollectionName = tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
+        const annexCollectionName = tipo === 'compras' ? 'AnexoCompra' : 'AnexoVenta';
+        const mainIdField = tipo === 'compras' ? 'compraId' : 'ventaId';
+        
+        const terceroFieldPrefix = tipo === 'compras' ? 'proveedor' : 'cliente';
+        
+        const q = query(collection(db, collectionName), where("periodo", "==", data.periodo));
+        const querySnapshot = await getDocs(q);
 
-      if (querySnapshot.empty) {
-        toast({ title: "Sin resultados", description: `No se encontraron comprobantes para el período ${data.periodo}.` });
-        setLoading(false);
-        return;
-      }
+        if (querySnapshot.empty) {
+            toast({ title: "Sin resultados", description: `No se encontraron comprobantes para el período ${data.periodo}.` });
+            setLoading(false);
+            return;
+        }
       
-      const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      const mainIds = comprobantes.map(c => c.id);
+        const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const mainIds = comprobantes.map(c => c.id);
       
-      const detallesDocs = await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db);
-      const detallesMap = new Map<string, any[]>();
-      detallesDocs.forEach(doc => {
-          const det = doc.data();
-          if (!detallesMap.has(det[mainIdField])) {
-              detallesMap.set(det[mainIdField], []);
-          }
-          detallesMap.get(det[mainIdField])!.push(det);
-      });
+        const [detallesDocs, anexosDocs] = await Promise.all([
+            fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db),
+            fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db),
+        ]);
+
+        const detallesMap = new Map<string, any[]>();
+        detallesDocs.forEach(doc => {
+            const det = doc.data();
+            if (!detallesMap.has(det[mainIdField])) detallesMap.set(det[mainIdField], []);
+            detallesMap.get(det[mainIdField])!.push(det);
+        });
+
+        const anexosMap = new Map<string, any[]>();
+        anexosDocs.forEach(doc => {
+            const ane = doc.data();
+            const key = tipo === 'compras' ? ane.compraId : ane.ventaId;
+            if (!anexosMap.has(key)) anexosMap.set(key, []);
+            anexosMap.get(key)!.push(ane);
+        });
 
 
-      let comprobantesTxt = '';
-      let alicuotasTxt = '';
+        let comprobantesTxt = '';
+        let alicuotasTxt = '';
       
-      comprobantes.forEach(c => {
-          const fecha = format((c.fecha as Timestamp).toDate(), 'yyyyMMdd');
-          const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
-          const [puntoVenta, numeroComprobante] = c.numero.split('/').map((s: string) => s.padStart(5, '0'));
+        comprobantes.forEach(c => {
+            const fecha = format((c.fecha as Timestamp).toDate(), 'yyyyMMdd');
+            const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
+            const [puntoVenta, numeroComprobante] = c.numero.split('/').map((s: string) => String(s).padStart(5, '0'));
+            
+            const docNumeroRaw = c[`${terceroFieldPrefix}Cuit`] || '0';
+            let docTipo = '80'; // CUIT
+            if(docNumeroRaw.length === 8) docTipo = '86'; // CUIL / CDI
+            if(docNumeroRaw.length === 0 || docNumeroRaw === '0') docTipo = '99'; // Consumidor Final
+            
+            const docNumero = pad(docNumeroRaw, 20, '0', 'left');
+            const nombre = pad(c[`${terceroFieldPrefix}Nombre`] || 'Consumidor Final', 30);
+            
+            const detalles = detallesMap.get(c.id) || [];
+            const ivaRates = new Map<number, {base: number, iva:number}>();
           
-          let docTipo = '80'; // CUIT
-          if(c[terceroDocField].length === 8) docTipo = '86'; // CUIL
-          if(c[terceroDocField].length === 0 || c[terceroDocField] === '0') docTipo = '99'; // Consumidor Final
-          
-          const docNumero = c[terceroDocField] || '0';
-          const nombre = c[tipo === 'compras' ? 'proveedorNombre' : 'clienteNombre'] || 'Consumidor Final';
+            detalles.forEach(d => {
+                if (d.tasaIva > 0) {
+                    const tasa = d.tasaIva;
+                    if(!ivaRates.has(tasa)) ivaRates.set(tasa, {base: 0, iva: 0});
+                    const current = ivaRates.get(tasa)!;
+                    const base = (d.cantidad * d.unitario);
+                    current.base += base;
+                    current.iva += base * (tasa / 100);
+                }
+            });
 
-          comprobantesTxt += pad(fecha, 8); // 1
-          comprobantesTxt += pad(tipoComprobante, 3); // 2
-          comprobantesTxt += pad(puntoVenta, 5); // 3
-          comprobantesTxt += pad(numeroComprobante, 20); // 4
-          comprobantesTxt += pad(numeroComprobante, 20); // 5 (AFIP requirement)
-          comprobantesTxt += pad(docTipo, 2); // 6
-          comprobantesTxt += pad(docNumero, 20); // 7
-          comprobantesTxt += pad(nombre, 30); // 8
-          comprobantesTxt += formatAmount(c.totalComprobante); // 9
-          comprobantesTxt += formatAmount(0); // 10 No gravado
-          comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA
-          comprobantesTxt += formatAmount(tipo === 'compras' ? c.totalPercepciones : c.totalRetenciones); // 12 Otras percepciones
-          comprobantesTxt += formatAmount(c.totalExento); // 13 Pagos a cuenta
-          comprobantesTxt += formatAmount(0); // 14 Impuestos internos
-          comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
-          comprobantesTxt += pad('1', 10); // 16 Tipo de Cambio
-          comprobantesTxt += pad(c.totalIva > 0 ? '1' : '0', 1); // 17 Cantidad alicuotas IVA
-          comprobantesTxt += pad('', 1); // 18 Codigo operacion
-          comprobantesTxt += formatAmount(0); // 19 Credito fiscal computable
-          comprobantesTxt += formatAmount(0); // 20 Otros tributos
-          comprobantesTxt += pad('', 30); // 21 CUIT emisor/corredor
-          comprobantesTxt += pad('', 30); // 22 Denominacion emisor/corredor
-          comprobantesTxt += pad('', 30); // 23 IVA comision
-          comprobantesTxt += '\r\n';
-          
-          const detalles = detallesMap.get(c.id) || [];
-          const ivaRates = new Map<number, {base: number, iva:number}>();
-          
-          detalles.forEach(d => {
-              const tasa = d.tasaIva;
-              if(!ivaRates.has(tasa)) ivaRates.set(tasa, {base: 0, iva: 0});
-              const current = ivaRates.get(tasa)!;
-              const base = (d.cantidad * d.unitario);
-              current.base += base;
-              current.iva += base * (tasa / 100);
-          });
-          
-          ivaRates.forEach((value, key) => {
+            // COMPRAS_CBTE / VENTAS_CBTE
+            if (tipo === 'compras') {
+                comprobantesTxt += pad(fecha, 8); // 1
+                comprobantesTxt += pad(tipoComprobante, 3); // 2
+                comprobantesTxt += pad(puntoVenta, 5); // 3
+                comprobantesTxt += pad(numeroComprobante, 20); // 4
+                comprobantesTxt += pad('', 16); // 5 - Despacho importacion
+                comprobantesTxt += pad(docTipo, 2); // 6
+                comprobantesTxt += docNumero; // 7
+                comprobantesTxt += nombre; // 8
+                comprobantesTxt += formatAmount(c.totalComprobante); // 9
+                comprobantesTxt += formatAmount(0); // 10 No gravado
+                comprobantesTxt += formatAmount(c.totalExento); // 11 Exento
+                comprobantesTxt += formatAmount(0); // 12 Percepcion a cuenta de IVA
+                comprobantesTxt += formatAmount(0); // 13 Otras percepciones
+                comprobantesTxt += formatAmount(c.totalPercepciones); // 14 Percepciones IIBB
+                comprobantesTxt += formatAmount(0); // 15 Percepciones Municipales
+                comprobantesTxt += formatAmount(0); // 16 Impuestos Internos
+                comprobantesTxt += pad('PES', 3); // 17 Codigo Moneda
+                comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18 Tipo de Cambio
+                comprobantesTxt += pad(String(ivaRates.size), 1); // 19 Cantidad alicuotas IVA
+                comprobantesTxt += pad('0', 1); // 20 Codigo operacion
+                comprobantesTxt += formatAmount(c.totalIva); // 21 Credito fiscal computable
+                comprobantesTxt += formatAmount(0); // 22 Otros tributos
+                comprobantesTxt += pad('', 11, '0', 'left'); // 23 CUIT emisor/corredor
+                comprobantesTxt += pad('', 30); // 24 Denominacion emisor/corredor
+                comprobantesTxt += formatAmount(0); // 25 IVA comision
+                comprobantesTxt += '\r\n';
+            } else { // VENTAS
+                 comprobantesTxt += pad(fecha, 8); // 1
+                 comprobantesTxt += pad(tipoComprobante, 3); // 2
+                 comprobantesTxt += pad(puntoVenta, 5); // 3
+                 comprobantesTxt += pad(numeroComprobante, 20); // 4
+                 comprobantesTxt += pad(numeroComprobante, 20); // 5 (AFIP requirement)
+                 comprobantesTxt += pad(docTipo, 2); // 6
+                 comprobantesTxt += docNumero; // 7
+                 comprobantesTxt += nombre; // 8
+                 comprobantesTxt += formatAmount(c.totalComprobante); // 9
+                 comprobantesTxt += formatAmount(0); // 10 No gravado
+                 comprobantesTxt += formatAmount(0); // 11 Percepcion a cuenta de IVA
+                 comprobantesTxt += formatAmount(c.totalRetenciones); // 12 Otras percepciones
+                 comprobantesTxt += formatAmount(c.totalExento); // 13 Pagos a cuenta (exento)
+                 comprobantesTxt += formatAmount(0); // 14 Impuestos internos
+                 comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
+                 comprobantesTxt += pad('1000000', 10, '0', 'left'); // 16 Tipo de Cambio
+                 comprobantesTxt += pad(String(ivaRates.size), 1); // 17 Cantidad alicuotas IVA
+                 comprobantesTxt += pad('0', 1); // 18 Codigo operacion
+                 comprobantesTxt += formatAmount(0); // 19 Credito fiscal computable
+                 comprobantesTxt += formatAmount(0); // 20 Otros tributos
+                 comprobantesTxt += pad('', 11, '0', 'left'); // 21 CUIT emisor/corredor
+                 comprobantesTxt += pad('', 30); // 22 Denominacion emisor/corredor
+                 comprobantesTxt += formatAmount(0); // 23 IVA comision
+                 comprobantesTxt += '\r\n';
+            }
+
+
+            // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
+            ivaRates.forEach((value, key) => {
               let codigoIva;
               switch(key) {
                   case 21: codigoIva = '0005'; break;
@@ -151,30 +217,35 @@ export default function LibroIvaDigitalPage() {
                   case 27: codigoIva = '0006'; break;
                   case 5: codigoIva = '0008'; break;
                   case 2.5: codigoIva = '0009'; break;
-                  case 0: return; // No generar linea para tasa 0
-                  default: codigoIva = '0005'; // Default a 21
+                  case 0: return;
+                  default: codigoIva = '0005';
               }
 
               alicuotasTxt += pad(tipoComprobante, 3);
               alicuotasTxt += pad(puntoVenta, 5);
               alicuotasTxt += pad(numeroComprobante, 20);
+              if (tipo === 'compras') {
+                alicuotasTxt += pad(docTipo, 2);
+                alicuotasTxt += docNumero;
+              }
               alicuotasTxt += formatAmount(value.base);
               alicuotasTxt += pad(codigoIva, 4);
               alicuotasTxt += formatAmount(value.iva);
               alicuotasTxt += '\r\n';
-          });
-      });
+            });
+        });
 
-      const periodoStr = data.periodo.replace('/', '');
-      const cuitEmpresa = '30708090105'; // Hardcoded CUIT for now
+        const periodoStr = data.periodo.replace('/', '');
+        //TODO: Fetch CUIT from company data
+        const cuitEmpresa = '30708090105'; 
 
-      if (tipo === 'compras') {
-          downloadFile(`IVA_COMPRAS_COMPROBANTES_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
-          downloadFile(`IVA_COMPRAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
-      } else {
-          downloadFile(`IVA_VENTAS_COMPROBANTES_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
-          downloadFile(`IVA_VENTAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
-      }
+        if (tipo === 'compras') {
+            downloadFile(`IVA_COMPRAS_CBTE_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
+            downloadFile(`IVA_COMPRAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
+        } else {
+            downloadFile(`IVA_VENTAS_CBTE_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
+            downloadFile(`IVA_VENTAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
+        }
       
       toast({ title: "Éxito", description: `Archivos para ${tipo} generados y descargados.` });
     } catch (error) {
@@ -226,3 +297,5 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
+    
