@@ -212,6 +212,17 @@ export default function ComprobanteVentaPage() {
      mode: "onChange" 
   });
   
+  const { watch, setValue } = form;
+  const watchTipoComprobante = watch("tipoComprobante");
+
+  useEffect(() => {
+    if (watchTipoComprobante?.codigo === 33) {
+      const currentNumero = form.getValues("numero") || "00000/00000000";
+      const numeroPart = currentNumero.split('/')[1] || "00000000";
+      setValue("numero", `00000/${numeroPart}`, { shouldValidate: true });
+    }
+  }, [watchTipoComprobante, setValue, form]);
+
   const watchFecha = form.watch("fecha");
   useEffect(() => {
     if (watchFecha) {
@@ -791,5 +802,7 @@ export default function ComprobanteVentaPage() {
     </div>
   );
 }
+
+    
 
     

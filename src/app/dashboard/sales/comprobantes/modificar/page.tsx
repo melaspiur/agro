@@ -167,6 +167,17 @@ export default function ModificarComprobanteVentaPage() {
     resolver: zodResolver(comprobanteSchema),
     mode: "onChange" 
   });
+  
+  const { watch, setValue } = form;
+  const watchTipoComprobante = watch("tipoComprobante");
+
+  useEffect(() => {
+    if (watchTipoComprobante?.codigo === 33) {
+      const currentNumero = form.getValues("numero") || "00000/00000000";
+      const numeroPart = currentNumero.split('/')[1] || "00000000";
+      setValue("numero", `00000/${numeroPart}`, { shouldValidate: true });
+    }
+  }, [watchTipoComprobante, setValue, form]);
 
   const fetchDependencies = useCallback(async () => {
     if (!company) return;
@@ -583,7 +594,7 @@ export default function ModificarComprobanteVentaPage() {
                                                 }
                                             }} 
                                             placeholder="Buscar artículo..." notfoundtext="No se encontró el artículo." disabled={loading} /></FormItem>)} />
-                                            <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No se encontró el almacén." disabled={loading} /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No se encontró el almacén." disabled={loading} /><FormMessage /></FormItem>)} />
                                             <FormItem><FormLabel>Descripción</FormLabel><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <FormControl><input {...field} value={field.value ?? ''} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>} /></FormItem>
                                        </div>
                                     </TableCell>
@@ -670,3 +681,6 @@ export default function ModificarComprobanteVentaPage() {
   );
 }
 
+
+
+    
