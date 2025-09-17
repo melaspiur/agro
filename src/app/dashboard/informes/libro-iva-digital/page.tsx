@@ -176,29 +176,32 @@ export default function LibroIvaDigitalPage() {
             
             let totalPercepcionesIva = 0;
             let totalPercepcionesNacionales = 0;
-            let totalPercepcionesIibb = 0;
+            let totalPercepcionesIIBB = 0;
             let totalPercepcionesMunicipales = 0;
             let totalOtrosImpuestos = 0;
             
-            if (tipo === 'compras' && anexosMap.has(c.id)) {
-                 anexosMap.get(c.id)?.forEach(anexo => {
+            const anexos = anexosMap.get(c.id) || [];
+            if (tipo === 'compras') {
+                anexos.forEach(anexo => {
                     const percCodigo = String(anexo.percepcionCodigo);
                     if (percCodigo.startsWith('1')) totalPercepcionesIva += anexo.importe;
-                    else if (percCodigo.startsWith('2')) totalPercepcionesIibb += anexo.importe;
+                    else if (percCodigo.startsWith('2')) totalPercepcionesIIBB += anexo.importe;
                     else if (percCodigo.startsWith('3')) totalPercepcionesMunicipales += anexo.importe;
                     else totalOtrosImpuestos += anexo.importe;
                 });
-            } else if (tipo === 'ventas' && anexosMap.has(c.id)) {
-                 anexosMap.get(c.id)?.forEach(anexo => {
-                    // This logic might need adjustment based on how 'AnexoVenta' is structured
-                    // Assuming 'totalRetenciones' in main doc is the sum of these annexes
+            } else { // VENTAS
+                anexos.forEach(anexo => {
+                    // Logic for sales retentions, this might need refinement based on data model for RetencionVenta
+                    // For now, let's assume 'retencionCodigo' exists and signifies type
+                    const retCodigo = String(anexo.retencionCodigo); // Example field
+                    if (retCodigo.startsWith('1')) totalPercepcionesNacionales += anexo.importe;
+                    else if (retCodigo.startsWith('2')) totalPercepcionesIIBB += anexo.importe;
+                    else if (retCodigo.startsWith('3')) totalPercepcionesMunicipales += anexo.importe;
                 });
             }
-
-            const totalConceptosNoIntegranNetoGravado = c.totalConceptosNoIntegranNetoGravado || 0;
-            const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
             
-            const cantAlicuotas = ivaRates.size;
+            const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
+            const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
             const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
             
             if (tipo === 'compras') {
@@ -215,7 +218,7 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += formatAmount(totalExentoFinal); // 11 Exento
                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 12 Percepcion a cuenta de IVA 
                 comprobantesTxt += formatAmount(totalPercepcionesNacionales); // 13 Otras percepciones Nacionales
-                comprobantesTxt += formatAmount(totalPercepcionesIibb); // 14 Percepciones IIBB
+                comprobantesTxt += formatAmount(totalPercepcionesIIBB); // 14 Percepciones IIBB
                 comprobantesTxt += formatAmount(totalPercepcionesMunicipales); // 15 Percepciones Municipales
                 comprobantesTxt += formatAmount(0); // 16 Impuestos Internos
                 comprobantesTxt += pad('PES', 3); // 17 Codigo Moneda
@@ -229,29 +232,29 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += formatAmount(0); // 25 IVA comision
                 comprobantesTxt += '\r\n';
             } else { // VENTAS
-                 comprobantesTxt += fecha; // 1. Fecha
-                 comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
-                 comprobantesTxt += puntoVenta; // 3. Punto Venta
-                 comprobantesTxt += numeroComprobante; // 4. Numero Comp.
-                 comprobantesTxt += numeroComprobante; // 5. Numero hasta
-                 comprobantesTxt += docTipo; // 6. Doc Tipo
-                 comprobantesTxt += docNumero; // 7. Doc Numero
-                 comprobantesTxt += nombre; // 8. Nombre
-                 comprobantesTxt += formatAmount(c.totalComprobante); // 9. Total
-                 comprobantesTxt += formatAmount(totalConceptosNoIntegranNetoGravado); // 10. No Gravado
-                 comprobantesTxt += formatAmount(c.percepcionACuentaIva || 0); // 11. Percep. no categorizados.
-                 comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
-                 comprobantesTxt += formatAmount(c.percepcionesNacionales || 0); // 13. Percep. Nac.
-                 comprobantesTxt += formatAmount(c.percepcionesIIBB || 0); // 14. Percep. IIBB
-                 comprobantesTxt += formatAmount(c.percepcionesMunicipales || 0); // 15. Percep. Mun.
-                 comprobantesTxt += formatAmount(c.impuestosInternos || 0); // 16. Imp. Internos
-                 comprobantesTxt += pad('PES', 3); // 17. Codigo Moneda
-                 comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18. Tipo de Cambio
-                 comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19. Cantidad alicuotas IVA
-                 comprobantesTxt += codigoOperacion; // 20. Codigo operacion
-                 comprobantesTxt += formatAmount(c.otrosTributos || 0); // 21. Otros Tributos
-                 comprobantesTxt += pad('', 8, '0', 'left'); // 22. Fecha Vto Pago
-                 comprobantesTxt += '\r\n';
+                comprobantesTxt += fecha; // 1. Fecha
+                comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
+                comprobantesTxt += puntoVenta; // 3. Punto Venta
+                comprobantesTxt += numeroComprobante; // 4. Numero Comp.
+                comprobantesTxt += numeroComprobante; // 5. Numero hasta
+                comprobantesTxt += docTipo; // 6. Doc Tipo
+                comprobantesTxt += docNumero; // 7. Doc Numero
+                comprobantesTxt += nombre; // 8. Nombre
+                comprobantesTxt += formatAmount(c.totalComprobante); // 9. Total
+                comprobantesTxt += formatAmount(c.totalConceptosNoIntegranNetoGravado || 0); // 10. No Gravado
+                comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
+                comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
+                comprobantesTxt += formatAmount(totalPercepcionesNacionales); // 13. Percep. Nac.
+                comprobantesTxt += formatAmount(totalPercepcionesIIBB); // 14. Percep. IIBB
+                comprobantesTxt += formatAmount(totalPercepcionesMunicipales); // 15. Percep. Mun.
+                comprobantesTxt += formatAmount(0); // 16. Imp. Internos
+                comprobantesTxt += pad('PES', 3); // 17. Codigo Moneda
+                comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18. Tipo de Cambio
+                comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19. Cantidad alicuotas IVA
+                comprobantesTxt += codigoOperacion; // 20. Codigo operacion
+                comprobantesTxt += formatAmount(0); // 21. Otros Tributos
+                comprobantesTxt += pad('', 8, '0', 'left'); // 22. Fecha Vto Pago
+                comprobantesTxt += '\r\n';
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
