@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -249,16 +248,14 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
         
         data.detalles.forEach(detalle => {
             if(detalle.importe > 0 && detalle.cuenta) {
-                const detalleRef = doc(collection(db, "DetalleFondo"));
+                const detalleRef = doc(collection(db, "DetalleCobranza"));
                 batch.set(detalleRef, {
-                    reciboId: reciboRef.id,
+                    cobranzaId: reciboRef.id,
                     medioFinancieroId: detalle.cuenta.id,
                     importe: detalle.importe,
                     chequeNumero: detalle.chequeNumero || null,
                     banco: detalle.banco || null,
                     fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
-                    aplicado: false,
-                    fechaAplicado: null,
                 });
             }
         });
@@ -445,5 +442,3 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
     </>
   )
 }
-
-    

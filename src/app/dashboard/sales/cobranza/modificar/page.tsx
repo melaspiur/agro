@@ -23,7 +23,6 @@ import Loader from "@/components/loader";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/currency-input";
-import { Label } from "@/components/ui/label";
 
 import type { Cliente } from "@/components/cliente-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
@@ -43,21 +42,21 @@ type ReciboCobranza = {
     clienteNombre: string;
 };
 
-type DetalleFondo = {
+type DetalleCobranza = {
   id?: string;
-  comprobanteFondoId: string;
+  cobranzaId: string;
   medioFinancieroId: string;
   importe: number;
   chequeNumero?: string;
   banco?: string;
   fechaVto?: Timestamp;
-  aplicado?: boolean;
 };
 
 type RetencionCobranza = {
   id?: string;
   cobranzaId: string;
   retencionId: string;
+  retencionNombre: string;
   importe: number;
 };
 
@@ -192,30 +191,14 @@ export default function ModificarCobranzaPage() {
     const { db } = getFirebaseInstances(company);
 
     setLoading(true);
+    setEditingRecibo(recibo);
 
     try {
-      const detallesQuery = query(collection(db, "DetalleFondo"), where("comprobanteFondoId", "==", recibo.id));
+      const detallesQuery = query(collection(db, "DetalleCobranza"), where("cobranzaId", "==", recibo.id));
       const detallesSnap = await getDocs(detallesQuery);
-      const detallesData: DetalleFondo[] = detallesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DetalleFondo));
+      const detallesData: DetalleCobranza[] = detallesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DetalleCobranza));
       
-      const chequeTerceroUtilizado = detallesData.some(d => d.aplicado === true);
-      
-      if (chequeTerceroUtilizado) {
-        toast({
-          title: "Acción Bloqueada",
-          description: "Este recibo no puede ser modificado o eliminado porque contiene cheques de terceros que ya han sido utilizados en pagos.",
-          variant: "destructive",
-          duration: 7000
-        });
-        setLoading(false);
-        return;
-      }
-      
-      setEditingRecibo(recibo);
-      const [anexosSnap] = await Promise.all([
-        getDocs(query(collection(db, "RetencionesCobranza"), where("cobranzaId", "==", recibo.id)))
-      ]);
-
+      const anexosSnap = await getDocs(query(collection(db, "RetencionesCobranza"), where("cobranzaId", "==", recibo.id)));
       const retencionesDataList: RetencionCobranza[] = anexosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionCobranza));
 
       form.reset({
@@ -275,16 +258,16 @@ export default function ModificarCobranzaPage() {
         });
         
         const [oldDetallesSnap, oldRetencionesSnap] = await Promise.all([
-            getDocs(query(collection(db, "DetalleFondo"), where("comprobanteFondoId", "==", editingRecibo.id))),
+            getDocs(query(collection(db, "DetalleCobranza"), where("cobranzaId", "==", editingRecibo.id))),
             getDocs(query(collection(db, "RetencionesCobranza"), where("cobranzaId", "==", editingRecibo.id)))
         ]);
         oldDetallesSnap.forEach(d => batch.delete(d.ref));
         oldRetencionesSnap.forEach(r => batch.delete(r.ref));
 
         data.detalles.forEach(detalle => {
-            const detalleRef = doc(collection(db, "DetalleFondo"));
+            const detalleRef = doc(collection(db, "DetalleCobranza"));
             batch.set(detalleRef, {
-                comprobanteFondoId: editingRecibo.id,
+                cobranzaId: editingRecibo.id,
                 medioFinancieroId: detalle.cuenta!.id,
                 importe: detalle.importe,
                 chequeNumero: detalle.chequeNumero || "",
@@ -320,7 +303,7 @@ export default function ModificarCobranzaPage() {
   const handleDelete = async () => {
     if (!editingRecibo || !company) return;
     if(editingRecibo.Aplicacion > 0) {
-        toast({ title: "Error", description: "No se puede eliminar un recibo que tiene aplicaciones realizadas. Debe desaplicar primero.", variant: "destructive" });
+        toast({ title: "Error", description: "No se puede eliminar un recibo que tiene aplicaciones. Debe desaplicar primero.", variant: "destructive" });
         setIsDeleteDialogOpen(false);
         return;
     }
@@ -333,7 +316,7 @@ export default function ModificarCobranzaPage() {
         batch.delete(doc(db, "ReciboCobranza", editingRecibo.id));
 
         const [oldDetallesSnap, oldRetencionesSnap] = await Promise.all([
-            getDocs(query(collection(db, "DetalleFondo"), where("comprobanteFondoId", "==", editingRecibo.id))),
+            getDocs(query(collection(db, "DetalleCobranza"), where("cobranzaId", "==", editingRecibo.id))),
             getDocs(query(collection(db, "RetencionesCobranza"), where("cobranzaId", "==", editingRecibo.id)))
         ]);
         oldDetallesSnap.forEach(d => batch.delete(d.ref));
@@ -402,7 +385,7 @@ export default function ModificarCobranzaPage() {
                                         </TableRow>
                                     ) : recibos.length > 0 ? (
                                         recibos.map(r => (
-                                            <TableRow key={r.id} onDoubleClick={() => handleEdit(r)} className="cursor-pointer">
+                                            <TableRow key={r.id} onDoubleClick={() => handleEdit(r)} className={cn("cursor-pointer", r.Aplicacion > 0 && "text-muted-foreground hover:bg-transparent cursor-not-allowed")}>
                                                 <TableCell>{format(r.fecha.toDate(), 'dd/MM/yyyy')}</TableCell>
                                                 <TableCell className="font-mono">{String(r.numero).padStart(8, '0')}</TableCell>
                                                 <TableCell className="text-right font-medium">${r.total.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
@@ -459,15 +442,13 @@ export default function ModificarCobranzaPage() {
                                             <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                         </TableRow>
                                         {showExtendedFields && (
-                                            <TableRow>
-                                                <TableCell colSpan={3} className="pt-2">
-                                                    <div className="grid grid-cols-3 gap-2">
-                                                        <Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Nro..." /> } />
-                                                        <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
-                                                        <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
+                                            <TableRow><TableCell colSpan={3} className="pt-2">
+                                                <div className="grid grid-cols-3 gap-2">
+                                                    <Controller name={`detalles.${index}.chequeNumero`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Nro..." /> } />
+                                                    <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
+                                                    <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
+                                                </div>
+                                            </TableCell></TableRow>
                                         )}
                                     </React.Fragment>
                             )})}
@@ -512,7 +493,8 @@ export default function ModificarCobranzaPage() {
         </form>
       </Form>
       )}
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+    </div>
+    <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>¿Estás realmente seguro?</AlertDialogTitle>
@@ -528,9 +510,7 @@ export default function ModificarCobranzaPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
     </>
   );
 }
 
-    
