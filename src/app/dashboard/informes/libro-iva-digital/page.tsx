@@ -211,7 +211,7 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += docNumero; // 7
                 comprobantesTxt += nombre; // 8
                 comprobantesTxt += formatAmount(c.totalComprobante); // 9
-                comprobantesTxt += formatAmount(totalConceptosNoIntegranNetoGravado); // 10 No gravado
+                comprobantesTxt += formatAmount(0); // 10 No gravado
                 comprobantesTxt += formatAmount(totalExentoFinal); // 11 Exento
                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 12 Percepcion a cuenta de IVA 
                 comprobantesTxt += formatAmount(totalPercepcionesNacionales); // 13 Otras percepciones Nacionales
@@ -229,28 +229,28 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += formatAmount(0); // 25 IVA comision
                 comprobantesTxt += '\r\n';
             } else { // VENTAS
-                 comprobantesTxt += fecha; // 1
-                 comprobantesTxt += tipoComprobante; // 2
-                 comprobantesTxt += puntoVenta; // 3
-                 comprobantesTxt += numeroComprobante; // 4
-                 comprobantesTxt += pad('', 20, '0', 'left'); // 5 Numero hasta
-                 comprobantesTxt += docTipo; // 6
-                 comprobantesTxt += docNumero; // 7
-                 comprobantesTxt += nombre; // 8
-                 comprobantesTxt += formatAmount(c.totalComprobante); // 9
-                 comprobantesTxt += formatAmount(totalConceptosNoIntegranNetoGravado); // 10 No gravado
-                 comprobantesTxt += formatAmount(c.totalPercepcionesIva || 0); // 11 Percepcion a cuenta de IVA 
-                 comprobantesTxt += formatAmount(c.totalRetenciones || 0); // 12 Otras percepciones (Retenciones sufridas)
-                 comprobantesTxt += formatAmount(totalExentoFinal); // 13 Exento
-                 comprobantesTxt += formatAmount(c.totalImpuestosInternos || 0); // 14 Impuestos internos
-                 comprobantesTxt += pad('PES', 3); // 15 Codigo Moneda
-                 comprobantesTxt += pad('1000000', 10, '0', 'left'); // 16 Tipo de Cambio
-                 comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 17 Cantidad alicuotas IVA
-                 comprobantesTxt += codigoOperacion; // 18 Codigo operacion
-                 comprobantesTxt += formatAmount(c.totalOtrosTributos || 0); // 19 Otros tributos
-                 comprobantesTxt += pad('', 11, '0', 'left'); // 20 CUIT emisor/corredor
-                 comprobantesTxt += pad('', 30); // 21 Denominacion emisor/corredor
-                 comprobantesTxt += formatAmount(c.ivaComision || 0); // 22 IVA comision
+                 comprobantesTxt += fecha; // 1. Fecha
+                 comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
+                 comprobantesTxt += puntoVenta; // 3. Punto Venta
+                 comprobantesTxt += numeroComprobante; // 4. Numero Comp.
+                 comprobantesTxt += numeroComprobante; // 5. Numero hasta
+                 comprobantesTxt += docTipo; // 6. Doc Tipo
+                 comprobantesTxt += docNumero; // 7. Doc Numero
+                 comprobantesTxt += nombre; // 8. Nombre
+                 comprobantesTxt += formatAmount(c.totalComprobante); // 9. Total
+                 comprobantesTxt += formatAmount(totalConceptosNoIntegranNetoGravado); // 10. No Gravado
+                 comprobantesTxt += formatAmount(c.percepcionACuentaIva || 0); // 11. Percep. no categorizados.
+                 comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
+                 comprobantesTxt += formatAmount(c.percepcionesNacionales || 0); // 13. Percep. Nac.
+                 comprobantesTxt += formatAmount(c.percepcionesIIBB || 0); // 14. Percep. IIBB
+                 comprobantesTxt += formatAmount(c.percepcionesMunicipales || 0); // 15. Percep. Mun.
+                 comprobantesTxt += formatAmount(c.impuestosInternos || 0); // 16. Imp. Internos
+                 comprobantesTxt += pad('PES', 3); // 17. Codigo Moneda
+                 comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18. Tipo de Cambio
+                 comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19. Cantidad alicuotas IVA
+                 comprobantesTxt += codigoOperacion; // 20. Codigo operacion
+                 comprobantesTxt += formatAmount(c.otrosTributos || 0); // 21. Otros Tributos
+                 comprobantesTxt += pad('', 8, '0', 'left'); // 22. Fecha Vto Pago
                  comprobantesTxt += '\r\n';
             }
 
@@ -267,17 +267,25 @@ export default function LibroIvaDigitalPage() {
                         default: return; // Skip if no valid code
                     }
 
-                    alicuotasTxt += tipoComprobante;
-                    alicuotasTxt += puntoVenta;
-                    alicuotasTxt += numeroComprobante;
                     if (tipo === 'compras') {
-                      alicuotasTxt += docTipo;
-                      alicuotasTxt += docNumero;
+                        alicuotasTxt += tipoComprobante;
+                        alicuotasTxt += puntoVenta;
+                        alicuotasTxt += numeroComprobante;
+                        alicuotasTxt += docTipo;
+                        alicuotasTxt += docNumero;
+                        alicuotasTxt += formatAmount(value.base);
+                        alicuotasTxt += codigoIva;
+                        alicuotasTxt += formatAmount(value.iva);
+                        alicuotasTxt += '\r\n';
+                    } else { // VENTAS
+                        alicuotasTxt += tipoComprobante; // 1-3
+                        alicuotasTxt += puntoVenta; // 4-8
+                        alicuotasTxt += numeroComprobante; // 9-28
+                        alicuotasTxt += formatAmount(value.base); // 29-43
+                        alicuotasTxt += codigoIva; // 44-47
+                        alicuotasTxt += formatAmount(value.iva); // 48-62
+                        alicuotasTxt += '\r\n';
                     }
-                    alicuotasTxt += formatAmount(value.base);
-                    alicuotasTxt += codigoIva;
-                    alicuotasTxt += formatAmount(value.iva);
-                    alicuotasTxt += '\r\n';
                 });
             }
         }
