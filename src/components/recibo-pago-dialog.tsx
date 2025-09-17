@@ -25,7 +25,7 @@ type ReciboPago = {
     total: number;
 };
 
-type DetalleFondo = {
+type DetallePago = {
     id: string;
     medioFinancieroId: string;
     medioFinancieroNombre: string;
@@ -58,7 +58,7 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
   const { toast } = useToast();
   const { company } = useCompany();
   const [loading, setLoading] = useState(true);
-  const [detalles, setDetalles] = useState<DetalleFondo[]>([]);
+  const [detalles, setDetalles] = useState<DetallePago[]>([]);
   const [retenciones, setRetenciones] = useState<RetencionPago[]>([]);
   const [datosEmpresa, setDatosEmpresa] = useState<DatosEmpresa | null>(null);
 
@@ -69,7 +69,7 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
     setLoading(true);
     try {
       const [detallesSnap, retencionesSnap, mediosSnap, empresaSnap] = await Promise.all([
-        getDocs(query(collection(db, "DetalleFondo"), where("reciboId", "==", recibo.id))),
+        getDocs(query(collection(db, "DetallePago"), where("pagoId", "==", recibo.id))),
         getDocs(query(collection(db, "RetencionPago"), where("pagoId", "==", recibo.id))),
         getDocs(collection(db, "mediosFinancieros")),
         getDoc(doc(db, "configuracion", "datosEmpresa"))
