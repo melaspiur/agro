@@ -52,9 +52,10 @@ export default function MovimientosPage() {
         const { db } = getFirebaseInstances(company);
         setLoading(true);
         try {
-            const [mediosSnap, fondosSnap, recibosPagoSnap, recibosCobranzaSnap] = await Promise.all([
+            const [mediosSnap, fondosSnap, pagosSnap, recibosPagoSnap, recibosCobranzaSnap] = await Promise.all([
                 getDocs(collection(db, "mediosFinancieros")),
-                getDocs(collection(db, "DetalleFondo")),
+                getDocs(collection(db, "DetalleFondo")), // Cobranzas
+                getDocs(collection(db, "DetallePago")), // Pagos
                 getDocs(collection(db, "ReciboPago")),
                 getDocs(collection(db, "ReciboCobranza")),
             ]);
@@ -69,21 +70,20 @@ export default function MovimientosPage() {
                 ...recibosPagoSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `P-${String(doc.data().numero).padStart(8, '0')}` }]),
                 ...recibosCobranzaSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `C-${String(doc.data().numero).padStart(8, '0')}` }])
             ]);
-
-            const allMovimientos = fondosSnap.docs.flatMap(doc => {
+            
+            const movimientosCobranza = fondosSnap.docs.flatMap(doc => {
                 const data = doc.data();
-                const recibo = recibosMap.get(data.reciboId);
+                const recibo = recibosMap.get(data.comprobanteFondoId); // Correct field for cobranza
                 const esChequeTercero = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id;
                 
                 let referencia = recibo?.numero || "N/A";
-                if (data.numeroCheque) {
-                     referencia = `${recibo?.numero || ''} / Ch: ${data.numeroCheque}`.trim();
+                if (data.chequeNumero) {
+                     referencia = `${recibo?.numero || ''} / Ch: ${data.chequeNumero}`.trim();
                 }
 
                 const movimientosGenerados = [];
 
-                // Movimiento original (cobranza o pago)
-                 if (data.importe !== 0) { // No incluir movimientos de saldo cero
+                if (data.importe !== 0) {
                     movimientosGenerados.push({
                         id: doc.id,
                         fecha: recibo?.fecha || new Date(),
@@ -94,20 +94,39 @@ export default function MovimientosPage() {
                     });
                 }
                 
-                // Si un cheque de tercero fue usado (aplicado), generar un segundo movimiento de crédito
                 if (esChequeTercero && data.aplicado === true && data.fechaAplicado) {
                     movimientosGenerados.push({
                         id: `${doc.id}-aplicado`,
                         fecha: (data.fechaAplicado as Timestamp).toDate(),
                         medioFinancieroId: data.medioFinancieroId,
                         medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
-                        referencia: `Aplicación Ch: ${data.numeroCheque}`,
-                        importe: (data.importe || 0) * -1, // El crédito es un importe negativo
+                        referencia: `Aplicación Ch: ${data.chequeNumero}`,
+                        importe: (data.importe || 0) * -1,
                     });
                 }
                 
                 return movimientosGenerados;
-            }).sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
+            });
+            
+             const movimientosPago = pagosSnap.docs.map(doc => {
+                const data = doc.data();
+                const recibo = recibosMap.get(data.reciboId);
+                let referencia = recibo?.numero || "N/A";
+                if (data.numeroCheque) {
+                     referencia = `${recibo?.numero || ''} / Ch: ${data.numeroCheque}`.trim();
+                }
+                return {
+                    id: doc.id,
+                    fecha: recibo?.fecha || new Date(),
+                    medioFinancieroId: data.medioFinancieroId,
+                    medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
+                    referencia: referencia,
+                    importe: data.importe || 0, // Importe in DetallePago is already negative
+                };
+            });
+
+            const allMovimientos = [...movimientosCobranza, ...movimientosPago]
+                .sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
             
             let saldosPorMedio: Record<string, number> = {};
             
