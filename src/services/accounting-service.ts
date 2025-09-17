@@ -444,12 +444,12 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
     const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "reciboId", db);
+    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleFondo", "comprobanteFondoId", db);
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
-        if (!detallesMap.has(data.reciboId)) detallesMap.set(data.reciboId, []);
-        detallesMap.get(data.reciboId)!.push(data);
+        if (!detallesMap.has(data.comprobanteFondoId)) detallesMap.set(data.comprobanteFondoId, []);
+        detallesMap.get(data.comprobanteFondoId)!.push(data);
     });
     
     const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId", db);
@@ -836,6 +836,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
