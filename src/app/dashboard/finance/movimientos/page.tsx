@@ -54,7 +54,7 @@ export default function MovimientosPage() {
         try {
             const [mediosSnap, fondosSnap, pagosSnap, recibosPagoSnap, recibosCobranzaSnap] = await Promise.all([
                 getDocs(collection(db, "mediosFinancieros")),
-                getDocs(collection(db, "DetalleFondo")), // Cobranzas
+                getDocs(collection(db, "DetalleCobranza")), // Cobranzas
                 getDocs(collection(db, "DetallePago")), // Pagos
                 getDocs(collection(db, "ReciboPago")),
                 getDocs(collection(db, "ReciboCobranza")),
@@ -64,48 +64,29 @@ export default function MovimientosPage() {
             setMedios(mediosList);
             
             const mediosMap = new Map(mediosList.map(m => [m.id, m.nombre]));
-            const medioChequeTercero = mediosList.find(m => m.tipo === 'Cheque Terc.');
 
             const recibosMap = new Map([
                 ...recibosPagoSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `P-${String(doc.data().numero).padStart(8, '0')}` }]),
                 ...recibosCobranzaSnap.docs.map(doc => [doc.id, { fecha: (doc.data().fecha as Timestamp).toDate(), numero: `C-${String(doc.data().numero).padStart(8, '0')}` }])
             ]);
             
-            const movimientosCobranza = fondosSnap.docs.flatMap(doc => {
+            const movimientosCobranza = fondosSnap.docs.map(doc => {
                 const data = doc.data();
-                const recibo = recibosMap.get(data.comprobanteFondoId); // Correct field for cobranza
-                const esChequeTercero = medioChequeTercero && data.medioFinancieroId === medioChequeTercero.id;
+                const recibo = recibosMap.get(data.cobranzaId);
                 
                 let referencia = recibo?.numero || "N/A";
                 if (data.chequeNumero) {
                      referencia = `${recibo?.numero || ''} / Ch: ${data.chequeNumero}`.trim();
                 }
 
-                const movimientosGenerados = [];
-
-                if (data.importe !== 0) {
-                    movimientosGenerados.push({
-                        id: doc.id,
-                        fecha: recibo?.fecha || new Date(),
-                        medioFinancieroId: data.medioFinancieroId,
-                        medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
-                        referencia: referencia,
-                        importe: data.importe || 0,
-                    });
-                }
-                
-                if (esChequeTercero && data.aplicado === true && data.fechaAplicado) {
-                    movimientosGenerados.push({
-                        id: `${doc.id}-aplicado`,
-                        fecha: (data.fechaAplicado as Timestamp).toDate(),
-                        medioFinancieroId: data.medioFinancieroId,
-                        medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
-                        referencia: `Aplicación Ch: ${data.chequeNumero}`,
-                        importe: (data.importe || 0) * -1,
-                    });
-                }
-                
-                return movimientosGenerados;
+                return {
+                    id: doc.id,
+                    fecha: recibo?.fecha || new Date(),
+                    medioFinancieroId: data.medioFinancieroId,
+                    medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
+                    referencia: referencia,
+                    importe: data.importe || 0,
+                };
             });
             
              const movimientosPago = pagosSnap.docs.map(doc => {
@@ -121,7 +102,7 @@ export default function MovimientosPage() {
                     medioFinancieroId: data.medioFinancieroId,
                     medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || "Desconocido",
                     referencia: referencia,
-                    importe: data.importe || 0, // Importe in DetallePago is already negative
+                    importe: data.importe || 0,
                 };
             });
 
