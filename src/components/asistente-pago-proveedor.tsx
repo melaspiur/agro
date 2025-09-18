@@ -3,7 +3,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, documentId, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -114,6 +114,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [calcularRetencionIIBB, setCalcularRetencionIIBB] = useState(true);
   const [calcularRetencionesGanancias, setCalcularRetencionesGanancias] = useState(false);
   const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
+  const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
 
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
   const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
