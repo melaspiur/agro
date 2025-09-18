@@ -367,35 +367,38 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         const recibo = reciboDoc.data();
         const proveedor = proveedoresMap.get(recibo.proveedorId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
-        const detallesAsiento: DetalleAsiento[] = [];
+        
+        const detallesDelPago = detallesMap.get(reciboDoc.id) || [];
+        const retencionesDelPago = retencionesPorPagoMap.get(reciboDoc.id) || [];
+
+        const totalInstrumentos = detallesDelPago.reduce((sum, d) => sum + Math.abs(d.importe), 0);
+        const totalRetenciones = retencionesDelPago.reduce((sum, r) => sum + r.importe, 0);
 
         // El DEBE es para la cuenta del proveedor, por el total del recibo.
-        detallesAsiento.push({
+        const debeProveedor: DetalleAsiento = {
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: recibo.total,
             haber: 0,
-        });
+        };
 
         // El HABER se compone de los instrumentos de pago.
-        (detallesMap.get(reciboDoc.id) || []).forEach(d => {
-            detallesAsiento.push({
-                cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
-                debe: 0,
-                haber: Math.abs(d.importe),
-            });
-        });
+        const haberInstrumentos: DetalleAsiento[] = detallesDelPago.map(d => ({
+            cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
+            debe: 0,
+            haber: Math.abs(d.importe),
+        }));
 
         // Y también de las retenciones aplicadas.
-        (retencionesPorPagoMap.get(reciboDoc.id) || []).forEach(r => {
+        const haberRetenciones: DetalleAsiento[] = retencionesDelPago.map(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
-            if (cuentaRetencion) {
-                detallesAsiento.push({
-                    cuentaCodigo: cuentaRetencion,
-                    debe: 0,
-                    haber: r.importe,
-                });
-            }
+            return {
+                cuentaCodigo: cuentaRetencion,
+                debe: 0,
+                haber: r.importe,
+            };
         });
+
+        const detallesAsiento = [debeProveedor, ...haberInstrumentos, ...haberRetenciones];
 
         detallesAsiento.forEach(detalle => {
             if (detalle.cuentaCodigo) {
@@ -832,6 +835,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
