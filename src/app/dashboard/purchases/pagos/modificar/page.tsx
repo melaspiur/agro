@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -370,6 +369,11 @@ export default function ModificarPagoPage() {
 
   const handleDelete = async () => {
     if (!editingRecibo || !company) return;
+    if(editingRecibo.Aplicacion > 0) {
+        toast({ title: "Error", description: "No se puede eliminar un recibo que tiene aplicaciones. Debe desaplicar primero.", variant: "destructive" });
+        setIsDeleteDialogOpen(false);
+        return;
+    }
     const { db } = getFirebaseInstances(company);
 
     setIsSaving(true);
@@ -649,4 +653,3 @@ export default function ModificarPagoPage() {
     </>
   );
 }
-
