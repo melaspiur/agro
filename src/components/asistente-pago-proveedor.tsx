@@ -116,7 +116,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   const [retencionesCalculadas, setRetencionesCalculadas] = useState({ iibb: 0, ganancias: 0 });
 
   const [showGananciasHelp, setShowGananciasHelp] = useState(false);
-  const [periodosDeduccion, setPeriodosDeduccion] = useState(1);
   const [showAsistenteDialog, setShowAsistenteDialog] = useState(false);
   const [isChequeDialogOpen, setIsChequeDialogOpen] = useState(false);
 
@@ -450,14 +449,6 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                     banco: detalle.banco || null,
                     fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null
                 });
-
-                if (detalle.idDetalleFondo) { // It's a third-party check being used
-                    const chequeRef = doc(db, "DetalleFondo", detalle.idDetalleFondo);
-                    batch.update(chequeRef, {
-                        aplicado: true,
-                        fechaAplicado: Timestamp.fromDate(data.fecha),
-                    });
-                }
             }
         });
         
@@ -504,7 +495,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         setIsSaving(false);
     }
   }
-
+  
   const handlePrintIIBB = () => {
     if (!proveedor || !datosEmpresa) return;
     
@@ -517,9 +508,9 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     docPdf.setFontSize(12);
     docPdf.text("Agente de Retención", 14, 40);
     docPdf.setFontSize(10);
-    docPdf.text(`Razón Social: ${datosEmpresa.nombre}`, 14, 48);
-    docPdf.text(`CUIT: ${datosEmpresa.cuit}`, 14, 53);
-    docPdf.text(`Domicilio: ${datosEmpresa.domicilio} - ${datosEmpresa.localidad}, ${datosEmpresa.provincia}`, 14, 58);
+    docPdf.text(`Razón Social: ${datosEmpresa.nombre || ''}`, 14, 48);
+    docPdf.text(`CUIT: ${datosEmpresa.cuit || ''}`, 14, 53);
+    docPdf.text(`Domicilio: ${datosEmpresa.domicilio || ''} - ${datosEmpresa.localidad || ''}`, 14, 58);
     docPdf.setFontSize(12);
     docPdf.text("Sujeto Retenido", 105, 40);
     docPdf.setFontSize(10);
@@ -563,7 +554,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 };
 
   if (loading) return <Loader />;
-  
+
   return (
     <>
     <div className="flex flex-1 flex-col gap-4 mt-4">
@@ -613,7 +604,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             {totalAPagar > 0 && (
                 <div className="space-y-6">
                     <Card>
-                        <CardHeader><CardTitle>2. Forma de Pago</CardTitle></CardHeader>
+                        <CardHeader><CardTitle>2. Instrumentos de Pago</CardTitle></CardHeader>
                         <CardContent>
                             <Table>
                                 <TableHeader><TableRow><TableHead>Cuenta</TableHead><TableHead>Importe</TableHead><TableHead><span className="sr-only">Del</span></TableHead></TableRow></TableHeader>
@@ -740,11 +731,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             <AlertDialogHeader>
                 <AlertDialogTitle>Pago Guardado</AlertDialogTitle>
                 <AlertDialogDescription>
-                    Se ha generado el Recibo de Pago N° {String(ultimoRecibo).padStart(8, '0')}.
+                    Se ha generado el Recibo de Pago N° {String(ultimoRecibo).padStart(8, '0')}. ¿Desea imprimir algún comprobante de retención?
                 </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-                <AlertDialogAction onClick={() => onFinish()}>Cerrar</AlertDialogAction>
+                 <Button variant="outline" onClick={() => onFinish()}>Cerrar</Button>
+                 <Button variant="secondary" onClick={handlePrintIIBB} disabled={retencionesCalculadas.iibb <= 0}>Imprimir Ret. IIBB</Button>
+                 <Button variant="secondary" onClick={handlePrintGanancias} disabled={retencionesCalculadas.ganancias <= 0}>Imprimir Ret. Ganancias</Button>
             </AlertDialogFooter>
         </AlertDialogContent>
     </AlertDialog>
@@ -770,5 +763,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
-
-    
