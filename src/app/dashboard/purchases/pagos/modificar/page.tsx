@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { CurrencyInput } from "@/components/currency-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { MedioFinanciero } from "@/components/medio-financiero-form-dialog";
@@ -120,6 +121,9 @@ export default function ModificarPagoPage() {
     defaultValues: { fecha: new Date(), detalles: [{ importe: 0 }] },
     mode: "onChange" 
   });
+
+  const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
+
 
   const fetchDependencies = useCallback(async () => {
     if (!company) return;
@@ -608,4 +612,3 @@ export default function ModificarPagoPage() {
     </>
   );
 }
-
