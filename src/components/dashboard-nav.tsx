@@ -107,8 +107,7 @@ const menuItems = [
         href: "/dashboard/purchases/pagos",
         subItems: [
           { href: "/dashboard/purchases/pagos/nuevo", label: "Nuevo Pago" },
-          { href: "/dashboard/purchases/pagos/modificar", label: "Modificar Pago" },
-          { href: "/dashboard/purchases/pagos/listar", label: "Listar Pagos" },
+          { href: "/dashboard/purchases/pagos/listar", label: "Listar/Eliminar Pagos" },
         ]
       },
       {
