@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -103,17 +104,28 @@ export default function EliminarPagosPage() {
         try {
             await runTransaction(db, async (transaction) => {
                 const reciboRef = doc(db, "ReciboPago", reciboToDelete.id);
+                
+                // Get all related documents that need to be deleted
+                const detallesQuery = query(collection(db, "DetallePago"), where("reciboId", "==", reciboToDelete.id));
+                const retencionesQuery = query(collection(db, "RetencionPago"), where("pagoId", "==", reciboToDelete.id));
+                const aplicacionesQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboToDelete.id));
+                
+                const [detallesSnap, retencionesSnap, aplicacionesSnap] = await Promise.all([
+                    getDocs(detallesQuery),
+                    getDocs(retencionesQuery),
+                    getDocs(aplicacionesQuery),
+                ]);
 
-                const oldDetallesSnap = await getDocs(query(collection(db, "DetallePago"), where("reciboId", "==", reciboToDelete.id)));
-                oldDetallesSnap.forEach(d => transaction.delete(d.ref));
-                
-                const oldRetencionesSnap = await getDocs(query(collection(db, "RetencionPago"), where("pagoId", "==", reciboToDelete.id)));
-                oldRetencionesSnap.forEach(d => transaction.delete(d.ref));
-                
+                // Queue deletions for all related documents
+                detallesSnap.forEach(d => transaction.delete(d.ref));
+                retencionesSnap.forEach(d => transaction.delete(d.ref));
+                aplicacionesSnap.forEach(d => transaction.delete(d.ref));
+
+                // Finally, delete the main receipt document
                 transaction.delete(reciboRef);
             });
 
-            toast({ title: "Eliminado", description: "El recibo de pago ha sido eliminado." });
+            toast({ title: "Eliminado", description: "El recibo de pago y todos sus registros asociados han sido eliminados." });
             setRecibos(prev => prev.filter(r => r.id !== reciboToDelete.id));
 
         } catch (error) {
@@ -207,7 +219,7 @@ export default function EliminarPagosPage() {
                 <AlertDialogHeader>
                     <AlertDialogTitle>¿Confirmar Eliminación?</AlertDialogTitle>
                     <AlertDialogDescription>
-                    Esta acción no se puede deshacer. Se eliminará permanentemente el recibo N° {String(reciboToDelete?.numero).padStart(8, '0')}.
+                    Esta acción no se puede deshacer. Se eliminará permanentemente el recibo N° {String(reciboToDelete?.numero).padStart(8, '0')} y todos sus registros asociados.
                     Esta opción solo está disponible si el recibo no tiene pagos aplicados.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
