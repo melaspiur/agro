@@ -124,7 +124,6 @@ export default function ModificarPagoPage() {
 
   const { fields: detalleFields, append: appendDetalle, remove: removeDetalle } = useFieldArray({ control: form.control, name: "detalles" });
 
-
   const fetchDependencies = useCallback(async () => {
     if (!company) return;
     const { db } = getFirebaseInstances(company);
@@ -239,6 +238,7 @@ export default function ModificarPagoPage() {
       const retIIBB = retencionesDataList.find(r => r.retencionId === 'iibb')?.importe || 0;
       setRetencionesCalculadas({ ganancias: retGanancias, iibb: retIIBB });
       if(retGanancias > 0) setCalcularRetencionesGanancias(true);
+      if(retIIBB > 0) setCalcularRetencionIIBB(true);
 
       const totalAplicadoEnFacturas = aplicaciones.reduce((sum, app) => sum + app.monto, 0);
       const adelantoMonto = recibo.total - totalAplicadoEnFacturas;
@@ -272,7 +272,7 @@ export default function ModificarPagoPage() {
     } finally {
         setLoading(false);
     }
-  }, [company, form, toast, mediosPago, retencionesGananciasData]);
+  }, [company, form, toast, mediosPago]);
   
   const totalAPagar = useMemo(() => {
     const totalFacturas = Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0);
@@ -581,6 +581,15 @@ export default function ModificarPagoPage() {
                                                 <TableCell className="pb-0"><Controller name={`detalles.${index}.importe`} control={form.control} render={({ field }) => <CurrencyInput value={field.value} onChange={field.onChange} />} /></TableCell>
                                                 <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                             </TableRow>
+                                            {showExtendedFields && (
+                                                <TableRow><TableCell colSpan={3} className="pt-2">
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        <Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Propio Nro..." /> } />
+                                                        <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
+                                                        <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
+                                                    </div>
+                                                </TableCell></TableRow>
+                                            )}
                                         </React.Fragment>
                                 )})}
                                 </TableBody>
