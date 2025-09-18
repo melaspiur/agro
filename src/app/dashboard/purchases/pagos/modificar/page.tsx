@@ -14,7 +14,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft, FileText, HelpCircle } from "lucide-react";
+import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft, FileText, HelpCircle, Banknote } from "lucide-react";
 import { format, parse, startOfMonth, lastDayOfMonth, isWithinInterval } from "date-fns";
 import { cn, fetchDocsInBatches } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -334,7 +334,7 @@ export default function ModificarPagoPage() {
                 batch.set(detalleRef, {
                     reciboId: editingRecibo.id,
                     medioFinancieroId: detalle.cuenta.id,
-                    importe: -detalle.importe,
+                    importe: -detalle.importe, // Pagos son negativos
                     numeroCheque: detalle.chequePropio || null,
                     banco: detalle.banco || null,
                     fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
@@ -413,6 +413,33 @@ export default function ModificarPagoPage() {
     setEditingRecibo(null);
     form.reset({});
   }
+  
+  const handleFacturaSelect = (id: string, checked: boolean) => {
+    const factura = facturas.find(f => f.id === id);
+    if (!factura) return;
+    
+    setSelectedFacturas(prev => {
+      const newSelected = { ...prev };
+      if (checked) {
+        newSelected[id] = { monto: factura.totalComprobante - (factura.Aplicacion || 0) };
+      } else {
+        delete newSelected[id];
+      }
+      return newSelected;
+    });
+  };
+
+  const handleFacturaAmountChange = (id: string, newAmount: number) => {
+    const factura = facturas.find(f => f.id === id);
+    if (!factura) return;
+    const maxAmount = factura.totalComprobante - (factura.Aplicacion || 0);
+    const finalAmount = Math.min(Math.max(0, newAmount), maxAmount);
+
+    setSelectedFacturas(prev => ({
+      ...prev,
+      [id]: { ...prev[id], monto: finalAmount }
+    }));
+  };
 
   if (loading && view === 'list') {
       return <Loader />;
@@ -598,7 +625,7 @@ export default function ModificarPagoPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Estás realmente seguro?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción no se puede deshacer. Se eliminará permanentemente el recibo <strong>{editingRecibo?.numero}</strong> y todos sus datos asociados.
+              Esta acción no se puede deshacer. Se eliminará permanentemente el recibo <strong>N° {String(editingRecibo?.numero).padStart(8, '0')}</strong> y todos sus datos asociados.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
