@@ -3,7 +3,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc, documentId } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
@@ -448,7 +448,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                     importe: -detalle.importe, // Pagos son negativos
                     numeroCheque: detalle.chequePropio || null,
                     banco: detalle.banco || null,
-                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null
+                    fechaVto: detalle.fechaVto ? Timestamp.fromDate(detalle.fechaVto) : null,
                 });
             }
         });
