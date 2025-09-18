@@ -11,7 +11,7 @@ import { getFirebaseInstances } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon, PlusCircle, Trash2, ServerCrash, ArrowLeft, FileText, HelpCircle } from "lucide-react";
@@ -188,6 +188,7 @@ export default function ModificarPagoPage() {
   const handleEdit = useCallback(async (recibo: ReciboPago) => {
     if (!company) return;
     const { db } = getFirebaseInstances(company);
+
     setLoading(true);
     setEditingRecibo(recibo);
 
@@ -267,7 +268,7 @@ export default function ModificarPagoPage() {
     } finally {
         setLoading(false);
     }
-  }, [company, form, toast, mediosPago]);
+  }, [company, form, toast, mediosPago, retencionesGananciasData]);
   
   const totalAPagar = useMemo(() => {
     const totalFacturas = Object.values(selectedFacturas).reduce((sum, f) => sum + f.monto, 0);
@@ -540,6 +541,8 @@ export default function ModificarPagoPage() {
                                 <TableBody>
                                 {detalleFields.map((field, index) => {
                                     const selectedCuenta = form.watch(`detalles.${index}.cuenta`);
+                                    const tipo = selectedCuenta?.tipo;
+                                    const showExtendedFields = tipo === "Banco";
                                     return (
                                         <React.Fragment key={field.id}>
                                             <TableRow>
@@ -591,7 +594,7 @@ export default function ModificarPagoPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Estás realmente seguro?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción no se puede deshacer. Se eliminará permanentemente el recibo y se revertirán todas sus aplicaciones a facturas.
+              Esta acción no se puede deshacer. Se eliminará permanentemente el recibo <strong>{editingRecibo?.numero}</strong> y todos sus datos asociados.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -605,3 +608,4 @@ export default function ModificarPagoPage() {
     </>
   );
 }
+
