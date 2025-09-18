@@ -105,7 +105,6 @@ export default function EliminarPagosPage() {
             await runTransaction(db, async (transaction) => {
                 const reciboRef = doc(db, "ReciboPago", reciboToDelete.id);
                 
-                // Get all related documents that need to be deleted
                 const detallesQuery = query(collection(db, "DetallePago"), where("reciboId", "==", reciboToDelete.id));
                 const retencionesQuery = query(collection(db, "RetencionPago"), where("pagoId", "==", reciboToDelete.id));
                 const aplicacionesQuery = query(collection(db, "aplicacionesPago"), where("reciboId", "==", reciboToDelete.id));
@@ -116,12 +115,10 @@ export default function EliminarPagosPage() {
                     getDocs(aplicacionesQuery),
                 ]);
 
-                // Queue deletions for all related documents
                 detallesSnap.forEach(d => transaction.delete(d.ref));
                 retencionesSnap.forEach(d => transaction.delete(d.ref));
                 aplicacionesSnap.forEach(d => transaction.delete(d.ref));
 
-                // Finally, delete the main receipt document
                 transaction.delete(reciboRef);
             });
 
@@ -141,7 +138,7 @@ export default function EliminarPagosPage() {
     return (
         <>
         <div className="flex flex-1 flex-col gap-4">
-            <h1 className="text-3xl font-bold tracking-tight">Listar y Eliminar Recibos de Pago</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Eliminar Recibos de Pago</h1>
             <Card>
                 <CardHeader>
                     <CardTitle>1. Seleccionar Proveedor</CardTitle>
