@@ -74,8 +74,21 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 }
 
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await getDocs(collection(db, "retenciones"));
-    return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
+    const retencionesGeneralesSnap = await getDocs(collection(db, "retenciones"));
+    const retencionesGeneralesMap = new Map(retencionesGeneralesSnap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
+
+    const configDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
+    if (configDoc.exists()) {
+        const configData = configDoc.data();
+        if(configData.cuentaContableIIBB) {
+            retencionesGeneralesMap.set('iibb', { cuentaContable: configData.cuentaContableIIBB });
+        }
+    }
+    
+    // Asumimos una cuenta fija para ganancias por ahora, o se podría configurar también
+    retencionesGeneralesMap.set('ganancias', { cuentaContable: '20200200' }); // Pasivo - Retenciones a depositar
+
+    return retencionesGeneralesMap;
 }
 
 async function getRetencionesVentaMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
@@ -370,7 +383,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         
         const detallesDelPago = detallesMap.get(reciboDoc.id) || [];
         const retencionesDelPago = retencionesPorPagoMap.get(reciboDoc.id) || [];
-
+        
         const totalInstrumentos = detallesDelPago.reduce((sum, d) => sum + Math.abs(d.importe), 0);
         const totalRetenciones = retencionesDelPago.reduce((sum, r) => sum + r.importe, 0);
 
@@ -835,6 +848,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
