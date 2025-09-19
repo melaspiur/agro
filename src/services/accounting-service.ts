@@ -74,19 +74,30 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 }
 
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const retencionesGeneralesSnap = await getDocs(collection(db, "retenciones"));
-    const retencionesGeneralesMap = new Map(retencionesGeneralesSnap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
+    const retencionesGeneralesMap = new Map<string, { cuentaContable: string }>();
 
+    // 1. Fetch general retentions from 'retenciones' collection
+    const retencionesSnap = await getDocs(collection(db, "retenciones"));
+    retencionesSnap.forEach(doc => {
+        // The ID of these documents are the keys we need, e.g., 'iibb', 'ganancias'
+        retencionesGeneralesMap.set(doc.id, doc.data() as { cuentaContable: string });
+    });
+
+    // 2. Fetch specific configuration for IIBB from 'retencionesConfig'
     const configDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
     if (configDoc.exists()) {
         const configData = configDoc.data();
-        if(configData.cuentaContableIIBB) {
+        if (configData.cuentaContableIIBB) {
+            // This explicitly sets or overwrites the account for 'iibb' retentions
             retencionesGeneralesMap.set('iibb', { cuentaContable: configData.cuentaContableIIBB });
         }
-         // Assuming a fixed account for ganancias, or it could be configured as well.
-        retencionesGeneralesMap.set('ganancias', { cuentaContable: '20200200' });
     }
     
+    // 3. Ensure Ganancias has an account, this could be hardcoded or also configured
+    if (!retencionesGeneralesMap.has('ganancias')) {
+        retencionesGeneralesMap.set('ganancias', { cuentaContable: '20200200' }); // Fallback/default
+    }
+
     return retencionesGeneralesMap;
 }
 
@@ -408,7 +419,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
        
         // Y también de las retenciones aplicadas.
         retencionesDelPago.forEach(r => {
-            const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
+            const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable;
             if (cuentaRetencion) {
                 detallesAsiento.push({
                     cuentaCodigo: cuentaRetencion,
@@ -852,3 +863,4 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
