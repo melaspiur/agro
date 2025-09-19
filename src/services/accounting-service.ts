@@ -78,16 +78,17 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    // 1. Fetch general payment retentions
+    // 1. Fetch general payment retentions from 'retenciones' collection
     const retencionesSnap = await getDocs(collection(db, "retenciones"));
     retencionesSnap.forEach(doc => {
         const data = doc.data();
+        // Use 'codigo' as the key since that's how it's stored in Proveedor
         if (data.codigo && data.cuentaContable) {
             retencionesMap.set(String(data.codigo), { cuentaContable: data.cuentaContable });
         }
     });
 
-    // 2. Explicitly set IIBB and Ganancias from their specific configs if needed
+    // 2. Explicitly set IIBB and Ganancias from their specific configs
     const configDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
     if (configDoc.exists()) {
         const configData = configDoc.data();
@@ -97,12 +98,16 @@ async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuent
     }
    
     const gananciaDoc = retencionesSnap.docs.find(d => d.data().descripcion.toLowerCase().includes('ganancias'));
-     if (gananciaDoc) {
-        retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable });
+    if (gananciaDoc) {
+       retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable });
     } else {
-        retencionesMap.set('ganancias', { cuentaContable: '20200200' }); // Fallback
+       // Fallback for ganancias if not found explicitly. 
+       // This might need adjustment based on required logic.
+       const fallbackAccount = retencionesSnap.docs.find(d => d.data().codigo === 1)?.cuentaContable;
+       if (fallbackAccount) {
+         retencionesMap.set('ganancias', { cuentaContable: fallbackAccount });
+       }
     }
-
 
     return retencionesMap;
 }
@@ -925,6 +930,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
