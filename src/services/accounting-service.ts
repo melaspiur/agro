@@ -97,21 +97,14 @@ async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuent
         }
     }
    
-    const gananciaDoc = retencionesSnap.docs.find(d => d.data().descripcion.toLowerCase().includes('ganancias'));
+    const gananciaSnap = await getDocs(collection(db, "retencionesGanancias"));
+    const gananciaDoc = gananciaSnap.docs.find(d => d.data().descripcion?.toLowerCase().includes('enajenacion'));
     if (gananciaDoc) {
-       retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable });
-    } else {
-       // Fallback for ganancias if not found explicitly. 
-       // This might need adjustment based on required logic.
-       const fallbackAccount = retencionesSnap.docs.find(d => d.data().codigo === 1)?.cuentaContable;
-       if (fallbackAccount) {
-         retencionesMap.set('ganancias', { cuentaContable: fallbackAccount });
-       }
+       retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable || '20200100' });
     }
 
     return retencionesMap;
 }
-
 
 async function getRetencionesVentaMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const snap = await getDocs(collection(db, "retencionesSufridas"));
@@ -930,6 +923,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
