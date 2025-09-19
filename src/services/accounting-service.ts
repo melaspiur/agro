@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { initializeApp } from 'firebase/app';
@@ -78,29 +77,22 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    // 1. Fetch general payment retentions from 'retenciones' collection
-    const retencionesSnap = await getDocs(collection(db, "retenciones"));
+    // 1. Fetch general payment retentions from 'retenciones' collection for Ganancias
+    const retencionesSnap = await getDocs(collection(db, "retencionesGanancias"));
     retencionesSnap.forEach(doc => {
         const data = doc.data();
-        // Use 'codigo' as the key since that's how it's stored in Proveedor
-        if (data.codigo && data.cuentaContable) {
-            retencionesMap.set(String(data.codigo), { cuentaContable: data.cuentaContable });
+        if (data.descripcion?.toLowerCase().includes('enajenacion')) {
+            retencionesMap.set('ganancias', { cuentaContable: data.cuentaContable || '20200100' });
         }
     });
 
-    // 2. Explicitly set IIBB and Ganancias from their specific configs
+    // 2. Explicitly set IIBB from its specific config
     const configDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
     if (configDoc.exists()) {
         const configData = configDoc.data();
         if (configData.cuentaContableIIBB) {
             retencionesMap.set('iibb', { cuentaContable: configData.cuentaContableIIBB });
         }
-    }
-   
-    const gananciaSnap = await getDocs(collection(db, "retencionesGanancias"));
-    const gananciaDoc = gananciaSnap.docs.find(d => d.data().descripcion?.toLowerCase().includes('enajenacion'));
-    if (gananciaDoc) {
-       retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable || '20200100' });
     }
 
     return retencionesMap;
@@ -923,6 +915,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
