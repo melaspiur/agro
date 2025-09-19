@@ -386,10 +386,14 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         
         const detallesAsiento: DetalleAsiento[] = [];
 
-        // El DEBE es para la cuenta del proveedor, por el total del recibo.
+        const totalInstrumentos = detallesDelPago.reduce((sum, d) => sum + Math.abs(d.importe), 0);
+        const totalRetenciones = retencionesDelPago.reduce((sum, r) => sum + r.importe, 0);
+        const totalDebitoProveedor = totalInstrumentos + totalRetenciones;
+
+        // El DEBE es para la cuenta del proveedor, por el total cancelado (fondos + retenciones)
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
-            debe: recibo.total,
+            debe: totalDebitoProveedor,
             haber: 0,
         });
 
@@ -849,6 +853,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
