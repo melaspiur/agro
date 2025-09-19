@@ -82,7 +82,6 @@ async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuent
     const retencionesSnap = await getDocs(collection(db, "retenciones"));
     retencionesSnap.forEach(doc => {
         const data = doc.data();
-        // The ID of these documents might not be what we key on, the code is better.
         if (data.codigo && data.cuentaContable) {
             retencionesMap.set(String(data.codigo), { cuentaContable: data.cuentaContable });
         }
@@ -93,19 +92,17 @@ async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuent
     if (configDoc.exists()) {
         const configData = configDoc.data();
         if (configData.cuentaContableIIBB) {
-            // Assuming 'iibb' is a known key for IIBB retentions
             retencionesMap.set('iibb', { cuentaContable: configData.cuentaContableIIBB });
         }
     }
-     // For Ganancias, we'll rely on a specific document in 'retenciones' or a known standard.
-    // Let's assume there's a document with id 'ganancias' in the 'retenciones' collection.
-    const gananciaDoc = await getDoc(doc(db, "retenciones", "ganancias"));
-    if (gananciaDoc.exists()) {
+   
+    const gananciaDoc = retencionesSnap.docs.find(d => d.data().descripcion.toLowerCase().includes('ganancias'));
+     if (gananciaDoc) {
         retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable });
     } else {
-        // Fallback if not explicitly defined
-        retencionesMap.set('ganancias', { cuentaContable: '20200200' });
+        retencionesMap.set('ganancias', { cuentaContable: '20200200' }); // Fallback
     }
+
 
     return retencionesMap;
 }
@@ -928,5 +925,6 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
