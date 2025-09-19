@@ -83,13 +83,13 @@ async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuent
         if(configData.cuentaContableIIBB) {
             retencionesGeneralesMap.set('iibb', { cuentaContable: configData.cuentaContableIIBB });
         }
+         // Assuming a fixed account for ganancias, or it could be configured as well.
+        retencionesGeneralesMap.set('ganancias', { cuentaContable: '20200200' });
     }
     
-    // Asumimos una cuenta fija para ganancias por ahora, o se podría configurar también
-    retencionesGeneralesMap.set('ganancias', { cuentaContable: '20200200' }); // Pasivo - Retenciones a depositar
-
     return retencionesGeneralesMap;
 }
+
 
 async function getRetencionesVentaMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const snap = await getDocs(collection(db, "retencionesSufridas"));
@@ -440,7 +440,6 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
 
     return { count: recibos.length, batch, nextNumero: currentNumero };
 }
-
 
 async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(
@@ -853,6 +852,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
