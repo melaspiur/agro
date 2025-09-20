@@ -78,25 +78,17 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    // 1. Fetch general payment retentions from 'retencionesGanancias' collection for Ganancias
-    const retencionesSnap = await getDocs(collection(db, "retencionesGanancias"));
-    const gananciaDoc = retencionesSnap.docs.find(d => d.data().descripcion?.toLowerCase().includes('enajenacion'));
-    if (gananciaDoc) {
-       retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable });
-    } else {
-        console.warn("No se encontró una configuración de retención de ganancias por defecto (enajenacion).");
-        // Fallback or default
-        retencionesMap.set('ganancias', { cuentaContable: '20200100' });
-    }
+    // 1. Fetch general payment retentions from 'retenciones' collection (IIBB, etc.)
+    const retencionesSnap = await getDocs(collection(db, "retenciones"));
+    retencionesSnap.forEach(doc => {
+        retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
+    });
 
-    // 2. Explicitly set IIBB from its specific config in 'retencionesConfig'
-    const configDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
-    if (configDoc.exists()) {
-        const configData = configDoc.data();
-        if (configData.cuentaContableIIBB) {
-            retencionesMap.set('iibb', { cuentaContable: configData.cuentaContableIIBB });
-        }
-    }
+    // 2. Fetch 'ganancias' retentions
+    const retencionesGananciasSnap = await getDocs(collection(db, "retencionesGanancias"));
+     retencionesGananciasSnap.forEach(doc => {
+        retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
+    });
 
     return retencionesMap;
 }
@@ -440,7 +432,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
                     cuentaCodigo: cuentaRetencion,
                     debe: 0,
                     haber: r.importe,
-                    descripcion: r.retencionId === 'iibb' ? 'Retención IIBB' : 'Retención Ganancias'
+                    descripcion: r.retencionNombre || (r.retencionId === 'iibb' ? 'Retención IIBB' : 'Retención Ganancias')
                 });
             }
         });
@@ -754,17 +746,16 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     
     let message = '';
 
-    if (totalContabilizado > 0) {
-        await mainBatch.commit();
-        message += `Se generaron ${totalContabilizado} asientos contables. `;
-    } else {
-        message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
-    }
-
     if (allErrors.length > 0) {
         const errorDetails = allErrors.map(e => `Comprobante ${e.comprobanteOrigen} N° ${e.numero}: ${e.motivo}`).join('; ');
-        message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}`;
-        // Optionally throw an error here or handle it as a partial success
+        message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}. `;
+    }
+
+    if (totalContabilizado > 0) {
+        await mainBatch.commit();
+        message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
+    } else if (allErrors.length === 0) {
+        message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
     }
 
     return { message, count: totalContabilizado, errors: allErrors };
@@ -921,6 +912,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
