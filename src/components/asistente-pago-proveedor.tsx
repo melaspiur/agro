@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -36,6 +35,7 @@ import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 import { ChequeTercerosDialog, ChequeTercero } from "./cheque-terceros-dialog";
+import { Retencion } from "./retencion-form-dialog";
 
 
 // Types
@@ -106,6 +106,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
   
   const [mediosPago, setMediosPago] = useState<MedioFinanciero[]>([]);
   const [retencionesGananciasData, setRetencionesGananciasData] = useState<RetencionGanancias[]>([]);
+  const [retencionesGenerales, setRetencionesGenerales] = useState<Retencion[]>([]);
+
 
   const [pagosAnterioresMes, setPagosAnterioresMes] = useState<PagoAnterior[]>([]);
   const [adelanto, setAdelanto] = useState({ activo: false, monto: 0 });
@@ -146,14 +148,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
 
-    // Simplified query to avoid composite index
     const q = query(
         collection(db, "ReciboPago"),
         where("proveedorId", "==", proveedorId),
     );
     const recibosSnap = await getDocs(q);
     
-    // Filter by date on the client side
     const recibosDelMesDocs = recibosSnap.docs.filter(doc => {
         const fechaRecibo = (doc.data().fecha as Timestamp).toDate();
         return isWithinInterval(fechaRecibo, { start: inicioMes, end: finMes });
@@ -204,7 +204,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     setLoading(true);
     try {
       const [
-        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap, empresaSnap
+        provSnap, facturasSnap, ejSnap, mediosSnap, numConfigSnap, retConfigSnap, retGananciasSnap, empresaSnap, retGenSnap
       ] = await Promise.all([
         getDoc(doc(db, "proveedores", proveedorId)),
         getDocs(query(collection(db, "ComprobanteCompra"), where("proveedorId", "==", proveedorId))),
@@ -213,7 +213,8 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         getDoc(doc(db, "configuracion", "numeracion")),
         getDoc(doc(db, "configuracion", "retencionesConfig")),
         getDocs(collection(db, "retencionesGanancias")),
-        getDoc(doc(db, "configuracion", "datosEmpresa"))
+        getDoc(doc(db, "configuracion", "datosEmpresa")),
+        getDocs(collection(db, "retenciones")),
       ]);
       
       if (provSnap.exists()) {
@@ -249,6 +250,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
       setMediosPago(mediosSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MedioFinanciero)).sort((a,b)=>a.codigo - b.codigo));
       setRetencionesGananciasData(retGananciasSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as RetencionGanancias)));
+      setRetencionesGenerales(retGenSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Retencion)));
       
       const pagosAnteriores = await fetchPagosAnteriores();
       setPagosAnterioresMes(pagosAnteriores);
@@ -297,14 +299,12 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         return;
     }
 
-    // IIBB Calculation
     let retencionIIBB = 0;
     if (isAgenteRetencionIIBB && calcularRetencionIIBB && proveedor.retencionIIBB) {
         const alicuotaIIBB = proveedor.retencionIIBB / 100;
         retencionIIBB = baseImponiblePagoActual * alicuotaIIBB;
     }
 
-    // Ganancias Calculation
     let retencionGanancias = 0;
     if (calcularRetencionesGanancias) {
         const regimen = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
@@ -459,7 +459,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
             batch.update(facturaRef, { Aplicacion: (factura.Aplicacion || 0) + monto });
 
             const aplicacionRef = doc(collection(db, "aplicacionesPago"));
-            batch.set(aplicacionRef, {
+             batch.set(aplicacionRef, {
                 fecha: Timestamp.fromDate(data.fecha),
                 reciboId: reciboRef.id,
                 facturaId: facturaId,
@@ -469,13 +469,19 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         });
         
         if (retencionesCalculadas.ganancias > 0) {
-            const retRef = doc(collection(db, "RetencionPago"));
-             batch.set(retRef, { pagoId: reciboRef.id, retencionId: "ganancias", importe: retencionesCalculadas.ganancias });
+            const retencionGananciasDoc = retencionesGananciasData.find(r => r.codigo === proveedor.retencionGanancias);
+            if (retencionGananciasDoc?.id) {
+                const retRef = doc(collection(db, "RetencionPago"));
+                batch.set(retRef, { pagoId: reciboRef.id, retencionId: retencionGananciasDoc.id, importe: retencionesCalculadas.ganancias });
+            }
         }
         
         if (retencionesCalculadas.iibb > 0) {
-            const retRef = doc(collection(db, "RetencionPago"));
-             batch.set(retRef, { pagoId: reciboRef.id, retencionId: "iibb", importe: retencionesCalculadas.iibb });
+            const retencionIIBBDoc = retencionesGenerales.find(r => r.nombre.toLowerCase().includes('iibb'));
+            if (retencionIIBBDoc?.id) {
+                const retRef = doc(collection(db, "RetencionPago"));
+                batch.set(retRef, { pagoId: reciboRef.id, retencionId: retencionIIBBDoc.id, importe: retencionesCalculadas.iibb });
+            }
         }
 
 
@@ -484,7 +490,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
         
         await batch.commit();
 
-        toast({ title: "Éxito", description: `El pago N° ${nuevoNumeroRecibo} ha sido guardado.` });
+        toast({ title: "Éxito", description: `El pago N° ${String(nuevoNumeroRecibo).padStart(8, '0')} ha sido guardado.` });
         setShowAsistenteDialog(true);
         setUltimoRecibo(nuevoNumeroRecibo);
 
@@ -764,3 +770,5 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
+
+    
