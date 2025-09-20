@@ -90,7 +90,7 @@ export function ReciboCobranzaDialog({ open, onOpenChange, recibo }: ReciboCobra
           }
       }));
       
-      setRetenciones(retencionesSnap.docs.map(doc => doc.data() as RetencionCobranza));
+      setRetenciones(retencionesSnap.docs.map(doc => ({id: doc.id, ...doc.data()} as RetencionCobranza) ));
 
       if(empresaSnap.exists()) {
         setDatosEmpresa(empresaSnap.data() as DatosEmpresa);
