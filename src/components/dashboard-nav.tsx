@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -164,7 +163,8 @@ const menuItems = [
         href: "/dashboard/sales/cobranza",
         subItems: [
            { href: "/dashboard/sales/cobranza/nuevo", label: "Nueva Cobranza" },
-           { href: "/dashboard/sales/cobranza/modificar", label: "Modificar Cobranza" },
+           { href: "/dashboard/sales/cobranza/listar", label: "Listar Cobranzas" },
+           { href: "/dashboard/sales/cobranza/eliminar", label: "Eliminar Cobranza" },
         ]
       },
        {
