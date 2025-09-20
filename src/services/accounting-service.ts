@@ -180,7 +180,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
                     cuentaCodigo: cuentaRetencion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: `Venta a ${nombreCliente} - ${d.retencionNombre}`,
+                    descripcion: `Venta a ${nombreCliente} - ${d.retencionNombre || ''}`,
                 });
             }
         });
@@ -326,7 +326,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                     cuentaCodigo: cuentaPercepcion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre}`,
+                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre || ''}`,
                 });
             }
         });
@@ -413,6 +413,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: totalInstrumentos + totalRetenciones,
             haber: 0,
+            descripcion: '',
         });
 
         // HABER: Los instrumentos de pago que salen
@@ -421,6 +422,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: 0,
                 haber: Math.abs(d.importe),
+                descripcion: '',
             });
         });
        
@@ -432,7 +434,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
                     cuentaCodigo: cuentaRetencion,
                     debe: 0,
                     haber: r.importe,
-                    descripcion: r.retencionNombre || (r.retencionId === 'iibb' ? 'Retención IIBB' : 'Retención Ganancias')
+                    descripcion: r.retencionNombre || '',
                 });
             }
         });
@@ -515,6 +517,7 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: 0,
             haber: recibo.total,
+            descripcion: '',
         });
 
         (detallesMap.get(reciboDoc.id) || []).forEach(d => {
@@ -522,7 +525,7 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.importe,
                 haber: 0,
-                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}` : undefined,
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}` : '',
             });
         });
         
@@ -533,6 +536,7 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
                     cuentaCodigo: cuentaRetencion,
                     debe: r.importe,
                     haber: 0,
+                    descripcion: r.retencionNombre || '',
                 });
             }
         });
@@ -678,10 +682,10 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
         const asientoRef = doc(collection(db, "ComprobanteContable"));
 
         const debeRef = doc(collection(db, "DetalleAsiento"));
-        batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0, descripcion: movimiento.concepto });
+        batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0, descripcion: movimiento.concepto || '' });
 
         const haberRef = doc(collection(db, "DetalleAsiento"));
-        batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal, descripcion: movimiento.concepto });
+        batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal, descripcion: movimiento.concepto || '' });
 
         batch.set(asientoRef, {
             fecha: movimiento.fecha,
@@ -912,6 +916,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
