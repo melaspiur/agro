@@ -78,17 +78,28 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    // 1. Fetch general payment retentions from 'retenciones' collection (IIBB, etc.)
-    const retencionesSnap = await getDocs(collection(db, "retenciones"));
-    retencionesSnap.forEach(doc => {
+    const [retGenSnap, retGananciasSnap, configSnap] = await Promise.all([
+        getDocs(collection(db, "retenciones")),
+        getDocs(collection(db, "retencionesGanancias")),
+        getDoc(doc(db, "configuracion", "retencionesConfig")),
+    ]);
+
+    retGenSnap.forEach(doc => {
         retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
     });
 
-    // 2. Fetch 'ganancias' retentions
-    const retencionesGananciasSnap = await getDocs(collection(db, "retencionesGanancias"));
-     retencionesGananciasSnap.forEach(doc => {
+    retGananciasSnap.forEach(doc => {
         retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
     });
+
+    // Explicitly add the IIBB retention account from the config if it exists
+    if (configSnap.exists() && configSnap.data().cuentaContableIIBB) {
+        // Find the 'retenciones' document for IIBB to get its ID
+        const iibbDoc = retGenSnap.docs.find(d => d.data().nombre?.toLowerCase().includes('iibb'));
+        if (iibbDoc) {
+             retencionesMap.set(iibbDoc.id, { cuentaContable: configSnap.data().cuentaContableIIBB });
+        }
+    }
 
     return retencionesMap;
 }
@@ -170,7 +181,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: (totalNetoGravado + totalExento + totalIva) - totalRetenciones,
             haber: 0,
-            descripcion: `Venta a ${nombreCliente}`,
+            descripcion: `Venta a ${nombreCliente}` || '',
         });
 
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
@@ -180,7 +191,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
                     cuentaCodigo: cuentaRetencion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: `Venta a ${nombreCliente} - ${d.retencionNombre || ''}`,
+                    descripcion: `Venta a ${nombreCliente} - ${d.retencionNombre || ''}` || '',
                 });
             }
         });
@@ -189,13 +200,13 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: `Venta a ${nombreCliente}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: gravado, descripcion: `Venta a ${nombreCliente}` || '' });
             } else if (gravado < 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: Math.abs(gravado), haber: 0, descripcion: `Venta a ${nombreCliente}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: Math.abs(gravado), haber: 0, descripcion: `Venta a ${nombreCliente}` || '' });
             }
 
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: `Venta a ${nombreCliente}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: 0, haber: d.exento, descripcion: `Venta a ${nombreCliente}` || '' });
             }
         });
         
@@ -204,7 +215,7 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
                 cuentaCodigo: config.cuentaIvaVentas,
                 debe: 0,
                 haber: factura.totalIva,
-                descripcion: `Venta a ${nombreCliente}`,
+                descripcion: `Venta a ${nombreCliente}` || '',
             });
         }
         
@@ -296,17 +307,17 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: 0,
             haber: factura.totalComprobante,
-            descripcion: `Compra a ${nombreProveedor}`,
+            descripcion: `Compra a ${nombreProveedor}` || '',
         });
 
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
             const gravado = d.cantidad * d.unitario;
             if (gravado > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: `Compra a ${nombreProveedor}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: `Compra a ${nombreProveedor}` || '' });
             }
             if (d.exento > 0) {
-                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: `Compra a ${nombreProveedor}` });
+                 detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: d.exento, haber: 0, descripcion: `Compra a ${nombreProveedor}` || '' });
             }
         });
         
@@ -315,7 +326,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                 cuentaCodigo: config.cuentaIvaCompras,
                 debe: factura.totalIva,
                 haber: 0,
-                descripcion: `Compra a ${nombreProveedor}`,
+                descripcion: `Compra a ${nombreProveedor}` || '',
             });
         }
         
@@ -326,7 +337,7 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
                     cuentaCodigo: cuentaPercepcion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre || ''}`,
+                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre || ''}` || '',
                 });
             }
         });
@@ -372,7 +383,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
 
     const config = await getImputacionesConfig(db);
     const mediosMap = await getMediosMap(db);
-    const retencionesMap = await getRetencionesPagoMap(db);
+    const retencionesPagoMap = await getRetencionesPagoMap(db);
     let currentNumero = startNumero;
 
     const proveedorIds = [...new Set(recibos.map(r => r.data().proveedorId))];
@@ -413,7 +424,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: totalInstrumentos + totalRetenciones,
             haber: 0,
-            descripcion: '',
+            descripcion: `Pago a ${proveedor?.nombre}` || '',
         });
 
         // HABER: Los instrumentos de pago que salen
@@ -422,13 +433,13 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: 0,
                 haber: Math.abs(d.importe),
-                descripcion: '',
+                descripcion: d.numeroCheque ? `Ch. ${d.numeroCheque}` : '',
             });
         });
        
         // HABER: Las retenciones que se generan como pasivo
         retencionesDelPago.forEach(r => {
-            const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable;
+            const cuentaRetencion = retencionesPagoMap.get(r.retencionId)?.cuentaContable;
             if (cuentaRetencion) {
                 detallesAsiento.push({
                     cuentaCodigo: cuentaRetencion,
@@ -512,24 +523,30 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
         const cliente = clientesMap.get(recibo.clienteId);
         const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
+
+        const detallesCobranza = detallesMap.get(reciboDoc.id) || [];
+        const retencionesSufridas = retencionesPorCobranzaMap.get(reciboDoc.id) || [];
+
+        const totalInstrumentos = detallesCobranza.reduce((sum, d) => sum + d.importe, 0);
+        const totalRetenciones = retencionesSufridas.reduce((sum, r) => sum + r.importe, 0);
         
         detallesAsiento.push({
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: 0,
-            haber: recibo.total,
-            descripcion: '',
+            haber: totalInstrumentos + totalRetenciones,
+            descripcion: `Cobranza a ${cliente?.nombre}` || '',
         });
 
-        (detallesMap.get(reciboDoc.id) || []).forEach(d => {
+        detallesCobranza.forEach(d => {
             detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.importe,
                 haber: 0,
-                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}` : '',
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero}` : '',
             });
         });
         
-        (retencionesPorCobranzaMap.get(reciboDoc.id) || []).forEach(r => {
+        retencionesSufridas.forEach(r => {
              const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable || '';
              if (cuentaRetencion) {
                 detallesAsiento.push({
@@ -548,7 +565,6 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
             errors.push({ comprobanteOrigen: 'ReciboCobranza', numero: recibo.numero, motivo: `Desbalance: Debe ${totalDebe.toFixed(2)} vs Haber ${totalHaber.toFixed(2)}` });
             continue;
         }
-
 
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo){
@@ -606,7 +622,7 @@ async function contabilizarTransacciones(company: Company, db: Firestore, fechaH
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.tipo === 'entrada' ? importe : 0,
                 haber: d.tipo === 'salida' ? importe : 0,
-                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero} - Banco ${d.banco || ''}` : '',
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero}` : '',
             });
         });
         
@@ -916,6 +932,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
