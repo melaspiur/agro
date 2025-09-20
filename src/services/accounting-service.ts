@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { initializeApp } from 'firebase/app';
@@ -77,16 +78,18 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    // 1. Fetch general payment retentions from 'retenciones' collection for Ganancias
+    // 1. Fetch general payment retentions from 'retencionesGanancias' collection for Ganancias
     const retencionesSnap = await getDocs(collection(db, "retencionesGanancias"));
-    retencionesSnap.forEach(doc => {
-        const data = doc.data();
-        if (data.descripcion?.toLowerCase().includes('enajenacion')) {
-            retencionesMap.set('ganancias', { cuentaContable: data.cuentaContable || '20200100' });
-        }
-    });
+    const gananciaDoc = retencionesSnap.docs.find(d => d.data().descripcion?.toLowerCase().includes('enajenacion'));
+    if (gananciaDoc) {
+       retencionesMap.set('ganancias', { cuentaContable: gananciaDoc.data().cuentaContable });
+    } else {
+        console.warn("No se encontró una configuración de retención de ganancias por defecto (enajenacion).");
+        // Fallback or default
+        retencionesMap.set('ganancias', { cuentaContable: '20200100' });
+    }
 
-    // 2. Explicitly set IIBB from its specific config
+    // 2. Explicitly set IIBB from its specific config in 'retencionesConfig'
     const configDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
     if (configDoc.exists()) {
         const configData = configDoc.data();
@@ -391,7 +394,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         if (!detallesMap.has(data.reciboId)) detallesMap.set(data.reciboId, []);
         detallesMap.get(data.reciboId)!.push(data);
     });
-
+    
     const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionPago", "pagoId", db);
     const retencionesPorPagoMap = new Map<string, any[]>();
     retencionesDocs.forEach(d => {
@@ -412,14 +415,15 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
 
         const totalInstrumentos = detallesDelPago.reduce((sum, d) => sum + Math.abs(d.importe), 0);
         const totalRetenciones = retencionesDelPago.reduce((sum, r) => sum + r.importe, 0);
-        const totalDebitoProveedor = totalInstrumentos + totalRetenciones;
-
+        
+        // DEBE: El total que se le cancela al proveedor
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
-            debe: totalDebitoProveedor,
+            debe: totalInstrumentos + totalRetenciones,
             haber: 0,
         });
 
+        // HABER: Los instrumentos de pago que salen
         detallesDelPago.forEach(d => {
              detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -428,6 +432,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             });
         });
        
+        // HABER: Las retenciones que se generan como pasivo
         retencionesDelPago.forEach(r => {
             const cuentaRetencion = retencionesMap.get(r.retencionId)?.cuentaContable;
             if (cuentaRetencion) {
@@ -435,6 +440,7 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
                     cuentaCodigo: cuentaRetencion,
                     debe: 0,
                     haber: r.importe,
+                    descripcion: r.retencionId === 'iibb' ? 'Retención IIBB' : 'Retención Ganancias'
                 });
             }
         });
@@ -915,6 +921,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
