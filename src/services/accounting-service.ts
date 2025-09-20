@@ -660,9 +660,7 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
 
     let currentNumero = startNumero;
     const articulosMap = await getArticulosMap(db);
-    const config = await getImputacionesConfig(db);
-
-
+    
     for (const movDoc of movimientosPendientes) {
         const movimiento = movDoc.data();
         const costoTotal = movimiento.cantidad * movimiento.costoUnitario;
@@ -675,13 +673,12 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
             cuentaDebe = articulo?.cuentaContable;
             cuentaHaber = articulo?.cuentaContableActivo;
         } else {
-            cuentaDebe = movimiento.cuentaCodigo;
-            cuentaHaber = config.cuentaContableProveedores;
+             errors.push({ comprobanteOrigen: 'MovimientoCostoOP', numero: movDoc.id, motivo: 'El movimiento no tiene un artículo asociado.' });
+            continue;
         }
 
-
         if (!cuentaDebe || !cuentaHaber) {
-            errors.push({ comprobanteOrigen: 'MovimientoCostoOP', numero: movDoc.id, motivo: 'No se pudieron determinar las cuentas contables.' });
+            errors.push({ comprobanteOrigen: 'MovimientoCostoOP', numero: movDoc.id, motivo: 'No se pudieron determinar las cuentas contables desde el artículo.' });
             continue;
         }
 
@@ -922,14 +919,3 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
-
-
-
-
-
-
-
-
-
-
-
