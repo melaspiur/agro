@@ -228,7 +228,7 @@ const menuItems = [
       },
        {
         href: "/dashboard/production/listado-op",
-        label: "Listado OP",
+        label: "Listado OP Consulta y Elminacion",
       },
        {
         href: "/dashboard/production/listado-op-usd",
