@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { doc, getDoc, collection, query, where, getDocs, Timestamp } from "firebase/firestore";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -15,13 +15,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import Loader from "@/components/loader";
 import { useToast } from "@/hooks/use-toast";
 import { FileText } from "lucide-react";
+import type { Proveedor } from "./proveedor-form-dialog";
+import { RetencionGanancias } from "./retencion-ganancias-form-dialog";
 
 type ReciboPago = {
     id: string;
     numero: number;
     fecha: Timestamp;
     proveedorId: string;
-    proveedorNombre?: string; 
+    proveedorNombre?: string;
+    proveedorCuit?: string; 
     total: number;
 };
 
@@ -36,6 +39,7 @@ type DetallePago = {
 
 type RetencionPago = {
     id: string;
+    retencionId: string;
     retencionNombre: string;
     importe: number;
 };
@@ -61,6 +65,8 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
   const [detalles, setDetalles] = useState<DetallePago[]>([]);
   const [retenciones, setRetenciones] = useState<RetencionPago[]>([]);
   const [datosEmpresa, setDatosEmpresa] = useState<DatosEmpresa | null>(null);
+  const [proveedor, setProveedor] = useState<Proveedor | null>(null);
+  const [retencionesGananciasData, setRetencionesGananciasData] = useState<RetencionGanancias[]>([]);
 
   const fetchData = useCallback(async () => {
     if (!company || !recibo) return;
@@ -68,11 +74,13 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
 
     setLoading(true);
     try {
-      const [detallesSnap, retencionesSnap, mediosSnap, empresaSnap] = await Promise.all([
+      const [detallesSnap, retencionesSnap, mediosSnap, empresaSnap, proveedorSnap, retGananciasSnap] = await Promise.all([
         getDocs(query(collection(db, "DetallePago"), where("reciboId", "==", recibo.id))),
         getDocs(query(collection(db, "RetencionPago"), where("pagoId", "==", recibo.id))),
         getDocs(collection(db, "mediosFinancieros")),
-        getDoc(doc(db, "configuracion", "datosEmpresa"))
+        getDoc(doc(db, "configuracion", "datosEmpresa")),
+        getDoc(doc(db, "proveedores", recibo.proveedorId)),
+        getDocs(collection(db, "retencionesGanancias")),
       ]);
       
       const mediosMap = new Map(mediosSnap.docs.map(doc => [doc.id, doc.data().nombre]));
@@ -84,27 +92,34 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
               medioFinancieroId: data.medioFinancieroId,
               medioFinancieroNombre: mediosMap.get(data.medioFinancieroId) || 'Desconocido',
               importe: Math.abs(data.importe),
-              chequeNumero: data.chequeNumero || data.numeroCheque, // Checking both possible fields
+              chequeNumero: data.chequeNumero || data.numeroCheque,
               banco: data.banco,
           }
       }));
       
-      const retencionNombresMap: Record<string, string> = {
-          'iibb': 'Retención IIBB',
-          'ganancias': 'Retención Ganancias',
-      }
-      setRetenciones(retencionesSnap.docs.map(doc => {
-          const data = doc.data();
-          return {
-              id: doc.id,
-              retencionNombre: retencionNombresMap[data.retencionId] || 'Retención Desconocida',
-              importe: data.importe,
-          }
-      }));
+      const retencionesPagoMap = new Map(retencionesSnap.docs.map(doc => [doc.data().retencionId, doc.data()]));
+      const allRetencionesConfig = new Map(retGananciasSnap.docs.map(doc => [doc.id, doc.data() as RetencionGanancias]));
+       const retencionesGeneralesSnap = await getDocs(collection(db, "retenciones"));
+        retencionesGeneralesSnap.forEach(doc => {
+            allRetencionesConfig.set(doc.id, doc.data() as RetencionGanancias)
+        });
+
+      setRetenciones(Array.from(retencionesPagoMap.values()).map(ret => ({
+          id: ret.id,
+          retencionId: ret.retencionId,
+          retencionNombre: allRetencionesConfig.get(ret.retencionId)?.descripcion || allRetencionesConfig.get(ret.retencionId)?.nombre || 'Retención Desconocida',
+          importe: ret.importe,
+      })));
 
       if(empresaSnap.exists()) {
         setDatosEmpresa(empresaSnap.data() as DatosEmpresa);
       }
+
+      if(proveedorSnap.exists()){
+        setProveedor({id: proveedorSnap.id, ...proveedorSnap.data()} as Proveedor);
+      }
+
+      setRetencionesGananciasData(retGananciasSnap.docs.map(d => d.data() as RetencionGanancias));
 
     } catch (error) {
       console.error("Error fetching receipt details: ", error);
@@ -119,6 +134,9 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
       fetchData();
     }
   }, [open, recibo, fetchData]);
+  
+  const retencionIIBB = useMemo(() => retenciones.find(r => r.retencionNombre.toLowerCase().includes('iibb')), [retenciones]);
+  const retencionGanancias = useMemo(() => retenciones.find(r => r.retencionNombre.toLowerCase().includes('ganancias')), [retenciones]);
 
   const handleGeneratePDF = () => {
     if (!recibo || !datosEmpresa) return;
@@ -179,6 +197,62 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
     doc.save(`recibo-pago-${numeroRecibo}.pdf`);
   };
 
+  const handlePrintIIBB = () => {
+    if (!recibo || !proveedor || !datosEmpresa || !retencionIIBB) return;
+    
+    const docPdf = new jsPDF();
+    docPdf.setFontSize(16);
+    docPdf.text("Certificado de Retención", 105, 20, { align: 'center' });
+    docPdf.setFontSize(10);
+    docPdf.text(`Fecha: ${format(recibo.fecha.toDate(), 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
+    docPdf.text(`Comprobante Nro: ${String(recibo.numero).padStart(8, '0')}`, 190, 25, { align: 'right' });
+    docPdf.setFontSize(12);
+    docPdf.text("Agente de Retención", 14, 40);
+    docPdf.setFontSize(10);
+    docPdf.text(`Razón Social: ${datosEmpresa.nombre || ''}`, 14, 48);
+    docPdf.text(`CUIT: ${datosEmpresa.cuit || ''}`, 14, 53);
+    docPdf.text(`Domicilio: ${datosEmpresa.domicilio || ''} - ${datosEmpresa.localidad || ''}`, 14, 58);
+    docPdf.setFontSize(12);
+    docPdf.text("Sujeto Retenido", 105, 40);
+    docPdf.setFontSize(10);
+    docPdf.text(`Razón Social: ${proveedor.nombre}`, 105, 48);
+    docPdf.text(`CUIT: ${proveedor.cuit}`, 105, 53);
+    docPdf.text(`Domicilio: ${proveedor.domicilio} - ${proveedor.localidad}, ${proveedor.provincia}`, 105, 58);
+    docPdf.setLineWidth(0.5);
+    docPdf.line(14, 65, 196, 65);
+    docPdf.setFontSize(10);
+    docPdf.text(`En nuestro carácter de Agentes de Retención de Ingresos Brutos, dejamos constancia que hemos retenido la suma de ${retencionIIBB.importe.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}.`, 14, 75, { maxWidth: 182 });
+    docPdf.setFontSize(12);
+    docPdf.text(`TOTAL RETENIDO: ${retencionIIBB.importe.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`, 196, 100, { align: 'right' });
+    docPdf.save(`retencion-iibb-${proveedor.cuit}-${recibo.numero}.pdf`);
+  };
+
+  const handlePrintGanancias = () => {
+    if (!recibo || !proveedor || !datosEmpresa || !retencionGanancias) return;
+
+    const docPdf = new jsPDF();
+    docPdf.setFontSize(16);
+    docPdf.text("Certificado de Retención - Ganancias", 105, 20, { align: 'center' });
+    docPdf.setFontSize(10);
+    docPdf.text(`Fecha: ${format(recibo.fecha.toDate(), 'dd/MM/yyyy')}`, 190, 20, { align: 'right' });
+    docPdf.text(`Comprobante Nro: ${String(recibo.numero).padStart(8, '0')}`, 190, 25, { align: 'right' });
+    docPdf.setLineWidth(0.5);
+    docPdf.line(14, 30, 196, 30);
+    
+    (docPdf as any).autoTable({
+        body: [
+            ["Agente de Retención", `${datosEmpresa.nombre} - CUIT: ${datosEmpresa.cuit}`],
+            ["Sujeto Retenido", `${proveedor.nombre} - CUIT: ${proveedor.cuit}`],
+            ["Concepto", "Retención Impuesto a las Ganancias"],
+            ["Importe Retenido", retencionGanancias.importe.toLocaleString('es-AR', {style: 'currency', currency: 'ARS'})],
+        ],
+        startY: 35,
+    });
+
+    docPdf.save(`retencion-ganancias-${proveedor.cuit}-${recibo.numero}.pdf`);
+  };
+
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
@@ -227,11 +301,22 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
         )}
         <DialogFooter>
           <Button variant="outline" onClick={handleGeneratePDF} disabled={loading}>
-            <FileText className="mr-2 h-4 w-4"/>Generar PDF
+            <FileText className="mr-2 h-4 w-4"/>Imprimir Recibo
           </Button>
+          {retencionIIBB && (
+            <Button variant="secondary" onClick={handlePrintIIBB} disabled={loading}>
+                <FileText className="mr-2 h-4 w-4"/>Imprimir Ret. IIBB
+            </Button>
+          )}
+          {retencionGanancias && (
+            <Button variant="secondary" onClick={handlePrintGanancias} disabled={loading}>
+                <FileText className="mr-2 h-4 w-4"/>Imprimir Ret. Ganancias
+            </Button>
+          )}
           <Button onClick={() => onOpenChange(false)}>Cerrar</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+
