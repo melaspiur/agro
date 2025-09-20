@@ -78,29 +78,19 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    const [retGenSnap, retGananciasSnap, configSnap] = await Promise.all([
-        getDocs(collection(db, "retenciones")),
-        getDocs(collection(db, "retencionesGanancias")),
-        getDoc(doc(db, "configuracion", "retencionesConfig")),
-    ]);
-
+    // Fetch from general retentions (IIBB, etc.)
+    const retGenSnap = await getDocs(collection(db, "retenciones"));
     retGenSnap.forEach(doc => {
         retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
     });
 
+    // Fetch from Ganancias retentions
+    const retGananciasSnap = await getDocs(collection(db, "retencionesGanancias"));
     retGananciasSnap.forEach(doc => {
+        // Here we use the document ID as key, as it's what's stored in RetencionPago
         retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
     });
-
-    // Explicitly add the IIBB retention account from the config if it exists
-    if (configSnap.exists() && configSnap.data().cuentaContableIIBB) {
-        // Find the 'retenciones' document for IIBB to get its ID
-        const iibbDoc = retGenSnap.docs.find(d => d.data().nombre?.toLowerCase().includes('iibb'));
-        if (iibbDoc) {
-             retencionesMap.set(iibbDoc.id, { cuentaContable: configSnap.data().cuentaContableIIBB });
-        }
-    }
-
+    
     return retencionesMap;
 }
 
@@ -534,7 +524,7 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
             cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
             debe: 0,
             haber: totalInstrumentos + totalRetenciones,
-            descripcion: `Cobranza a ${cliente?.nombre}` || '',
+            descripcion: `Cobranza a ${cliente?.nombre || 'Cliente'}`
         });
 
         detallesCobranza.forEach(d => {
@@ -622,7 +612,7 @@ async function contabilizarTransacciones(company: Company, db: Firestore, fechaH
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
                 debe: d.tipo === 'entrada' ? importe : 0,
                 haber: d.tipo === 'salida' ? importe : 0,
-                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero}` : '',
+                descripcion: d.chequeNumero ? `Cheque N° ${d.chequeNumero}` : (transaccion.descripcionGeneral || ''),
             });
         });
         
@@ -932,6 +922,7 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
 
 
