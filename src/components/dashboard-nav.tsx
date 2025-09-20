@@ -232,7 +232,7 @@ const menuItems = [
       },
        {
         href: "/dashboard/production/listado-op-usd",
-        label: "Listado en u$s",
+        label: "Listado OP en u$s",
       },
     ],
   },
