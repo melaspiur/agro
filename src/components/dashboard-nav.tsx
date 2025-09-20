@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -227,7 +228,11 @@ const menuItems = [
       },
        {
         href: "/dashboard/production/listado-op",
-        label: "Listado OP/Eliminacion Asignaciones",
+        label: "Listado OP",
+      },
+       {
+        href: "/dashboard/production/listado-op-usd",
+        label: "Listado en u$s",
       },
     ],
   },
