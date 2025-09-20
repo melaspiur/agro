@@ -97,19 +97,22 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
           }
       }));
       
-      const retencionesPagoMap = new Map(retencionesSnap.docs.map(doc => [doc.data().retencionId, doc.data()]));
-      const allRetencionesConfig = new Map(retGananciasSnap.docs.map(doc => [doc.id, doc.data() as RetencionGanancias]));
-       const retencionesGeneralesSnap = await getDocs(collection(db, "retenciones"));
-        retencionesGeneralesSnap.forEach(doc => {
-            allRetencionesConfig.set(doc.id, doc.data() as RetencionGanancias)
-        });
+      const allRetencionesConfig = new Map();
+      retGananciasSnap.forEach(doc => allRetencionesConfig.set(doc.id, doc.data()));
+      const retencionesGeneralesSnap = await getDocs(collection(db, "retenciones"));
+      retencionesGeneralesSnap.forEach(doc => allRetencionesConfig.set(doc.id, doc.data()));
 
-      setRetenciones(Array.from(retencionesPagoMap.values()).map(ret => ({
-          id: ret.id,
-          retencionId: ret.retencionId,
-          retencionNombre: allRetencionesConfig.get(ret.retencionId)?.descripcion || allRetencionesConfig.get(ret.retencionId)?.nombre || 'Retención Desconocida',
-          importe: ret.importe,
-      })));
+      const retencionesList = retencionesSnap.docs.map(retDoc => {
+          const retencion = retDoc.data();
+          const config = allRetencionesConfig.get(retencion.retencionId);
+          return {
+              id: retDoc.id, // Use the document ID from RetencionPago as the key
+              retencionId: retencion.retencionId,
+              retencionNombre: config?.descripcion || config?.nombre || 'Retención Desconocida',
+              importe: retencion.importe,
+          };
+      });
+      setRetenciones(retencionesList);
 
       if(empresaSnap.exists()) {
         setDatosEmpresa(empresaSnap.data() as DatosEmpresa);
@@ -319,4 +322,3 @@ export function ReciboPagoDialog({ open, onOpenChange, recibo }: ReciboPagoDialo
     </Dialog>
   );
 }
-
