@@ -12,6 +12,8 @@ import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis } 
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { useCompany } from "@/context/company-context";
+import { errorEmitter } from "@/lib/error-emitter";
+import { FirestorePermissionError } from "@/lib/errors";
 
 
 const formatCurrency = (value: number) => {
@@ -55,7 +57,12 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
-        const ejSnap = await getDocs(query(collection(db, "ejercicios"), where("activado", "==", true)));
+        const ejQuery = query(collection(db, "ejercicios"), where("activado", "==", true));
+        const ejSnap = await getDocs(ejQuery).catch(async (serverError: any) => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ejercicios', operation: 'list' }));
+            throw serverError; // Re-throw to be caught by the outer try/catch
+        });
+
         if (ejSnap.empty) {
             setError("No se encontró un ejercicio contable activo. Por favor, active uno en la sección de Ajustes para ver los datos del dashboard.");
             setLoading(false);
@@ -64,8 +71,14 @@ export default function Dashboard() {
         const activeEjercicio = { ...ejSnap.docs[0].data(), fechaInicio: ejSnap.docs[0].data().fechaInicio.toDate(), fechaCierre: ejSnap.docs[0].data().fechaCierre.toDate() } as Ejercicio;
 
         const [comprasSnap, ventasSnap] = await Promise.all([
-            getDocs(query(collection(db, "ComprobanteCompra"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))),
-            getDocs(query(collection(db, "ComprobanteVenta"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))),
+            getDocs(query(collection(db, "ComprobanteCompra"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))).catch(async (serverError: any) => {
+                 errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteCompra', operation: 'list' }));
+                 throw serverError;
+            }),
+            getDocs(query(collection(db, "ComprobanteVenta"), where("fecha", ">=", activeEjercicio.fechaInicio), where("fecha", "<=", activeEjercicio.fechaCierre))).catch(async (serverError: any) => {
+                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteVenta', operation: 'list' }));
+                throw serverError;
+            }),
         ]);
 
         const totalVentas = ventasSnap.docs.reduce((sum, doc) => sum + (doc.data().totalGravado || 0) + (doc.data().totalExento || 0), 0);
@@ -99,7 +112,10 @@ export default function Dashboard() {
         
         const compraIds = comprasSnap.docs.map(doc => doc.id);
         if (compraIds.length > 0) {
-            const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId', db);
+            const detallesCompraSnap = await fetchDocsInBatches(compraIds, 'DetalleCompra', 'compraId', db).catch(async (serverError: any) => {
+                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleCompra', operation: 'list' }));
+                throw serverError;
+            });
             detallesCompraSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.articuloId) {
@@ -114,7 +130,10 @@ export default function Dashboard() {
         
         const ventaIds = ventasSnap.docs.map(doc => doc.id);
         if (ventaIds.length > 0) {
-            const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId', db);
+            const detallesVentaSnap = await fetchDocsInBatches(ventaIds, 'DetalleVenta', 'ventaId', db).catch(async (serverError: any) => {
+                 errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleVenta', operation: 'list' }));
+                 throw serverError;
+            });
             detallesVentaSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.articuloId && stock[data.articuloId]) {
@@ -139,12 +158,15 @@ export default function Dashboard() {
         });
 
     } catch (error: any) {
-        console.error("Error fetching dashboard data:", error);
-        if (error.code === 'permission-denied') {
+      if (!(error instanceof FirestorePermissionError)) {
+          console.error("Error fetching dashboard data:", error);
+          if (error.code === 'permission-denied') {
              setError("No se pudieron cargar los datos del dashboard. Parece ser un problema de permisos. Por favor, revisa las reglas de seguridad de Firestore en tu consola de Firebase para asegurar que los usuarios autenticados tengan permiso de lectura sobre las colecciones.");
-        } else {
-             setError("No se pudieron cargar los datos del dashboard. Verifique la conexión y la configuración del proyecto.");
-        }
+          } else {
+               setError("No se pudieron cargar los datos del dashboard. Verifique la conexión y la configuración del proyecto.");
+          }
+      }
+      // Permission errors are handled globally by the listener
     } finally {
         setLoading(false);
     }
