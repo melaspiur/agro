@@ -12,6 +12,8 @@ import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 import { getFirebaseInstances } from '@/lib/firebase';
+import { errorEmitter } from '@/lib/error-emitter';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/lib/errors';
 
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
@@ -78,17 +80,23 @@ async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaCo
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    // Fetch from general retentions (IIBB, etc.)
+    const retencionesConfigDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
+    if (retencionesConfigDoc.exists() && retencionesConfigDoc.data().cuentaContableIIBB) {
+        retencionesMap.set('iibb', { cuentaContable: retencionesConfigDoc.data().cuentaContableIIBB });
+    }
+
     const retGenSnap = await getDocs(collection(db, "retenciones"));
     retGenSnap.forEach(doc => {
-        retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
+        if(doc.data().cuentaContable){
+             retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
+        }
     });
-
-    // Fetch from Ganancias retentions
+    
     const retGananciasSnap = await getDocs(collection(db, "retencionesGanancias"));
     retGananciasSnap.forEach(doc => {
-        // Here we use the document ID as key, as it's what's stored in RetencionPago
-        retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
+        if(doc.data().cuentaContable) {
+            retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
+        }
     });
     
     return retencionesMap;
@@ -409,7 +417,6 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         const totalInstrumentos = detallesDelPago.reduce((sum, d) => sum + Math.abs(d.importe), 0);
         const totalRetenciones = retencionesDelPago.reduce((sum, r) => sum + r.importe, 0);
         
-        // DEBE: El total que se le cancela al proveedor
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: totalInstrumentos + totalRetenciones,
@@ -417,7 +424,6 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             descripcion: `Pago a ${proveedor?.nombre}` || '',
         });
 
-        // HABER: Los instrumentos de pago que salen
         detallesDelPago.forEach(d => {
              detallesAsiento.push({
                 cuentaCodigo: mediosMap.get(d.medioFinancieroId)?.cuentaContable || '',
@@ -427,7 +433,6 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
             });
         });
        
-        // HABER: Las retenciones que se generan como pasivo
         retencionesDelPago.forEach(r => {
             const cuentaRetencion = retencionesPagoMap.get(r.retencionId)?.cuentaContable;
             if (cuentaRetencion) {
@@ -663,22 +668,17 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
     
     for (const movDoc of movimientosPendientes) {
         const movimiento = movDoc.data();
-        const costoTotal = movimiento.cantidad * movimiento.costoUnitario;
+        const costoTotal = (movimiento.cantidad || 0) * (movimiento.costoUnitario || 0);
         
-        let cuentaDebe: string | undefined = undefined;
-        let cuentaHaber: string | undefined = undefined;
+        if (costoTotal <= 0) continue;
 
-        if (movimiento.articuloId) {
-            const articulo = articulosMap.get(movimiento.articuloId);
-            cuentaDebe = articulo?.cuentaContable;
-            cuentaHaber = articulo?.cuentaContableActivo;
-        } else {
-             errors.push({ comprobanteOrigen: 'MovimientoCostoOP', numero: movDoc.id, motivo: 'El movimiento no tiene un artículo asociado.' });
-            continue;
-        }
+        const articulo = movimiento.articuloId ? articulosMap.get(movimiento.articuloId) : undefined;
+        
+        const cuentaDebe = articulo?.cuentaContable;
+        const cuentaHaber = articulo?.cuentaContableActivo;
 
         if (!cuentaDebe || !cuentaHaber) {
-            errors.push({ comprobanteOrigen: 'MovimientoCostoOP', numero: movDoc.id, motivo: 'No se pudieron determinar las cuentas contables desde el artículo.' });
+            errors.push({ comprobanteOrigen: 'MovimientoCostoOP', numero: movDoc.id, motivo: `El artículo ${articulo?.nombre || 'desconocido'} no tiene configurada la cuenta de Activo y/o Resultado.` });
             continue;
         }
 
@@ -759,7 +759,14 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     }
 
     if (totalContabilizado > 0) {
-        await mainBatch.commit();
+        mainBatch.commit().catch(async (serverError) => {
+            const permissionError = new FirestorePermissionError({
+                path: `batch write for accounting`,
+                operation: 'write',
+                requestResourceData: { section: seccion, period: periodo },
+            } satisfies SecurityRuleContext);
+            errorEmitter.emit('permission-error', permissionError);
+        });
         message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
     } else if (allErrors.length === 0) {
         message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
@@ -845,7 +852,14 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
         });
     }
 
-    await batch.commit();
+    await batch.commit().catch(async (serverError) => {
+        const permissionError = new FirestorePermissionError({
+            path: `batch delete for reverting accounting`,
+            operation: 'delete',
+            requestResourceData: { section: seccion, period: periodo },
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
+    });
 
     return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
 }
@@ -908,7 +922,13 @@ export async function revertirTodaContabilizacion(companyId: string) {
         });
     }
 
-    await batch.commit();
+    await batch.commit().catch(async (serverError) => {
+        const permissionError = new FirestorePermissionError({
+            path: `batch delete for total revert`,
+            operation: 'delete',
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
+    });
 
     return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
 }
@@ -919,3 +939,4 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
