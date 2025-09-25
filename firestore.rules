@@ -2,10 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read/write access to all collections for any authenticated user.
-    // This is secure in this context because the application logic itself
-    // ensures a user is logged into a specific company's Firebase project
-    // before any database operations can be attempted.
+    // Allow read/write access to all documents for any authenticated user
     match /{document=**} {
       allow read, write: if request.auth != null;
     }
