@@ -5,11 +5,20 @@ import { SignupForm } from "@/components/signup-form";
 import { Logo } from "@/components/logo";
 import { useCompany } from "@/context/company-context";
 import Loader from "@/components/loader";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 export default function SignupPage() {
   const { company, loading } = useCompany();
+  const router = useRouter();
 
-  if (loading) {
+  useEffect(() => {
+    if (!loading && !company) {
+      router.replace('/');
+    }
+  }, [loading, company, router]);
+
+  if (loading || !company) {
     return <Loader />
   }
 

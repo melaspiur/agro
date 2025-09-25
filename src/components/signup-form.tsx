@@ -105,7 +105,7 @@ export function SignupForm() {
     <Card>
       <CardHeader>
         <CardTitle>Crear una Cuenta para {company?.name}</CardTitle>
-        <CardDescription>Ingresa tu correo electrónico y contraseña para comenzar. Cada empresa tiene su propio sistema de usuarios.</CardDescription>
+        <CardDescription>Ingresa tu correo electrónico y una contraseña para comenzar. Cada empresa tiene su propio sistema de usuarios.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
