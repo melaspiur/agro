@@ -57,7 +57,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
     if (company?.cuit === "20222222223") {
       form.reset({
         email: "martin@laspiur.com.ar",
-        password: "222222",
+        password: "123456",
       });
     } else {
       form.reset({
