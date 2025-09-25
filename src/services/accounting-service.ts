@@ -799,9 +799,18 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
 // --- FUNCION PRINCIPAL ---
 
 export async function contabilizarSeccion(seccion: Seccion, periodo: string, companyId: string) {
-    const company = await getCompanyConfigById(companyId);
-    const { db } = getFirebaseInstances(company);
-
+    let company: Company;
+    let db: Firestore;
+    
+    try {
+        company = await getCompanyConfigById(companyId);
+        const instances = getFirebaseInstances(company);
+        db = instances.db;
+    } catch (e: any) {
+        console.error("Failed to get company config or Firebase instances:", e.message);
+        throw new Error("Error de configuración inicial: " + e.message);
+    }
+    
     const [mes, anio] = periodo.split('/');
     const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
 
@@ -815,10 +824,14 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         contabilizarFn: (company: Company, db: Firestore, filter: string | Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>,
         filter: string | Date
     ) => {
-        const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
-        totalContabilizado += result.count;
-        nextNumero = result.nextNumero;
-        allErrors.push(...result.errors);
+        try {
+            const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
+            totalContabilizado += result.count;
+            nextNumero = result.nextNumero;
+            allErrors.push(...result.errors);
+        } catch(e: any) {
+             throw new Error(`Error procesando sección '${sec}': ${e.message}`);
+        }
     };
     
     const sectionMap = {
@@ -829,15 +842,20 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta },
         'op': { fn: contabilizarOP, filter: fechaHasta }
     };
-
-    if (seccion === 'todas') {
-        for (const secKey of Object.keys(sectionMap)) {
-            const { fn, filter } = sectionMap[secKey as keyof typeof sectionMap];
-            await processSection(secKey as Seccion, fn, filter);
+    
+    try {
+        if (seccion === 'todas') {
+            for (const secKey of Object.keys(sectionMap)) {
+                const { fn, filter } = sectionMap[secKey as keyof typeof sectionMap];
+                await processSection(secKey as Seccion, fn, filter);
+            }
+        } else if (sectionMap[seccion]) {
+            const { fn, filter } = sectionMap[seccion];
+            await processSection(seccion, fn, filter);
         }
-    } else if (sectionMap[seccion]) {
-        const { fn, filter } = sectionMap[seccion];
-        await processSection(seccion, fn, filter);
+    } catch (e: any) {
+        console.error(e);
+        throw e; // Re-throw to be caught by the client
     }
     
     let message = '';
@@ -848,13 +866,14 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     }
 
     if (totalContabilizado > 0) {
-        mainBatch.commit().catch(async (serverError) => {
+        await mainBatch.commit().catch(async (serverError) => {
             const permissionError = new FirestorePermissionError({
                 path: `batch write for accounting`,
                 operation: 'write',
                 requestResourceData: { section: seccion, period: periodo },
             } satisfies SecurityRuleContext);
             errorEmitter.emit('permission-error', permissionError);
+            throw serverError;
         });
         message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
     } else if (allErrors.length === 0) {
@@ -1046,4 +1065,5 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
 
