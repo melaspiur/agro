@@ -823,14 +823,10 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         contabilizarFn: (company: Company, db: Firestore, filter: string | Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>,
         filter: string | Date
     ) => {
-        try {
-            const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
-            totalContabilizado += result.count;
-            nextNumero = result.nextNumero;
-            allErrors.push(...result.errors);
-        } catch(e: any) {
-             throw new Error(`Error procesando sección '${sec}': ${e.message}`);
-        }
+        const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
+        totalContabilizado += result.count;
+        nextNumero = result.nextNumero;
+        allErrors.push(...result.errors);
     };
     
     const sectionMap = {
@@ -1059,3 +1055,4 @@ export async function revertirTodaContabilizacion(companyId: string) {
 
     return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
 }
+
