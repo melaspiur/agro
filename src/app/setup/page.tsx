@@ -33,12 +33,12 @@ const AGROMEL_DEFAULT_CONFIG: Company = {
     name: 'AgroMel',
     cuit: '20165475535',
     config: {
-        projectId: "adminlite-9j4ln",
-        appId: "1:778114961391:web:1acc2363424c757019f01a",
-        storageBucket: "adminlite-9j4ln.appspot.com",
-        apiKey: "AIzaSyDx-xHsenvXbNrZIFShKuTzeisHh3sq8DI",
-        authDomain: "adminlite-9j4ln.firebaseapp.com",
-        messagingSenderId: "778114961391"
+        projectId: "baseagro-9b1c9",
+        appId: "1:985801789065:web:ded292723c3b7a13032d96",
+        storageBucket: "baseagro-9b1c9.appspot.com",
+        apiKey: "AIzaSyDRQ2OaWkj4zR3frf-MB5Xe044R5UXVnMU",
+        authDomain: "baseagro-9b1c9.firebaseapp.com",
+        messagingSenderId: "985801789065"
     },
 };
 
