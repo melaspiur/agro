@@ -23,7 +23,10 @@ type ErrorInfo = { comprobanteOrigen: string; numero: string | number; motivo: s
 async function getCompanyConfigById(companyId: string): Promise<Company> {
     const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
     const companyDocRef = doc(db, "companies_config", companyId);
-    const docSnap = await getDoc(companyDocRef);
+    const docSnap = await getDoc(companyDocRef).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: `companies_config/${companyId}`, operation: 'get' }));
+        throw e;
+    });
 
     if (!docSnap.exists()) {
         throw new Error(`Configuration for company ID "${companyId}" not found in catalog.`);
@@ -34,20 +37,25 @@ async function getCompanyConfigById(companyId: string): Promise<Company> {
 
 async function getNextAsientoNumero(db: Firestore): Promise<number> {
     const configDocRef = doc(db, "configuracion", "numeracion");
-    const docSnap = await getDoc(configDocRef);
+    const docSnap = await getDoc(configDocRef).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'configuracion/numeracion', operation: 'get' }));
+        throw e;
+    });
 
     if (docSnap.exists()) {
         const lastManual = docSnap.data().ultimoAsientoContable || 0;
     }
     
-    // Asientos automaticos should start from 1000.
     const q = query(
         collection(db, "ComprobanteContable"), 
         orderBy("numero", "desc"),
         where("numero", ">=", 1000),
         limit(1)
     );
-    const lastAutoSnap = await getDocs(q);
+    const lastAutoSnap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteContable', operation: 'list' }));
+        throw e;
+    });
 
     const lastAuto = lastAutoSnap.empty ? 999 : lastAutoSnap.docs[0].data().numero;
 
@@ -55,7 +63,10 @@ async function getNextAsientoNumero(db: Firestore): Promise<number> {
 }
 
 async function getImputacionesConfig(db: Firestore) {
-    const configDoc = await getDoc(doc(db, "configuracion", "imputacionesConfig"));
+    const configDoc = await getDoc(doc(db, "configuracion", "imputacionesConfig")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'configuracion/imputacionesConfig', operation: 'get' }));
+        throw e;
+    });
     if (!configDoc.exists()) {
         throw new Error("No se encontró la configuración de imputaciones generales para clientes y proveedores.");
     }
@@ -63,36 +74,54 @@ async function getImputacionesConfig(db: Firestore) {
 }
 
 async function getArticulosMap(db: Firestore): Promise<Map<string, Articulo>> {
-    const snap = await getDocs(collection(db, "articulos"));
+    const snap = await getDocs(collection(db, "articulos")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'articulos', operation: 'list' }));
+        throw e;
+    });
     return new Map(snap.docs.map(d => [d.id, {id: d.id, ...d.data()} as Articulo]));
 }
 
 async function getMediosMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await getDocs(collection(db, "mediosFinancieros"));
+    const snap = await getDocs(collection(db, "mediosFinancieros")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'mediosFinancieros', operation: 'list' }));
+        throw e;
+    });
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
 async function getPercepcionesMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await getDocs(collection(db, "percepciones"));
+    const snap = await getDocs(collection(db, "percepciones")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'percepciones', operation: 'list' }));
+        throw e;
+    });
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
 async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    const retencionesConfigDoc = await getDoc(doc(db, "configuracion", "retencionesConfig"));
+    const retencionesConfigDoc = await getDoc(doc(db, "configuracion", "retencionesConfig")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'configuracion/retencionesConfig', operation: 'get' }));
+        throw e;
+    });
     if (retencionesConfigDoc.exists() && retencionesConfigDoc.data().cuentaContableIIBB) {
         retencionesMap.set('iibb', { cuentaContable: retencionesConfigDoc.data().cuentaContableIIBB });
     }
 
-    const retGenSnap = await getDocs(collection(db, "retenciones"));
+    const retGenSnap = await getDocs(collection(db, "retenciones")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'retenciones', operation: 'list' }));
+        throw e;
+    });
     retGenSnap.forEach(doc => {
         if(doc.data().cuentaContable){
              retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
         }
     });
     
-    const retGananciasSnap = await getDocs(collection(db, "retencionesGanancias"));
+    const retGananciasSnap = await getDocs(collection(db, "retencionesGanancias")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'retencionesGanancias', operation: 'list' }));
+        throw e;
+    });
     retGananciasSnap.forEach(doc => {
         if(doc.data().cuentaContable) {
             retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
@@ -103,7 +132,10 @@ async function getRetencionesPagoMap(db: Firestore): Promise<Map<string, { cuent
 }
 
 async function getRetencionesVentaMap(db: Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await getDocs(collection(db, "retencionesSufridas"));
+    const snap = await getDocs(collection(db, "retencionesSufridas")).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'retencionesSufridas', operation: 'list' }));
+        throw e;
+    });
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
@@ -119,7 +151,10 @@ type ContabilizacionResult = {
 
 async function contabilizarVentas(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ComprobanteVenta"), where("contabilizado", "==", false));
-    const snap = await getDocs(q);
+    const snap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteVenta', operation: 'list' }));
+        throw e;
+    });
     const errors: ErrorInfo[] = [];
     
     const facturas = snap.docs.filter(doc => {
@@ -142,10 +177,16 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
     let currentNumero = startNumero;
     
     const clienteIds = [...new Set(facturas.map(f => f.data().clienteId))];
-    const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
+    const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'clientes', operation: 'list' }));
+        throw e;
+    }) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(facturas.map(f => f.id), "DetalleVenta", "ventaId", db);
+    const detallesDocs = await fetchDocsInBatches(facturas.map(f => f.id), "DetalleVenta", "ventaId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleVenta', operation: 'list' }));
+        throw e;
+    });
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -153,7 +194,10 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
         detallesMap.get(data.ventaId)!.push(data);
     });
     
-    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db);
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoVenta", "ventaId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'AnexoVenta', operation: 'list' }));
+        throw e;
+    });
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
         const data = d.data();
@@ -251,7 +295,10 @@ async function contabilizarVentas(company: Company, db: Firestore, periodoContab
 
 async function contabilizarCompras(company: Company, db: Firestore, periodoContableHasta: string, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
-    const snap = await getDocs(q);
+    const snap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteCompra', operation: 'list' }));
+        throw e;
+    });
     const errors: ErrorInfo[] = [];
 
     const facturas = snap.docs.filter(doc => {
@@ -274,10 +321,16 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
     let currentNumero = startNumero;
     
     const proveedorIds = [...new Set(facturas.map(f => f.data().proveedorId))];
-    const proveedoresDocs = proveedorIds.length > 0 ? await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db) : [];
+    const proveedoresDocs = proveedorIds.length > 0 ? await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'proveedores', operation: 'list' }));
+        throw e;
+    }) : [];
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(facturas.map(f => f.id), "DetalleCompra", "compraId", db);
+    const detallesDocs = await fetchDocsInBatches(facturas.map(f => f.id), "DetalleCompra", "compraId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleCompra', operation: 'list' }));
+        throw e;
+    });
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -285,7 +338,10 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
         detallesMap.get(data.compraId)!.push(data);
     });
 
-    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoCompra", "compraId", db);
+    const anexosDocs = await fetchDocsInBatches(facturas.map(f => f.id), "AnexoCompra", "compraId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'AnexoCompra', operation: 'list' }));
+        throw e;
+    });
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
         const data = d.data();
@@ -373,7 +429,10 @@ async function contabilizarCompras(company: Company, db: Firestore, periodoConta
 
 async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Date, batch: WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = query(collection(db, "ReciboPago"), where("contabilizado", "==", false));
-    const snap = await getDocs(q);
+    const snap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ReciboPago', operation: 'list' }));
+        throw e;
+    });
     const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
 
@@ -385,10 +444,16 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
     let currentNumero = startNumero;
 
     const proveedorIds = [...new Set(recibos.map(r => r.data().proveedorId))];
-    const proveedoresDocs = await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db);
+    const proveedoresDocs = await fetchDocsInBatches(proveedorIds, "proveedores", documentId(), db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'proveedores', operation: 'list' }));
+        throw e;
+    });
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetallePago", "reciboId", db);
+    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetallePago", "reciboId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetallePago', operation: 'list' }));
+        throw e;
+    });
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -396,7 +461,10 @@ async function contabilizarPagos(company: Company, db: Firestore, fechaHasta: Da
         detallesMap.get(data.reciboId)!.push(data);
     });
     
-    const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionPago", "pagoId", db);
+    const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionPago", "pagoId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'RetencionPago', operation: 'list' }));
+        throw e;
+    });
     const retencionesPorPagoMap = new Map<string, any[]>();
     retencionesDocs.forEach(d => {
         const data = d.data();
@@ -482,7 +550,10 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
         collection(db, "ReciboCobranza"), 
         where("contabilizado", "==", false)
     );
-    const snap = await getDocs(q);
+    const snap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ReciboCobranza', operation: 'list' }));
+        throw e;
+    });
     const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
@@ -494,10 +565,16 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
     let currentNumero = startNumero;
 
     const clienteIds = [...new Set(recibos.map(r => r.data().clienteId))];
-    const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db) : [];
+    const clientesDocs = clienteIds.length > 0 ? await fetchDocsInBatches(clienteIds, "clientes", documentId(), db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'clientes', operation: 'list' }));
+        throw e;
+    }) : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleCobranza", "cobranzaId", db);
+    const detallesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "DetalleCobranza", "cobranzaId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleCobranza', operation: 'list' }));
+        throw e;
+    });
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -505,7 +582,10 @@ async function contabilizarCobranzas(company: Company, db: Firestore, fechaHasta
         detallesMap.get(data.cobranzaId)!.push(data);
     });
     
-    const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId", db);
+    const retencionesDocs = await fetchDocsInBatches(recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'RetencionesCobranza', operation: 'list' }));
+        throw e;
+    });
     const retencionesPorCobranzaMap = new Map<string, any[]>();
     retencionesDocs.forEach(d => {
         const data = d.data();
@@ -589,7 +669,10 @@ async function contabilizarTransacciones(company: Company, db: Firestore, fechaH
         collection(db, "ReciboTransaccion"), 
         where("contabilizado", "==", false)
     );
-    const snap = await getDocs(q);
+    const snap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ReciboTransaccion', operation: 'list' }));
+        throw e;
+    });
     const transacciones = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
@@ -598,7 +681,10 @@ async function contabilizarTransacciones(company: Company, db: Firestore, fechaH
     const mediosMap = await getMediosMap(db);
     let currentNumero = startNumero;
     
-    const detallesDocs = await fetchDocsInBatches(transacciones.map(t => t.id), "DetalleTransaccion", "transaccionId", db);
+    const detallesDocs = await fetchDocsInBatches(transacciones.map(t => t.id), "DetalleTransaccion", "transaccionId", db).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleTransaccion', operation: 'list' }));
+        throw e;
+    });
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -657,7 +743,10 @@ async function contabilizarOP(company: Company, db: Firestore, fechaHasta: Date,
         collection(db, "MovimientoCostoOP"), 
         where("contabilizado", "==", false)
     );
-    const snap = await getDocs(q);
+    const snap = await getDocs(q).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'MovimientoCostoOP', operation: 'list' }));
+        throw e;
+    });
     const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
@@ -799,7 +888,10 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
         where("tipo", "==", tipoAsiento),
         where("periodo", "==", periodo)
     );
-    const asientosSnap = await getDocs(qAsientos);
+    const asientosSnap = await getDocs(qAsientos).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteContable', operation: 'list' }));
+        throw e;
+    });
 
     if (asientosSnap.empty) {
         return { message: `No se encontraron asientos para revertir en la sección "${seccion}" para el período ${periodo}.`, count: 0 };
@@ -836,7 +928,10 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
     // Mark original documents as not 'contabilizado'
     for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
         if (ids.length > 0) {
-            const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db);
+            const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db).catch(e => {
+                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: collectionName, operation: 'list' }));
+                throw e;
+            });
             originDocs.forEach(doc => {
                 batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
             });
@@ -846,7 +941,10 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
     // Delete all DetalleAsiento documents
     const asientosIds = asientosSnap.docs.map(d => d.id);
     if (asientosIds.length > 0) {
-        const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
+        const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db).catch(e => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleAsiento', operation: 'list' }));
+            throw e;
+        });
         detallesDocs.forEach(doc => {
             batch.delete(doc.ref);
         });
@@ -872,7 +970,10 @@ export async function revertirTodaContabilizacion(companyId: string) {
         collection(db, "ComprobanteContable"),
         where("numero", ">=", 1000)
     );
-    const asientosSnap = await getDocs(qAsientos);
+    const asientosSnap = await getDocs(qAsientos).catch(e => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ComprobanteContable', operation: 'list' }));
+        throw e;
+    });
 
     if (asientosSnap.empty) {
         return { message: `No se encontraron asientos automáticos (N° >= 1000) para revertir.`, count: 0 };
@@ -907,7 +1008,10 @@ export async function revertirTodaContabilizacion(companyId: string) {
 
     for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
          if (ids.length > 0) {
-            const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db);
+            const originDocs = await fetchDocsInBatches(ids, collectionName, documentId(), db).catch(e => {
+                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: collectionName, operation: 'list' }));
+                throw e;
+            });
             originDocs.forEach(doc => {
                 batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
             });
@@ -916,7 +1020,10 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
     const asientosIds = asientosSnap.docs.map(d => d.id);
     if (asientosIds.length > 0) {
-        const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db);
+        const detallesDocs = await fetchDocsInBatches(asientosIds, "DetalleAsiento", "comprobanteContableId", db).catch(e => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'DetalleAsiento', operation: 'list' }));
+            throw e;
+        });
         detallesDocs.forEach(doc => {
             batch.delete(doc.ref);
         });
@@ -939,3 +1046,4 @@ export async function revertirTodaContabilizacion(companyId: string) {
     
 
     
+
