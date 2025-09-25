@@ -81,7 +81,7 @@ export function SignupForm() {
       await createUserWithEmailAndPassword(auth, values.email, values.password);
       toast({
         title: "Cuenta Creada",
-        description: "Te has registrado con éxito. ¡Bienvenido!",
+        description: `Te has registrado con éxito para ${company.name}. ¡Bienvenido!`,
       });
       router.refresh();
       router.push("/dashboard");
@@ -89,7 +89,7 @@ export function SignupForm() {
       console.error("Signup error:", error);
        let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
       if (error.code === "auth/email-already-in-use") {
-        errorMessage = "Este correo electrónico ya está registrado. Por favor, inicia sesión.";
+        errorMessage = `Este correo electrónico ya está registrado para ${company.name}. Por favor, inicia sesión.`;
       }
       toast({
         title: "Registro Fallido",
@@ -105,7 +105,7 @@ export function SignupForm() {
     <Card>
       <CardHeader>
         <CardTitle>Crear una Cuenta para {company?.name}</CardTitle>
-        <CardDescription>Ingresa tu correo electrónico y contraseña para comenzar.</CardDescription>
+        <CardDescription>Ingresa tu correo electrónico y contraseña para comenzar. Cada empresa tiene su propio sistema de usuarios.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -155,7 +155,7 @@ export function SignupForm() {
               Registrarse
             </Button>
             <p className="text-sm text-muted-foreground">
-              ¿Ya tienes una cuenta?{" "}
+              ¿Ya tienes una cuenta para {company?.name}?{" "}
               <Link href="/login" className="text-primary hover:underline">
                 Iniciar Sesión
               </Link>
