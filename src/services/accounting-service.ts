@@ -865,15 +865,17 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
     }
 
     if (totalContabilizado > 0) {
-        await mainBatch.commit().catch(async (serverError) => {
-            const permissionError = new FirestorePermissionError({
+        try {
+            await mainBatch.commit();
+        } catch (serverError) {
+             const permissionError = new FirestorePermissionError({
                 path: `batch write for accounting`,
                 operation: 'write',
                 requestResourceData: { section: seccion, period: periodo },
             } satisfies SecurityRuleContext);
             errorEmitter.emit('permission-error', permissionError);
-            throw serverError;
-        });
+            throw serverError; // Re-throw to be handled by the client-side caller
+        }
         message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
     } else if (allErrors.length === 0) {
         message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
