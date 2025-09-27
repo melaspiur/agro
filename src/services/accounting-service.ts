@@ -1,7 +1,6 @@
 
 'use server';
 
-import { initializeApp, getApps, deleteApp, App, cert } from 'firebase-admin/app';
 import * as adminFirestore from 'firebase-admin/firestore';
 import { parse, lastDayOfMonth, format, isWithinInterval } from 'date-fns';
 
@@ -11,21 +10,14 @@ import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 import { errorEmitter } from '@/lib/error-emitter';
 import { FirestorePermissionError } from '@/lib/errors';
-
-let adminApp: App | null = null;
-let adminDb: adminFirestore.Firestore | null = null;
+import { getApps, initializeApp } from 'firebase-admin/app';
 
 // Simplified Admin SDK Initialization
-function initializeAdmin() {
+function getAdminDb(): adminFirestore.Firestore {
     if (getApps().length === 0) {
-        // In a deployed Google Cloud environment (like App Hosting),
-        // initializeApp() automatically uses the service account credentials.
-        adminApp = initializeApp();
-    } else {
-        adminApp = getApps()[0];
+        initializeApp();
     }
-    adminDb = adminFirestore.getFirestore(adminApp);
-    return { app: adminApp, db: adminDb };
+    return adminFirestore.getFirestore();
 }
 
 
@@ -716,7 +708,7 @@ async function contabilizarOP(db: adminFirestore.Firestore, fechaHasta: Date, ba
 
 export async function contabilizarSeccion(seccion: Seccion, periodo: string, companyId: string) {
     try {
-        const { db } = initializeAdmin();
+        const db = getAdminDb();
         
         const [mes, anio] = periodo.split('/');
         const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
@@ -780,7 +772,7 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
 
 export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: string, companyId: string) {
-    const { db } = initializeAdmin();
+    const db = getAdminDb();
 
     const tipoAsientoMap = {
         compras: 'Compra',
@@ -855,7 +847,7 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 }
 
 export async function revertirTodaContabilizacion(companyId: string) {
-    const { db } = initializeAdmin();
+    const db = getAdminDb();
 
     const qAsientos = db.collection("ComprobanteContable")
         .where("numero", ">=", 1000);
