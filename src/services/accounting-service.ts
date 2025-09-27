@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { initializeApp } from 'firebase/app';
@@ -1055,3 +1054,5 @@ export async function revertirTodaContabilizacion(companyId: string) {
 
     return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
 }
+
+    
