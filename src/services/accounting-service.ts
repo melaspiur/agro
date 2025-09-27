@@ -1,7 +1,7 @@
 
 'use server';
 
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, deleteApp } from 'firebase/admin/app';
 import { getFirestore, collection, getDocs, query, where, Timestamp, writeBatch, doc, getDoc, orderBy, limit, documentId, WriteBatch, Firestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth, format } from 'date-fns';
 import { fetchDocsInBatches } from '@/lib/utils';
@@ -13,6 +13,7 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 import { getFirebaseInstances } from '@/lib/firebase';
 import { errorEmitter } from '@/lib/error-emitter';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/lib/errors';
+import { credential } from 'firebase-admin';
 
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
