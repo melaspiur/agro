@@ -1,49 +1,33 @@
 
 'use server';
 
-import { initializeApp, getApps, deleteApp, App } from 'firebase-admin/app';
-import * as admin from 'firebase-admin';
+import { initializeApp, getApps, deleteApp, App, cert } from 'firebase-admin/app';
 import * as adminFirestore from 'firebase-admin/firestore';
 import { parse, lastDayOfMonth, format, isWithinInterval } from 'date-fns';
 
-import { fetchDocsInBatches as clientFetchDocsInBatches } from '@/lib/utils';
 import type { Company } from '@/lib/company-config';
-import { COMPANY_CATALOG_CONFIG } from '@/lib/company-config';
 import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
-import { getFirebaseInstances } from '@/lib/firebase';
 import { errorEmitter } from '@/lib/error-emitter';
-import { FirestorePermissionError, type SecurityRuleContext } from '@/lib/errors';
+import { FirestorePermissionError } from '@/lib/errors';
 
 let adminApp: App | null = null;
 let adminDb: adminFirestore.Firestore | null = null;
 
-async function initializeAdmin(companyId: string) {
-    if (adminApp && adminApp.name === companyId) {
-        return { app: adminApp, db: adminDb! };
+// Simplified Admin SDK Initialization
+function initializeAdmin() {
+    if (getApps().length === 0) {
+        // In a deployed Google Cloud environment (like App Hosting),
+        // initializeApp() automatically uses the service account credentials.
+        adminApp = initializeApp();
+    } else {
+        adminApp = getApps()[0];
     }
-
-    if (adminApp) {
-        await deleteApp(adminApp);
-        adminApp = null;
-        adminDb = null;
-    }
-    
-    // This part requires careful handling of credentials for server-side initialization
-    // For now, let's assume default application credentials are set up in the environment
-    const app = getApps().find(app => app.name === companyId) || initializeApp({
-        // If you have service account credentials, you would configure them here:
-        // credential: admin.credential.cert(...)
-    }, companyId);
-
-    const db = adminFirestore.getFirestore(app);
-
-    adminApp = app;
-    adminDb = db;
-    
-    return { app, db };
+    adminDb = adminFirestore.getFirestore(adminApp);
+    return { app: adminApp, db: adminDb };
 }
+
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 type ErrorInfo = { comprobanteOrigen: string; numero: string | number; motivo: string; };
@@ -732,7 +716,7 @@ async function contabilizarOP(db: adminFirestore.Firestore, fechaHasta: Date, ba
 
 export async function contabilizarSeccion(seccion: Seccion, periodo: string, companyId: string) {
     try {
-        const { db } = await initializeAdmin(companyId);
+        const { db } = initializeAdmin();
         
         const [mes, anio] = periodo.split('/');
         const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
@@ -796,7 +780,7 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
 
 
 export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: string, companyId: string) {
-    const { db } = await initializeAdmin(companyId);
+    const { db } = initializeAdmin();
 
     const tipoAsientoMap = {
         compras: 'Compra',
@@ -871,7 +855,7 @@ export async function revertirContabilizacionSeccion(seccion: Seccion, periodo: 
 }
 
 export async function revertirTodaContabilizacion(companyId: string) {
-    const { db } = await initializeAdmin(companyId);
+    const { db } = initializeAdmin();
 
     const qAsientos = db.collection("ComprobanteContable")
         .where("numero", ">=", 1000);
