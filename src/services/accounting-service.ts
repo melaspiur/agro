@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { initializeApp } from 'firebase/app';
@@ -805,40 +806,35 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         company = await getCompanyConfigById(companyId);
         const instances = getFirebaseInstances(company);
         db = instances.db;
-    } catch (e: any) {
-        console.error("Failed to get company config or Firebase instances:", e.message);
-        throw new Error("Error de configuración inicial: " + e.message);
-    }
-    
-    const [mes, anio] = periodo.split('/');
-    const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
 
-    let totalContabilizado = 0;
-    let nextNumero = await getNextAsientoNumero(db);
-    const mainBatch = writeBatch(db);
-    const allErrors: ErrorInfo[] = [];
+        const [mes, anio] = periodo.split('/');
+        const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
 
-    const processSection = async (
-        sec: Seccion,
-        contabilizarFn: (company: Company, db: Firestore, filter: string | Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>,
-        filter: string | Date
-    ) => {
-        const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
-        totalContabilizado += result.count;
-        nextNumero = result.nextNumero;
-        allErrors.push(...result.errors);
-    };
-    
-    const sectionMap = {
-        'compras': { fn: contabilizarCompras, filter: periodo },
-        'ventas': { fn: contabilizarVentas, filter: periodo },
-        'pagos': { fn: contabilizarPagos, filter: fechaHasta },
-        'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta },
-        'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta },
-        'op': { fn: contabilizarOP, filter: fechaHasta }
-    };
-    
-    try {
+        let totalContabilizado = 0;
+        let nextNumero = await getNextAsientoNumero(db);
+        const mainBatch = writeBatch(db);
+        const allErrors: ErrorInfo[] = [];
+
+        const processSection = async (
+            sec: Seccion,
+            contabilizarFn: (company: Company, db: Firestore, filter: string | Date, b: WriteBatch, num: number) => Promise<ContabilizacionResult>,
+            filter: string | Date
+        ) => {
+            const result = await contabilizarFn(company, db, filter, mainBatch, nextNumero);
+            totalContabilizado += result.count;
+            nextNumero = result.nextNumero;
+            allErrors.push(...result.errors);
+        };
+        
+        const sectionMap = {
+            'compras': { fn: contabilizarCompras, filter: periodo },
+            'ventas': { fn: contabilizarVentas, filter: periodo },
+            'pagos': { fn: contabilizarPagos, filter: fechaHasta },
+            'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta },
+            'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta },
+            'op': { fn: contabilizarOP, filter: fechaHasta }
+        };
+        
         if (seccion === 'todas') {
             for (const secKey of Object.keys(sectionMap)) {
                 const { fn, filter } = sectionMap[secKey as keyof typeof sectionMap];
@@ -848,36 +844,40 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
             const { fn, filter } = sectionMap[seccion];
             await processSection(seccion, fn, filter);
         }
-    } catch (e: any) {
-        console.error(e);
-        throw e; // Re-throw to be caught by the client
-    }
-    
-    let message = '';
+        
+        let message = '';
 
-    if (allErrors.length > 0) {
-        const errorDetails = allErrors.map(e => `Comprobante ${e.comprobanteOrigen} N° ${e.numero}: ${e.motivo}`).join('; ');
-        message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}. `;
-    }
-
-    if (totalContabilizado > 0) {
-        try {
-            await mainBatch.commit();
-        } catch (serverError) {
-             const permissionError = new FirestorePermissionError({
-                path: `batch write for accounting`,
-                operation: 'write',
-                requestResourceData: { section: seccion, period: periodo },
-            } satisfies SecurityRuleContext);
-            errorEmitter.emit('permission-error', permissionError);
-            throw serverError; // Re-throw to be handled by the client-side caller
+        if (allErrors.length > 0) {
+            const errorDetails = allErrors.map(e => `Comprobante ${e.comprobanteOrigen} N° ${e.numero}: ${e.motivo}`).join('; ');
+            message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}. `;
         }
-        message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
-    } else if (allErrors.length === 0) {
-        message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
-    }
 
-    return { message, count: totalContabilizado, errors: allErrors };
+        if (totalContabilizado > 0) {
+            await mainBatch.commit().catch(async (serverError) => {
+                const permissionError = new FirestorePermissionError({
+                    path: `batch write for accounting`,
+                    operation: 'write',
+                    requestResourceData: { section: seccion, period: periodo },
+                } satisfies SecurityRuleContext);
+                errorEmitter.emit('permission-error', permissionError);
+                throw serverError;
+            });
+            message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
+        } else if (allErrors.length === 0) {
+            message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
+        }
+
+        return { message, count: totalContabilizado, errors: allErrors };
+
+    } catch (e: any) {
+        const genericErrorContext: SecurityRuleContext = {
+            path: 'accounting-service',
+            operation: 'write', 
+            requestResourceData: { section: seccion, period: periodo, companyId: companyId }
+        };
+        errorEmitter.emit('permission-error', new FirestorePermissionError(genericErrorContext));
+        throw e;
+    }
 }
 
 
@@ -1055,4 +1055,3 @@ export async function revertirTodaContabilizacion(companyId: string) {
 
     return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
 }
-
