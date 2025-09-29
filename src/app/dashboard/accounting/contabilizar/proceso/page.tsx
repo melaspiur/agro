@@ -57,7 +57,7 @@ export default function ContabilizarProcesoPage() {
         setLoading(true);
         setLastResult(null);
         try {
-            const result = await contabilizarSeccion(data.seccion as any, data.periodo, company.id);
+            const result = await contabilizarSeccion(data.seccion as any, data.periodo);
             setLastResult(result);
             toast({
                 title: result.count > 0 ? "Proceso Completado" : "Nada para Procesar",
