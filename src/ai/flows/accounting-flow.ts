@@ -8,7 +8,7 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { 
     getFirestore, collection, getDocs, query, where, Timestamp, 
-    writeBatch, doc, orderBy, limit, documentId, FieldPath 
+    writeBatch, doc, orderBy, limit, documentId, getDoc, FieldPath
 } from 'firebase/firestore';
 import { parse, lastDayOfMonth, format, isWithinInterval } from 'date-fns';
 
@@ -21,10 +21,8 @@ import { getFirebaseInstances } from '@/lib/firebase'; // Using client SDK helpe
 // Helper to get client-side DB instance
 function getDb(companyId: string) {
     // This now relies on the client SDK's instance management via getFirebaseInstances
-    // Assuming a 'company' object can be constructed or retrieved for this.
-    // This part is tricky as we don't have the full company object.
-    // For now, we'll assume getFirebaseInstances can work with a partial object.
-    // A better implementation would be to pass the full Company object or config.
+    // This is a temporary stand-in for the full company object, which isn't available
+    // in this server context. `getFirebaseInstances` is designed to handle this.
     const tempCompany: Company = {
         id: companyId,
         name: '',
