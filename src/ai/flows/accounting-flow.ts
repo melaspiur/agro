@@ -19,12 +19,17 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 const dbInstances = new Map<string, ReturnType<typeof getFirestore>>();
 
 function getDb(company: Company) {
+    // If a db instance for this company is already cached, return it.
+    if (dbInstances.has(company.id)) {
+        return dbInstances.get(company.id)!;
+    }
+
     const appName = `client-${company.id}`;
-    
+    let app: FirebaseApp;
+
     // Check if an app with this name has already been initialized.
     const existingApp = getApps().find(app => app.name === appName);
     
-    let app: FirebaseApp;
     if (existingApp) {
         app = existingApp;
     } else {
@@ -32,8 +37,11 @@ function getDb(company: Company) {
         app = initializeApp(company.config, appName);
     }
     
-    // Get the Firestore service for this specific app instance.
-    return getFirestore(app);
+    // Get the Firestore service for this specific app instance and cache it.
+    const db = getFirestore(app);
+    dbInstances.set(company.id, db);
+    
+    return db;
 }
 
 
