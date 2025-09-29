@@ -1,10 +1,10 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Regla para acceso desde el cliente (navegador web)
-    // Permite la lectura y escritura a cualquier usuario que haya iniciado sesión.
     match /{document=**} {
+      // Allow read/write access to all documents for any authenticated user
+      // This is a temporary rule to unblock server-side processes and should be
+      // refined with more granular security for production.
       allow read, write: if request.auth != null;
     }
   }

@@ -7,13 +7,16 @@ import { Company } from '@/lib/company-config';
 export type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 
 export async function contabilizarSeccion(seccion: Seccion, periodo: string, company: Company) {
-    return await contabilizarSeccionFlow({ seccion, periodo, companyId: company.id });
+    // Pass the entire company object, which includes the config
+    return await contabilizarSeccionFlow({ seccion, periodo, company });
 }
 
 export async function revertirContabilizacionSeccion(seccion: string, periodo: string, company: Company) {
-    return await revertirContabilizacionSeccionFlow({ seccion, periodo, companyId: company.id });
+    // Pass the entire company object
+    return await revertirContabilizacionSeccionFlow({ seccion, periodo, company });
 }
 
 export async function revertirTodaContabilizacion(company: Company) {
-    return await revertirTodaContabilizacionFlow({ companyId: company.id });
+    // Pass the entire company object
+    return await revertirTodaContabilizacionFlow({ company });
 }

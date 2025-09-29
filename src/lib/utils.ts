@@ -1,7 +1,7 @@
 
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { collection, query, where, getDocs, documentId, DocumentData, QueryDocumentSnapshot, Firestore } from "firebase/firestore";
+import { collection, query, where, getDocs, documentId, DocumentData, QueryDocumentSnapshot, Firestore } from "firebase/firestore/lite";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
