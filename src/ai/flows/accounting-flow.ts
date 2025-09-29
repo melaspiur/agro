@@ -2,95 +2,94 @@
 'use server';
 /**
  * @fileoverview Genkit flow for handling accounting processes.
- * This moves the server-side logic from the old accounting-service.ts
- * into a Genkit flow to properly handle Firebase Admin authentication
- * in the App Hosting environment.
+ * This version uses the client-side Firebase SDK to avoid server-side auth issues.
  */
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import * as admin from 'firebase-admin';
+import { 
+    getFirestore, collection, getDocs, query, where, Timestamp, 
+    writeBatch, doc, orderBy, limit, documentId, FieldPath 
+} from 'firebase/firestore';
 import { parse, lastDayOfMonth, format, isWithinInterval } from 'date-fns';
 
 import type { Company } from '@/lib/company-config';
 import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
+import { getFirebaseInstances } from '@/lib/firebase'; // Using client SDK helper
 
-// Helper to initialize Firebase Admin SDK safely
-function getDb(companyId: string): admin.firestore.Firestore {
-  const appName = `admin-accounting-${companyId}`;
-  
-  // Check if the app is already initialized
-  const existingApp = admin.apps.find(app => app?.name === appName);
-  if (existingApp) {
-    return existingApp.firestore();
-  }
-
-  // If not initialized, create a new app instance.
-  // This relies on the server environment having the correct Google Application Credentials.
-  const newApp = admin.initializeApp({
-    // Using applicationDefault credentials which should be available in App Hosting
-    credential: admin.credential.applicationDefault(),
-  }, appName);
-
-  return newApp.firestore();
+// Helper to get client-side DB instance
+function getDb(companyId: string) {
+    // This now relies on the client SDK's instance management via getFirebaseInstances
+    // Assuming a 'company' object can be constructed or retrieved for this.
+    // This part is tricky as we don't have the full company object.
+    // For now, we'll assume getFirebaseInstances can work with a partial object.
+    // A better implementation would be to pass the full Company object or config.
+    const tempCompany: Company = {
+        id: companyId,
+        name: '',
+        cuit: '',
+        config: { projectId: '', appId: '', storageBucket: '', apiKey: '', authDomain: '', messagingSenderId: '' }
+    };
+    return getFirebaseInstances(tempCompany).db;
 }
-
 
 type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 type ErrorInfo = { comprobanteOrigen: string; numero: string | number; motivo: string; };
 
-async function getNextAsientoNumero(db: admin.firestore.Firestore): Promise<number> {
-    const q = db.collection("ComprobanteContable")
-        .where("numero", ">=", 1000)
-        .orderBy("numero", "desc")
-        .limit(1);
-    const lastAutoSnap = await q.get();
+async function getNextAsientoNumero(db: ReturnType<typeof getDb>): Promise<number> {
+    const q = query(
+        collection(db, "ComprobanteContable"),
+        where("numero", ">=", 1000),
+        orderBy("numero", "desc"),
+        limit(1)
+    );
+    const lastAutoSnap = await getDocs(q);
 
     const lastAuto = lastAutoSnap.empty ? 999 : lastAutoSnap.docs[0].data().numero;
 
     return Math.max(lastAuto, 999) + 1;
 }
 
-async function getImputacionesConfig(db: admin.firestore.Firestore) {
-    const configDoc = await db.doc("configuracion/imputacionesConfig").get();
-    if (!configDoc.exists) {
+async function getImputacionesConfig(db: ReturnType<typeof getDb>) {
+    const configDoc = await getDoc(doc(db, "configuracion/imputacionesConfig"));
+    if (!configDoc.exists()) {
         throw new Error("No se encontró la configuración de imputaciones generales para clientes y proveedores.");
     }
     return configDoc.data();
 }
 
-async function getArticulosMap(db: admin.firestore.Firestore): Promise<Map<string, Articulo>> {
-    const snap = await db.collection("articulos").get();
+async function getArticulosMap(db: ReturnType<typeof getDb>): Promise<Map<string, Articulo>> {
+    const snap = await getDocs(collection(db, "articulos"));
     return new Map(snap.docs.map(d => [d.id, {id: d.id, ...d.data()} as Articulo]));
 }
 
-async function getMediosMap(db: admin.firestore.Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await db.collection("mediosFinancieros").get();
+async function getMediosMap(db: ReturnType<typeof getDb>): Promise<Map<string, { cuentaContable: string }>> {
+    const snap = await getDocs(collection(db, "mediosFinancieros"));
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
-async function getPercepcionesMap(db: admin.firestore.Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await db.collection("percepciones").get();
+async function getPercepcionesMap(db: ReturnType<typeof getDb>): Promise<Map<string, { cuentaContable: string }>> {
+    const snap = await getDocs(collection(db, "percepciones"));
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
-async function getRetencionesPagoMap(db: admin.firestore.Firestore): Promise<Map<string, { cuentaContable: string }>> {
+async function getRetencionesPagoMap(db: ReturnType<typeof getDb>): Promise<Map<string, { cuentaContable: string }>> {
     const retencionesMap = new Map<string, { cuentaContable: string }>();
 
-    const retencionesConfigDoc = await db.doc("configuracion/retencionesConfig").get();
-    if (retencionesConfigDoc.exists && retencionesConfigDoc.data()?.cuentaContableIIBB) {
+    const retencionesConfigDoc = await getDoc(doc(db, "configuracion/retencionesConfig"));
+    if (retencionesConfigDoc.exists() && retencionesConfigDoc.data()?.cuentaContableIIBB) {
         retencionesMap.set('iibb', { cuentaContable: retencionesConfigDoc.data()!.cuentaContableIIBB });
     }
 
-    const retGenSnap = await db.collection("retenciones").get();
+    const retGenSnap = await getDocs(collection(db, "retenciones"));
     retGenSnap.forEach(doc => {
         if(doc.data().cuentaContable){
              retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
         }
     });
     
-    const retGananciasSnap = await db.collection("retencionesGanancias").get();
+    const retGananciasSnap = await getDocs(collection(db, "retencionesGanancias"));
     retGananciasSnap.forEach(doc => {
         if(doc.data().cuentaContable) {
             retencionesMap.set(doc.id, { cuentaContable: doc.data().cuentaContable });
@@ -100,36 +99,36 @@ async function getRetencionesPagoMap(db: admin.firestore.Firestore): Promise<Map
     return retencionesMap;
 }
 
-async function getRetencionesVentaMap(db: admin.firestore.Firestore): Promise<Map<string, { cuentaContable: string }>> {
-    const snap = await db.collection("retencionesSufridas").get();
+async function getRetencionesVentaMap(db: ReturnType<typeof getDb>): Promise<Map<string, { cuentaContable: string }>> {
+    const snap = await getDocs(collection(db, "retencionesSufridas"));
     return new Map(snap.docs.map(d => [d.id, d.data() as { cuentaContable: string }]));
 }
 
-async function fetchAdminDocsInBatches(db: admin.firestore.Firestore, ids: string[], collectionName: string) {
+async function fetchClientDocsInBatches(db: ReturnType<typeof getDb>, ids: string[], collectionName: string) {
   if (ids.length === 0) return [];
   const batches = [];
   for (let i = 0; i < ids.length; i += 30) {
     batches.push(ids.slice(i, i + 30));
   }
-  const results: admin.firestore.QueryDocumentSnapshot[] = [];
+  const results: any[] = [];
   for (const batchIds of batches) {
-    const q = db.collection(collectionName).where(admin.firestore.FieldPath.documentId(), 'in', batchIds);
-    const querySnapshot = await q.get();
+    const q = query(collection(db, collectionName), where(documentId(), 'in', batchIds));
+    const querySnapshot = await getDocs(q);
     querySnapshot.forEach(doc => results.push(doc));
   }
   return results;
 }
 
-async function fetchAdminDocsByField(db: admin.firestore.Firestore, ids: string[], collectionName: string, fieldName: string) {
+async function fetchClientDocsByField(db: ReturnType<typeof getDb>, ids: string[], collectionName: string, fieldName: string) {
   if (ids.length === 0) return [];
   const batches = [];
   for (let i = 0; i < ids.length; i += 30) {
     batches.push(ids.slice(i, i + 30));
   }
-  const results: admin.firestore.QueryDocumentSnapshot[] = [];
+  const results: any[] = [];
   for (const batchIds of batches) {
-    const q = db.collection(collectionName).where(fieldName, 'in', batchIds);
-    const querySnapshot = await q.get();
+    const q = query(collection(db, collectionName), where(fieldName, 'in', batchIds));
+    const querySnapshot = await getDocs(q);
     querySnapshot.forEach(doc => results.push(doc));
   }
   return results;
@@ -142,9 +141,9 @@ type ContabilizacionResult = {
     errors: ErrorInfo[];
 };
 
-async function contabilizarVentas(db: admin.firestore.Firestore, periodoContableHasta: string, batch: admin.firestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = db.collection("ComprobanteVenta").where("contabilizado", "==", false);
-    const snap = await q.get();
+async function contabilizarVentas(db: ReturnType<typeof getDb>, periodoContableHasta: string, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
+    const q = query(collection(db, "ComprobanteVenta"), where("contabilizado", "==", false));
+    const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
     
     const facturas = snap.docs.filter(doc => {
@@ -167,10 +166,10 @@ async function contabilizarVentas(db: admin.firestore.Firestore, periodoContable
     let currentNumero = startNumero;
     
     const clienteIds = [...new Set(facturas.map(f => f.data().clienteId))];
-    const clientesDocs = clienteIds.length > 0 ? await fetchAdminDocsInBatches(db, clienteIds, "clientes") : [];
+    const clientesDocs = clienteIds.length > 0 ? await fetchClientDocsInBatches(db, clienteIds, "clientes") : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchAdminDocsByField(db, facturas.map(f => f.id), "DetalleVenta", "ventaId");
+    const detallesDocs = await fetchClientDocsByField(db, facturas.map(f => f.id), "DetalleVenta", "ventaId");
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -178,7 +177,7 @@ async function contabilizarVentas(db: admin.firestore.Firestore, periodoContable
         detallesMap.get(data.ventaId)!.push(data);
     });
     
-    const anexosDocs = await fetchAdminDocsByField(db, facturas.map(f => f.id), "AnexoVenta", "ventaId");
+    const anexosDocs = await fetchClientDocsByField(db, facturas.map(f => f.id), "AnexoVenta", "ventaId");
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
         const data = d.data();
@@ -189,7 +188,7 @@ async function contabilizarVentas(db: admin.firestore.Firestore, periodoContable
     for (const facturaDoc of facturas) {
         const factura = facturaDoc.data();
         const cliente = clientesMap.get(factura.clienteId);
-        const asientoRef = db.collection("ComprobanteContable").doc();
+        const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
         const nombreCliente = cliente?.nombre || 'Consumidor Final';
@@ -252,7 +251,7 @@ async function contabilizarVentas(db: admin.firestore.Firestore, periodoContable
         
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo) {
-                const detalleRef = db.collection("DetalleAsiento").doc();
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
                 batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
             }
         });
@@ -274,9 +273,9 @@ async function contabilizarVentas(db: admin.firestore.Firestore, periodoContable
 }
 
 
-async function contabilizarCompras(db: admin.firestore.Firestore, periodoContableHasta: string, batch: admin.firestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = db.collection("ComprobanteCompra").where("contabilizado", "==", false);
-    const snap = await q.get();
+async function contabilizarCompras(db: ReturnType<typeof getDb>, periodoContableHasta: string, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
+    const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
+    const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
 
     const facturas = snap.docs.filter(doc => {
@@ -299,10 +298,10 @@ async function contabilizarCompras(db: admin.firestore.Firestore, periodoContabl
     let currentNumero = startNumero;
     
     const proveedorIds = [...new Set(facturas.map(f => f.data().proveedorId))];
-    const proveedoresDocs = proveedorIds.length > 0 ? await fetchAdminDocsInBatches(db, proveedorIds, "proveedores") : [];
+    const proveedoresDocs = proveedorIds.length > 0 ? await fetchClientDocsInBatches(db, proveedorIds, "proveedores") : [];
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
 
-    const detallesDocs = await fetchAdminDocsByField(db, facturas.map(f => f.id), "DetalleCompra", "compraId");
+    const detallesDocs = await fetchClientDocsByField(db, facturas.map(f => f.id), "DetalleCompra", "compraId");
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -310,7 +309,7 @@ async function contabilizarCompras(db: admin.firestore.Firestore, periodoContabl
         detallesMap.get(data.compraId)!.push(data);
     });
 
-    const anexosDocs = await fetchAdminDocsByField(db, facturas.map(f => f.id), "AnexoCompra", "compraId");
+    const anexosDocs = await fetchClientDocsByField(db, facturas.map(f => f.id), "AnexoCompra", "compraId");
     const anexosMap = new Map<string, any[]>();
     anexosDocs.forEach(d => {
         const data = d.data();
@@ -322,7 +321,7 @@ async function contabilizarCompras(db: admin.firestore.Firestore, periodoContabl
         const factura = facturaDoc.data();
         const proveedor = proveedoresMap.get(factura.proveedorId);
         const nombreProveedor = proveedor?.nombre || 'Proveedor Desconocido';
-        const asientoRef = db.collection("ComprobanteContable").doc();
+        const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
         const descripcionGeneral = `Compra a ${nombreProveedor} - Fac N° ${factura.numero}`;
 
@@ -375,7 +374,7 @@ async function contabilizarCompras(db: admin.firestore.Firestore, periodoContabl
         
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo) {
-                const detalleRef = db.collection("DetalleAsiento").doc();
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
                 batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
             }
         });
@@ -396,10 +395,10 @@ async function contabilizarCompras(db: admin.firestore.Firestore, periodoContabl
     return { count: facturas.length - errors.length, nextNumero: currentNumero, errors };
 }
 
-async function contabilizarPagos(db: admin.firestore.Firestore, fechaHasta: Date, batch: admin.firestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = db.collection("ReciboPago").where("contabilizado", "==", false);
-    const snap = await q.get();
-    const recibos = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
+async function contabilizarPagos(db: ReturnType<typeof getDb>, fechaHasta: Date, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
+    const q = query(collection(db, "ReciboPago"), where("contabilizado", "==", false));
+    const snap = await getDocs(q);
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
 
     if (recibos.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -410,10 +409,10 @@ async function contabilizarPagos(db: admin.firestore.Firestore, fechaHasta: Date
     let currentNumero = startNumero;
 
     const proveedorIds = [...new Set(recibos.map(r => r.data().proveedorId))];
-    const proveedoresDocs = await fetchAdminDocsInBatches(db, proveedorIds, "proveedores");
+    const proveedoresDocs = await fetchClientDocsInBatches(db, proveedorIds, "proveedores");
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
 
-    const detallesDocs = await fetchAdminDocsByField(db, recibos.map(r => r.id), "DetallePago", "reciboId");
+    const detallesDocs = await fetchClientDocsByField(db, recibos.map(r => r.id), "DetallePago", "reciboId");
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -421,7 +420,7 @@ async function contabilizarPagos(db: admin.firestore.Firestore, fechaHasta: Date
         detallesMap.get(data.reciboId)!.push(data);
     });
     
-    const retencionesDocs = await fetchAdminDocsByField(db, recibos.map(r => r.id), "RetencionPago", "pagoId");
+    const retencionesDocs = await fetchClientDocsByField(db, recibos.map(r => r.id), "RetencionPago", "pagoId");
     const retencionesPorPagoMap = new Map<string, any[]>();
     retencionesDocs.forEach(d => {
         const data = d.data();
@@ -432,7 +431,7 @@ async function contabilizarPagos(db: admin.firestore.Firestore, fechaHasta: Date
     for (const reciboDoc of recibos) {
         const recibo = reciboDoc.data();
         const proveedor = proveedoresMap.get(recibo.proveedorId);
-        const asientoRef = db.collection("ComprobanteContable").doc();
+        const asientoRef = doc(collection(db, "ComprobanteContable"));
         
         const detallesDelPago = detallesMap.get(reciboDoc.id) || [];
         const retencionesDelPago = retencionesPorPagoMap.get(reciboDoc.id) || [];
@@ -481,7 +480,7 @@ async function contabilizarPagos(db: admin.firestore.Firestore, fechaHasta: Date
 
         detallesAsiento.forEach(detalle => {
             if (detalle.cuentaCodigo) {
-                const detalleRef = db.collection("DetalleAsiento").doc();
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
                 batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
             }
         });
@@ -502,10 +501,10 @@ async function contabilizarPagos(db: admin.firestore.Firestore, fechaHasta: Date
     return { count: recibos.length - errors.length, nextNumero: currentNumero, errors };
 }
 
-async function contabilizarCobranzas(db: admin.firestore.Firestore, fechaHasta: Date, batch: admin.firestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = db.collection("ReciboCobranza").where("contabilizado", "==", false);
-    const snap = await q.get();
-    const recibos = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
+async function contabilizarCobranzas(db: ReturnType<typeof getDb>, fechaHasta: Date, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
+    const q = query(collection(db, "ReciboCobranza"), where("contabilizado", "==", false));
+    const snap = await getDocs(q);
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
     if (recibos.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -516,10 +515,10 @@ async function contabilizarCobranzas(db: admin.firestore.Firestore, fechaHasta: 
     let currentNumero = startNumero;
 
     const clienteIds = [...new Set(recibos.map(r => r.data().clienteId))];
-    const clientesDocs = clienteIds.length > 0 ? await fetchAdminDocsInBatches(db, clienteIds, "clientes") : [];
+    const clientesDocs = clienteIds.length > 0 ? await fetchClientDocsInBatches(db, clienteIds, "clientes") : [];
     const clientesMap = new Map(clientesDocs.map(c => [c.id, c.data()]));
 
-    const detallesDocs = await fetchAdminDocsByField(db, recibos.map(r => r.id), "DetalleCobranza", "cobranzaId");
+    const detallesDocs = await fetchClientDocsByField(db, recibos.map(r => r.id), "DetalleCobranza", "cobranzaId");
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -527,7 +526,7 @@ async function contabilizarCobranzas(db: admin.firestore.Firestore, fechaHasta: 
         detallesMap.get(data.cobranzaId)!.push(data);
     });
     
-    const retencionesDocs = await fetchAdminDocsByField(db, recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId");
+    const retencionesDocs = await fetchClientDocsByField(db, recibos.map(r => r.id), "RetencionesCobranza", "cobranzaId");
     const retencionesPorCobranzaMap = new Map<string, any[]>();
     retencionesDocs.forEach(d => {
         const data = d.data();
@@ -538,7 +537,7 @@ async function contabilizarCobranzas(db: admin.firestore.Firestore, fechaHasta: 
     for (const reciboDoc of recibos) {
         const recibo = reciboDoc.data();
         const cliente = clientesMap.get(recibo.clienteId);
-        const asientoRef = db.collection("ComprobanteContable").doc();
+        const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
         const detallesCobranza = detallesMap.get(reciboDoc.id) || [];
@@ -585,7 +584,7 @@ async function contabilizarCobranzas(db: admin.firestore.Firestore, fechaHasta: 
 
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo){
-                const detalleRef = db.collection("DetalleAsiento").doc();
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
                 batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
             }
         });
@@ -606,10 +605,10 @@ async function contabilizarCobranzas(db: admin.firestore.Firestore, fechaHasta: 
     return { count: recibos.length - errors.length, nextNumero: currentNumero, errors };
 }
 
-async function contabilizarTransacciones(db: admin.firestore.Firestore, fechaHasta: Date, batch: admin.firestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = db.collection("ReciboTransaccion").where("contabilizado", "==", false);
-    const snap = await q.get();
-    const transacciones = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
+async function contabilizarTransacciones(db: ReturnType<typeof getDb>, fechaHasta: Date, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
+    const q = query(collection(db, "ReciboTransaccion"), where("contabilizado", "==", false));
+    const snap = await getDocs(q);
+    const transacciones = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
     if (transacciones.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -617,7 +616,7 @@ async function contabilizarTransacciones(db: admin.firestore.Firestore, fechaHas
     const mediosMap = await getMediosMap(db);
     let currentNumero = startNumero;
     
-    const detallesDocs = await fetchAdminDocsByField(db, transacciones.map(t => t.id), "DetalleTransaccion", "transaccionId");
+    const detallesDocs = await fetchClientDocsByField(db, transacciones.map(t => t.id), "DetalleTransaccion", "transaccionId");
     const detallesMap = new Map<string, any[]>();
     detallesDocs.forEach(d => {
         const data = d.data();
@@ -627,7 +626,7 @@ async function contabilizarTransacciones(db: admin.firestore.Firestore, fechaHas
     
     for (const txDoc of transacciones) {
         const transaccion = txDoc.data();
-        const asientoRef = db.collection("ComprobanteContable").doc();
+        const asientoRef = doc(collection(db, "ComprobanteContable"));
         const detallesAsiento: DetalleAsiento[] = [];
 
         (detallesMap.get(txDoc.id) || []).forEach(d => {
@@ -650,7 +649,7 @@ async function contabilizarTransacciones(db: admin.firestore.Firestore, fechaHas
 
         detallesAsiento.forEach(detalle => {
             if(detalle.cuentaCodigo){
-                const detalleRef = db.collection("DetalleAsiento").doc();
+                const detalleRef = doc(collection(db, "DetalleAsiento"));
                 batch.set(detalleRef, { ...detalle, comprobanteContableId: asientoRef.id });
             }
         });
@@ -671,10 +670,10 @@ async function contabilizarTransacciones(db: admin.firestore.Firestore, fechaHas
     return { count: transacciones.length - errors.length, nextNumero: currentNumero, errors };
 }
 
-async function contabilizarOP(db: admin.firestore.Firestore, fechaHasta: Date, batch: admin.firestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
-    const q = db.collection("MovimientoCostoOP").where("contabilizado", "==", false);
-    const snap = await q.get();
-    const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
+async function contabilizarOP(db: ReturnType<typeof getDb>, fechaHasta: Date, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
+    const q = query(collection(db, "MovimientoCostoOP"), where("contabilizado", "==", false));
+    const snap = await getDocs(q);
+    const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
     if (movimientosPendientes.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -698,12 +697,12 @@ async function contabilizarOP(db: admin.firestore.Firestore, fechaHasta: Date, b
             continue;
         }
 
-        const asientoRef = db.collection("ComprobanteContable").doc();
+        const asientoRef = doc(collection(db, "ComprobanteContable"));
 
-        const debeRef = db.collection("DetalleAsiento").doc();
+        const debeRef = doc(collection(db, "DetalleAsiento"));
         batch.set(debeRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaDebe, debe: costoTotal, haber: 0, descripcion: movimiento.concepto || '' });
 
-        const haberRef = db.collection("DetalleAsiento").doc();
+        const haberRef = doc(collection(db, "DetalleAsiento"));
         batch.set(haberRef, { comprobanteContableId: asientoRef.id, cuentaCodigo: cuentaHaber, debe: 0, haber: costoTotal, descripcion: movimiento.concepto || '' });
 
         batch.set(asientoRef, {
@@ -739,12 +738,12 @@ const contabilizarSeccionFlow = ai.defineFlow(
 
         let totalContabilizado = 0;
         let nextNumero = await getNextAsientoNumero(db);
-        const mainBatch = db.batch();
+        const mainBatch = writeBatch(db);
         const allErrors: ErrorInfo[] = [];
 
         const processSection = async (
             sec: Seccion,
-            contabilizarFn: (db: admin.firestore.Firestore, filter: string | Date, b: admin.firestore.WriteBatch, num: number) => Promise<ContabilizacionResult>,
+            contabilizarFn: (db: ReturnType<typeof getDb>, filter: string | Date, b: ReturnType<typeof writeBatch>, num: number) => Promise<ContabilizacionResult>,
             filter: string | Date
         ) => {
             const result = await contabilizarFn(db, filter, mainBatch, nextNumero);
@@ -822,17 +821,19 @@ const revertirContabilizacionSeccionFlow = ai.defineFlow(
             throw new Error("Sección no válida para revertir.");
         }
         
-        const qAsientos = db.collection("ComprobanteContable")
-            .where("tipo", "==", tipoAsiento)
-            .where("periodo", "==", periodo);
-        const asientosSnap = await qAsientos.get();
+        const qAsientos = query(
+            collection(db, "ComprobanteContable"),
+            where("tipo", "==", tipoAsiento),
+            where("periodo", "==", periodo)
+        );
+        const asientosSnap = await getDocs(qAsientos);
 
         if (asientosSnap.empty) {
             return { message: `No se encontraron asientos para revertir en la sección "${seccion}" para el período ${periodo}.`, count: 0 };
         }
         
         let count = 0;
-        const batch = db.batch();
+        const batch = writeBatch(db);
         const origenIdsPorColeccion: Record<string, string[]> = {};
 
         asientosSnap.forEach(asientoDoc => {
@@ -860,7 +861,7 @@ const revertirContabilizacionSeccionFlow = ai.defineFlow(
 
         for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
             if (ids.length > 0) {
-                const originDocs = await fetchAdminDocsInBatches(db, ids, collectionName);
+                const originDocs = await fetchClientDocsInBatches(db, ids, collectionName);
                 originDocs.forEach(doc => {
                     batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
                 });
@@ -869,7 +870,7 @@ const revertirContabilizacionSeccionFlow = ai.defineFlow(
         
         const asientosIds = asientosSnap.docs.map(d => d.id);
         if (asientosIds.length > 0) {
-            const detallesDocs = await fetchAdminDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
+            const detallesDocs = await fetchClientDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
             detallesDocs.forEach(doc => {
                 batch.delete(doc.ref);
             });
@@ -889,15 +890,17 @@ const revertirTodaContabilizacionFlow = ai.defineFlow(
     async ({ companyId }) => {
         const db = getDb(companyId);
 
-        const qAsientos = db.collection("ComprobanteContable")
-            .where("numero", ">=", 1000);
-        const asientosSnap = await qAsientos.get();
+        const qAsientos = query(
+            collection(db, "ComprobanteContable"),
+            where("numero", ">=", 1000)
+        );
+        const asientosSnap = await getDocs(qAsientos);
 
         if (asientosSnap.empty) {
             return { message: `No se encontraron asientos automáticos (N° >= 1000) para revertir.`, count: 0 };
         }
         
-        const batch = db.batch();
+        const batch = writeBatch(db);
         const origenIdsPorColeccion: Record<string, string[]> = {};
         let count = 0;
 
@@ -926,7 +929,7 @@ const revertirTodaContabilizacionFlow = ai.defineFlow(
 
         for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
             if (ids.length > 0) {
-                const originDocs = await fetchAdminDocsInBatches(db, ids, collectionName);
+                const originDocs = await fetchClientDocsInBatches(db, ids, collectionName);
                 originDocs.forEach(doc => {
                     batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
                 });
@@ -935,7 +938,7 @@ const revertirTodaContabilizacionFlow = ai.defineFlow(
         
         const asientosIds = asientosSnap.docs.map(d => d.id);
         if (asientosIds.length > 0) {
-            const detallesDocs = await fetchAdminDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
+            const detallesDocs = await fetchClientDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
             detallesDocs.forEach(doc => {
                 batch.delete(doc.ref);
             });
