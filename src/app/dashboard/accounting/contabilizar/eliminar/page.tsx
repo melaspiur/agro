@@ -61,7 +61,7 @@ export default function EliminarContabilizacionPage() {
         setIsConfirmOpen(false);
 
         try {
-            const result = await revertirContabilizacionSeccion(dataToSubmit.seccion, dataToSubmit.periodo);
+            const result = await revertirContabilizacionSeccion(dataToSubmit.seccion, dataToSubmit.periodo, company);
              toast({
                 title: "Proceso Completado",
                 description: result.message,
@@ -90,7 +90,7 @@ export default function EliminarContabilizacionPage() {
         setLoading(true);
         setIsTotalRevertConfirmOpen(false);
         try {
-            const result = await revertirTodaContabilizacion();
+            const result = await revertirTodaContabilizacion(company);
             toast({
                 title: "Reversión Total Completada",
                 description: result.message,
