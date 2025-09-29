@@ -17,15 +17,23 @@ import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 // Helper to initialize Firebase Admin SDK safely
-function initializeAdmin(companyId: string): admin.app.App {
+function getDb(companyId: string): admin.firestore.Firestore {
   const appName = `admin-accounting-${companyId}`;
+  
+  // Check if the app is already initialized
   const existingApp = admin.apps.find(app => app?.name === appName);
   if (existingApp) {
-    return existingApp;
+    return existingApp.firestore();
   }
-  return admin.initializeApp({
-      credential: admin.credential.applicationDefault(),
+
+  // If not initialized, create a new app instance.
+  // This relies on the server environment having the correct Google Application Credentials.
+  const newApp = admin.initializeApp({
+    // Using applicationDefault credentials which should be available in App Hosting
+    credential: admin.credential.applicationDefault(),
   }, appName);
+
+  return newApp.firestore();
 }
 
 
@@ -723,8 +731,7 @@ const contabilizarSeccionFlow = ai.defineFlow(
   },
   async ({ seccion, periodo, companyId }) => {
     
-    const adminApp = initializeAdmin(companyId);
-    const db = adminApp.firestore();
+    const db = getDb(companyId);
 
     try {
         const [mes, anio] = periodo.split('/');
@@ -798,8 +805,7 @@ const revertirContabilizacionSeccionFlow = ai.defineFlow(
         outputSchema: z.object({ message: z.string(), count: z.number() }),
     },
     async ({ seccion, periodo, companyId }) => {
-        const adminApp = initializeAdmin(companyId);
-        const db = adminApp.firestore();
+        const db = getDb(companyId);
 
         const tipoAsientoMap = {
             compras: 'Compra',
@@ -881,8 +887,7 @@ const revertirTodaContabilizacionFlow = ai.defineFlow(
         outputSchema: z.object({ message: z.string(), count: z.number() }),
     },
     async ({ companyId }) => {
-        const adminApp = initializeAdmin(companyId);
-        const db = adminApp.firestore();
+        const db = getDb(companyId);
 
         const qAsientos = db.collection("ComprobanteContable")
             .where("numero", ">=", 1000);
