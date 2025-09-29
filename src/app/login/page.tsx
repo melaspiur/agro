@@ -7,25 +7,12 @@ import { useCompany } from '@/context/company-context';
 import { LoginForm } from "@/components/login-form";
 import { Logo } from "@/components/logo";
 import Loader from '@/components/loader';
-import { Button } from '@/components/ui/button';
-import { ArrowLeft } from 'lucide-react';
 
 export default function LoginPage() {
-  const { company, loading: companyLoading, clearCompany } = useCompany();
+  const { company, loading: companyLoading } = useCompany();
   const router = useRouter();
 
-  useEffect(() => {
-    if (!companyLoading && !company) {
-      router.replace('/');
-    }
-  }, [company, companyLoading, router]);
-
-  const handleReturnToSelection = () => {
-      clearCompany();
-      router.push('/');
-  }
-
-  if (companyLoading || !company) {
+  if (companyLoading) {
     return <Loader />;
   }
 
@@ -36,12 +23,6 @@ export default function LoginPage() {
           <Logo companyName={company?.name} />
         </div>
         <LoginForm />
-        <div className="mt-6 text-center">
-             <Button variant="ghost" onClick={handleReturnToSelection}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Seleccionar otra empresa
-            </Button>
-        </div>
       </div>
     </div>
   );

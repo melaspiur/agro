@@ -18,9 +18,9 @@ export type Company = {
 
 // New central configuration pointing to the unauthenticated Firebase project.
 export const COMPANY_CATALOG_CONFIG: Company = {
-    id: 'agromenu-catalog', // Unique ID for this special config
-    name: 'Company Catalog',
-    cuit: '00000000000', // Placeholder CUIT
+    id: 'agromel', // Unique ID for this special config
+    name: 'AdminLite',
+    cuit: '30708090105', // Placeholder CUIT
     config: {
         apiKey: "AIzaSyCPiMgTcPgJJVCVc9UtUZ7C5U4ECIFkDI8",
         authDomain: "agromenu-ccb11.firebaseapp.com",
