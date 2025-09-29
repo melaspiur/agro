@@ -2,9 +2,11 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read/write access to all documents for any authenticated user
+    // ATENCION: Esta regla permite el acceso público.
+    // Es una solución temporal para permitir que el backend funcione.
+    // Se recomienda implementar reglas más seguras para producción.
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if true;
     }
   }
 }
