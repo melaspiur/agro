@@ -1,10 +1,11 @@
+
 'use server';
 /**
  * @fileoverview Service for handling accounting processes using Firebase Admin SDK.
  * This flow is designed to be called from a server-side environment.
  */
-import { initializeApp, getApps, App, cert } from 'firebase-admin/app';
-import { getFirestore, Timestamp, FieldPath, Firestore } from 'firebase-admin/firestore';
+import admin from 'firebase-admin';
+import { FieldPath, Firestore } from 'firebase-admin/firestore';
 import { parse, lastDayOfMonth, format } from 'date-fns';
 
 import { ai } from '@/ai/genkit';
@@ -16,26 +17,14 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 
 // --- Firebase Admin Initialization ---
-// This map will cache initialized Firebase Admin apps by companyId
-const adminApps = new Map<string, App>();
+if (!admin.apps.length) {
+  admin.initializeApp({
+    credential: admin.credential.applicationDefault(),
+  });
+}
 
-function getAdminFirestore(companyId: string): Firestore {
-  if (adminApps.has(companyId)) {
-    return getFirestore(adminApps.get(companyId));
-  }
-
-  const serviceAccountJson = process.env.SERVICE_ACCOUNT_KEY;
-  if (!serviceAccountJson) {
-    throw new Error('SERVICE_ACCOUNT_KEY environment variable is not set or not accessible in this environment.');
-  }
-
-  const appName = `admin-${companyId}-${Date.now()}`; // Unique name
-  const newApp = initializeApp({
-    credential: cert(JSON.parse(serviceAccountJson)),
-  }, appName);
-
-  adminApps.set(companyId, newApp);
-  return getFirestore(newApp);
+function getAdminFirestore(): Firestore {
+  return admin.firestore();
 }
 
 
@@ -403,7 +392,7 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
 async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: FirebaseFirestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = db.collection("ReciboPago").where("contabilizado", "==", false);
     const snap = await q.get();
-    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
 
     if (recibos.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -509,7 +498,7 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: Firebas
 async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: FirebaseFirestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = db.collection("ReciboCobranza").where("contabilizado", "==", false);
     const snap = await q.get();
-    const recibos = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const recibos = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
     if (recibos.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -613,7 +602,7 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Fir
 async function contabilizarTransacciones(db: Firestore, fechaHasta: Date, batch: FirebaseFirestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = db.collection("ReciboTransaccion").where("contabilizado", "==", false);
     const snap = await q.get();
-    const transacciones = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const transacciones = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
     if (transacciones.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -678,7 +667,7 @@ async function contabilizarTransacciones(db: Firestore, fechaHasta: Date, batch:
 async function contabilizarOP(db: Firestore, fechaHasta: Date, batch: FirebaseFirestore.WriteBatch, startNumero: number): Promise<ContabilizacionResult> {
     const q = db.collection("MovimientoCostoOP").where("contabilizado", "==", false);
     const snap = await q.get();
-    const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as Timestamp).toDate() <= fechaHasta);
+    const movimientosPendientes = snap.docs.filter(doc => (doc.data().fecha as admin.firestore.Timestamp).toDate() <= fechaHasta);
     const errors: ErrorInfo[] = [];
     
     if (movimientosPendientes.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -752,7 +741,7 @@ export const contabilizarSeccionFlow = ai.defineFlow(
     outputSchema: z.object({ message: z.string(), count: z.number(), errors: z.array(z.any()) }),
   },
   async ({ seccion, periodo, companyId }) => {
-    const db = getAdminFirestore(companyId);
+    const db = getAdminFirestore();
     
     try {
         const [mes, anio] = periodo.split('/');
@@ -824,7 +813,7 @@ export const revertirContabilizacionSeccionFlow = ai.defineFlow(
         outputSchema: z.object({ message: z.string(), count: z.number() }),
     },
     async ({ seccion, periodo, companyId }) => {
-        const db = getAdminFirestore(companyId);
+        const db = getAdminFirestore();
 
         const tipoAsientoMap = {
             compras: 'Compra',
@@ -905,7 +894,7 @@ export const revertirTodaContabilizacionFlow = ai.defineFlow(
         outputSchema: z.object({ message: z.string(), count: z.number() }),
     },
     async ({ companyId }) => {
-        const db = getAdminFirestore(companyId);
+        const db = getAdminFirestore();
 
         const qAsientos = db.collection("ComprobanteContable").where("numero", ">=", 1000);
         const asientosSnap = await qAsientos.get();
