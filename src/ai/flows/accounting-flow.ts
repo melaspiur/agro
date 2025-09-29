@@ -17,10 +17,10 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 
 // --- Firebase Admin Initialization ---
+// When running in a Firebase environment, the SDK is automatically initialized.
+// We just need to ensure it's done only once.
 if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.applicationDefault(),
-  });
+  admin.initializeApp();
 }
 
 function getAdminFirestore(): Firestore {
@@ -965,3 +965,5 @@ export async function revertirContabilizacionSeccion(input: z.infer<typeof rever
 export async function revertirTodaContabilizacion(input: z.infer<typeof revertirTodaContabilizacionFlow.inputSchema>) {
     return await revertirTodaContabilizacionFlow(input);
 }
+
+    
