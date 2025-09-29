@@ -15,7 +15,7 @@ import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
 
-// Initialize Firebase Admin SDK if not already initialized
+// The admin app is initialized by the Firebase App Hosting environment.
 if (admin.apps.length === 0) {
   admin.initializeApp();
 }
