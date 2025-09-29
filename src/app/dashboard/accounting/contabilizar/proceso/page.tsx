@@ -98,7 +98,7 @@ export default function ContabilizarProcesoPage() {
                         <CardHeader>
                             <CardTitle>Procesar Asientos</CardTitle>
                             <CardDescription>
-                                Se procesarán todos los movimientos no contabilizados de la sección para el período indicado.
+                                Se procesarán todos los movimientos no contabilizados de la sección para el período indicado y todos los anteriores.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
