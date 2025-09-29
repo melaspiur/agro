@@ -1,40 +1,45 @@
 'use server';
 /**
  * @fileoverview Service for handling accounting processes using Firebase Admin SDK.
+ * This flow is designed to be called from a server-side environment.
  */
 import { initializeApp, getApps, App, cert } from 'firebase-admin/app';
 import { getFirestore, Timestamp, FieldPath, Firestore } from 'firebase-admin/firestore';
 import { parse, lastDayOfMonth, format } from 'date-fns';
-import { Company, COMPANY_CATALOG_CONFIG } from '@/lib/company-config';
+
+import { ai } from '@/ai/genkit';
+import { z } from 'zod';
+
 import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 
+
 // --- Firebase Admin Initialization ---
-let adminApp: App | null = null;
+// This map will cache initialized Firebase Admin apps by companyId
+const adminApps = new Map<string, App>();
 
 function getAdminFirestore(companyId: string): Firestore {
-    if (adminApp && getApps().length > 0) {
-        return getFirestore(adminApp);
-    }
-    
-    // This part should ideally fetch the specific company's service account credentials.
-    // For now, we'll assume a single service account configured via environment variables.
-    // The service account JSON should be stored in the GOOGLE_APPLICATION_CREDENTIALS env var.
-    const serviceAccount = process.env.SERVICE_ACCOUNT_KEY;
-    if (!serviceAccount) {
-        throw new Error("SERVICE_ACCOUNT_KEY environment variable is not set.");
-    }
+  if (adminApps.has(companyId)) {
+    return getFirestore(adminApps.get(companyId));
+  }
 
-    adminApp = initializeApp({
-      credential: cert(JSON.parse(serviceAccount))
-    }, `admin-${companyId}-${Date.now()}`); // Unique app name to avoid conflicts
+  const serviceAccountJson = process.env.SERVICE_ACCOUNT_KEY;
+  if (!serviceAccountJson) {
+    throw new Error('SERVICE_ACCOUNT_KEY environment variable is not set or not accessible in this environment.');
+  }
 
-    return getFirestore(adminApp);
+  const appName = `admin-${companyId}-${Date.now()}`; // Unique name
+  const newApp = initializeApp({
+    credential: cert(JSON.parse(serviceAccountJson)),
+  }, appName);
+
+  adminApps.set(companyId, newApp);
+  return getFirestore(newApp);
 }
 
 
-type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
+export type Seccion = "todas" | "compras" | "ventas" | "pagos" | "cobranzas" | "transacciones" | "op";
 type ErrorInfo = { comprobanteOrigen: string; numero: string | number; motivo: string; };
 
 async function getNextAsientoNumero(db: Firestore): Promise<number> {
@@ -721,9 +726,32 @@ async function contabilizarOP(db: Firestore, fechaHasta: Date, batch: FirebaseFi
     return { count: movimientosPendientes.length - errors.length, nextNumero: currentNumero, errors };
 }
 
+// Define Zod schemas for flow inputs
+const contabilizarSeccionSchema = z.object({
+  seccion: z.enum(["todas", "compras", "ventas", "pagos", "cobranzas", "transacciones", "op"]),
+  periodo: z.string(),
+  companyId: z.string(),
+});
 
-// Main Functions
-export async function contabilizarSeccion(seccion: Seccion, periodo: string, companyId: string) {
+const revertirContabilizacionSeccionSchema = z.object({
+  seccion: z.string(),
+  periodo: z.string(),
+  companyId: z.string(),
+});
+
+const revertirTodaContabilizacionSchema = z.object({
+  companyId: z.string(),
+});
+
+
+// Define Genkit Flows
+export const contabilizarSeccionFlow = ai.defineFlow(
+  {
+    name: 'contabilizarSeccion',
+    inputSchema: contabilizarSeccionSchema,
+    outputSchema: z.object({ message: z.string(), count: z.number(), errors: z.array(z.any()) }),
+  },
+  async ({ seccion, periodo, companyId }) => {
     const db = getAdminFirestore(companyId);
     
     try {
@@ -785,138 +813,166 @@ export async function contabilizarSeccion(seccion: Seccion, periodo: string, com
         console.error("Error en contabilizarSeccion:", e);
         throw new Error(`Error en el proceso de contabilización: ${e.message}`);
     }
-}
+  }
+);
 
 
-export async function revertirContabilizacionSeccion(seccion: string, periodo: string, companyId: string) {
-    const db = getAdminFirestore(companyId);
+export const revertirContabilizacionSeccionFlow = ai.defineFlow(
+    {
+        name: 'revertirContabilizacionSeccion',
+        inputSchema: revertirContabilizacionSeccionSchema,
+        outputSchema: z.object({ message: z.string(), count: z.number() }),
+    },
+    async ({ seccion, periodo, companyId }) => {
+        const db = getAdminFirestore(companyId);
 
-    const tipoAsientoMap = {
-        compras: 'Compra',
-        ventas: 'Venta',
-        pagos: 'Pagos',
-        cobranzas: 'Cobranzas',
-        transacciones: 'Transacciones',
-        op: 'OP',
-    };
-    const tipoAsiento = tipoAsientoMap[seccion as keyof typeof tipoAsientoMap];
+        const tipoAsientoMap = {
+            compras: 'Compra',
+            ventas: 'Venta',
+            pagos: 'Pagos',
+            cobranzas: 'Cobranzas',
+            transacciones: 'Transacciones',
+            op: 'OP',
+        };
+        const tipoAsiento = tipoAsientoMap[seccion as keyof typeof tipoAsientoMap];
 
-    if (!tipoAsiento) {
-        throw new Error("Sección no válida para revertir.");
-    }
-    
-    const qAsientos = db.collection("ComprobanteContable")
-        .where("tipo", "==", tipoAsiento)
-        .where("periodo", "==", periodo);
-    const asientosSnap = await qAsientos.get();
-
-    if (asientosSnap.empty) {
-        return { message: `No se encontraron asientos para revertir en la sección "${seccion}" para el período ${periodo}.`, count: 0 };
-    }
-    
-    let count = 0;
-    const batch = db.batch();
-    const origenIdsPorColeccion: Record<string, string[]> = {};
-
-    asientosSnap.forEach(asientoDoc => {
-        const asiento = asientoDoc.data();
-        let collectionName = '';
-        switch (asiento.tipo) {
-            case 'Compra': collectionName = 'ComprobanteCompra'; break;
-            case 'Venta': collectionName = 'ComprobanteVenta'; break;
-            case 'Pagos': collectionName = 'ReciboPago'; break;
-            case 'Cobranzas': collectionName = 'ReciboCobranza'; break;
-            case 'Transacciones': collectionName = 'ReciboTransaccion'; break;
-            case 'OP': collectionName = 'MovimientoCostoOP'; break;
-        }
-
-        if (collectionName && asiento.origenId) {
-            if (!origenIdsPorColeccion[collectionName]) {
-                origenIdsPorColeccion[collectionName] = [];
-            }
-            origenIdsPorColeccion[collectionName].push(asiento.origenId);
+        if (!tipoAsiento) {
+            throw new Error("Sección no válida para revertir.");
         }
         
-        batch.delete(asientoDoc.ref);
-        count++;
-    });
+        const qAsientos = db.collection("ComprobanteContable")
+            .where("tipo", "==", tipoAsiento)
+            .where("periodo", "==", periodo);
+        const asientosSnap = await qAsientos.get();
 
-    for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
-        if (ids.length > 0) {
-            const originDocs = await fetchDocsInBatches(db, ids, collectionName);
-            originDocs.forEach(doc => {
-                batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
-            });
-        }
-    }
-    
-    const asientosIds = asientosSnap.docs.map(d => d.id);
-    if (asientosIds.length > 0) {
-        const detallesDocs = await fetchClientDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
-        detallesDocs.forEach(doc => {
-            batch.delete(doc.ref);
-        });
-    }
-
-    await batch.commit();
-    return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
-}
-
-export async function revertirTodaContabilizacion(companyId: string) {
-    const db = getAdminFirestore(companyId);
-
-    const qAsientos = db.collection("ComprobanteContable").where("numero", ">=", 1000);
-    const asientosSnap = await qAsientos.get();
-
-    if (asientosSnap.empty) {
-        return { message: `No se encontraron asientos automáticos (N° >= 1000) para revertir.`, count: 0 };
-    }
-    
-    const batch = db.batch();
-    const origenIdsPorColeccion: Record<string, string[]> = {};
-    let count = 0;
-
-    asientosSnap.forEach(asientoDoc => {
-        const asiento = asientoDoc.data();
-        let collectionName = '';
-        switch (asiento.tipo) {
-            case 'Compra': collectionName = 'ComprobanteCompra'; break;
-            case 'Venta': collectionName = 'ComprobanteVenta'; break;
-            case 'Pagos': collectionName = 'ReciboPago'; break;
-            case 'Cobranzas': collectionName = 'ReciboCobranza'; break;
-            case 'Transacciones': collectionName = 'ReciboTransaccion'; break;
-            case 'OP': collectionName = 'MovimientoCostoOP'; break;
-        }
-
-        if (collectionName && asiento.origenId) {
-            if (!origenIdsPorColeccion[collectionName]) {
-                origenIdsPorColeccion[collectionName] = [];
-            }
-            origenIdsPorColeccion[collectionName].push(asiento.origenId);
+        if (asientosSnap.empty) {
+            return { message: `No se encontraron asientos para revertir en la sección "${seccion}" para el período ${periodo}.`, count: 0 };
         }
         
-        batch.delete(asientoDoc.ref);
-        count++;
-    });
+        let count = 0;
+        const batch = db.batch();
+        const origenIdsPorColeccion: Record<string, string[]> = {};
 
-    for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
-        if (ids.length > 0) {
-            const originDocs = await fetchDocsInBatches(db, ids, collectionName);
-            originDocs.forEach(doc => {
-                batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
+        asientosSnap.forEach(asientoDoc => {
+            const asiento = asientoDoc.data();
+            let collectionName = '';
+            switch (asiento.tipo) {
+                case 'Compra': collectionName = 'ComprobanteCompra'; break;
+                case 'Venta': collectionName = 'ComprobanteVenta'; break;
+                case 'Pagos': collectionName = 'ReciboPago'; break;
+                case 'Cobranzas': collectionName = 'ReciboCobranza'; break;
+                case 'Transacciones': collectionName = 'ReciboTransaccion'; break;
+                case 'OP': collectionName = 'MovimientoCostoOP'; break;
+            }
+
+            if (collectionName && asiento.origenId) {
+                if (!origenIdsPorColeccion[collectionName]) {
+                    origenIdsPorColeccion[collectionName] = [];
+                }
+                origenIdsPorColeccion[collectionName].push(asiento.origenId);
+            }
+            
+            batch.delete(asientoDoc.ref);
+            count++;
+        });
+
+        for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
+            if (ids.length > 0) {
+                const originDocs = await fetchDocsInBatches(db, ids, collectionName);
+                originDocs.forEach(doc => {
+                    batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
+                });
+            }
+        }
+        
+        const asientosIds = asientosSnap.docs.map(d => d.id);
+        if (asientosIds.length > 0) {
+            const detallesDocs = await fetchClientDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
+            detallesDocs.forEach(doc => {
+                batch.delete(doc.ref);
             });
         }
+
+        await batch.commit();
+        return { message: `Se revirtieron y eliminaron ${count} asientos contables.`, count };
     }
-    
-    const asientosIds = asientosSnap.docs.map(d => d.id);
-    if (asientosIds.length > 0) {
-        const detallesDocs = await fetchClientDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
-        detallesDocs.forEach(doc => {
-            batch.delete(doc.ref);
+);
+
+export const revertirTodaContabilizacionFlow = ai.defineFlow(
+    {
+        name: 'revertirTodaContabilizacion',
+        inputSchema: revertirTodaContabilizacionSchema,
+        outputSchema: z.object({ message: z.string(), count: z.number() }),
+    },
+    async ({ companyId }) => {
+        const db = getAdminFirestore(companyId);
+
+        const qAsientos = db.collection("ComprobanteContable").where("numero", ">=", 1000);
+        const asientosSnap = await qAsientos.get();
+
+        if (asientosSnap.empty) {
+            return { message: `No se encontraron asientos automáticos (N° >= 1000) para revertir.`, count: 0 };
+        }
+        
+        const batch = db.batch();
+        const origenIdsPorColeccion: Record<string, string[]> = {};
+        let count = 0;
+
+        asientosSnap.forEach(asientoDoc => {
+            const asiento = asientoDoc.data();
+            let collectionName = '';
+            switch (asiento.tipo) {
+                case 'Compra': collectionName = 'ComprobanteCompra'; break;
+                case 'Venta': collectionName = 'ComprobanteVenta'; break;
+                case 'Pagos': collectionName = 'ReciboPago'; break;
+                case 'Cobranzas': collectionName = 'ReciboCobranza'; break;
+                case 'Transacciones': collectionName = 'ReciboTransaccion'; break;
+                case 'OP': collectionName = 'MovimientoCostoOP'; break;
+            }
+
+            if (collectionName && asiento.origenId) {
+                if (!origenIdsPorColeccion[collectionName]) {
+                    origenIdsPorColeccion[collectionName] = [];
+                }
+                origenIdsPorColeccion[collectionName].push(asiento.origenId);
+            }
+            
+            batch.delete(asientoDoc.ref);
+            count++;
         });
+
+        for (const [collectionName, ids] of Object.entries(origenIdsPorColeccion)) {
+            if (ids.length > 0) {
+                const originDocs = await fetchDocsInBatches(db, ids, collectionName);
+                originDocs.forEach(doc => {
+                    batch.update(doc.ref, { contabilizado: false, idComprobanteContable: null });
+                });
+            }
+        }
+        
+        const asientosIds = asientosSnap.docs.map(d => d.id);
+        if (asientosIds.length > 0) {
+            const detallesDocs = await fetchClientDocsByField(db, asientosIds, "DetalleAsiento", "comprobanteContableId");
+            detallesDocs.forEach(doc => {
+                batch.delete(doc.ref);
+            });
+        }
+
+        await batch.commit();
+
+        return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
     }
+);
 
-    await batch.commit();
+// Exported wrapper functions
+export async function contabilizarSeccion(input: z.infer<typeof contabilizarSeccionFlow.inputSchema>) {
+    return await contabilizarSeccionFlow(input);
+}
 
-    return { message: `Reversión total completada. Se eliminaron ${count} asientos automáticos y se desvincularon los comprobantes de origen.`, count };
+export async function revertirContabilizacionSeccion(input: z.infer<typeof revertirContabilizacionSeccionFlow.inputSchema>) {
+    return await revertirContabilizacionSeccionFlow(input);
+}
+
+export async function revertirTodaContabilizacion(input: z.infer<typeof revertirTodaContabilizacionFlow.inputSchema>) {
+    return await revertirTodaContabilizacionFlow(input);
 }
