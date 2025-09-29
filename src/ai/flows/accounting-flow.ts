@@ -5,7 +5,7 @@
  * This flow is designed to be called from the front-end with the company config.
  */
 import { initializeApp, getApp, getApps, FirebaseApp } from 'firebase/app';
-import { getFirestore, collection, query, where, getDocs, writeBatch, orderBy, limit, doc, documentId, Timestamp, setDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore/lite';
+import { getFirestore, collection, query, where, getDocs, writeBatch, orderBy, limit, doc, documentId, Timestamp, getDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore/lite';
 import { parse, lastDayOfMonth, format } from 'date-fns';
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
@@ -18,20 +18,20 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 // Firestore instance cache
 const dbInstances = new Map<string, ReturnType<typeof getFirestore>>();
 
-function getDb(companyConfig: Company['config'], companyId: string) {
-    const instanceKey = companyId;
+function getDb(company: Company) {
+    const instanceKey = company.id;
     if (dbInstances.has(instanceKey)) {
         return dbInstances.get(instanceKey)!;
     }
 
-    const appName = `client-${companyId}`;
+    const appName = `client-${company.id}`;
     let app: FirebaseApp;
 
     const existingApp = getApps().find(app => app.name === appName);
     if (existingApp) {
         app = existingApp;
     } else {
-        app = initializeApp(companyConfig, appName);
+        app = initializeApp(company.config, appName);
     }
     
     const db = getFirestore(app);
@@ -757,7 +757,7 @@ export const contabilizarSeccionFlow = ai.defineFlow(
   },
   async ({ seccion, periodo, company }) => {
     try {
-      const db = getDb(company.config, company.id);
+      const db = getDb(company);
       const mainBatch = writeBatch(db);
 
       const [mes, anio] = periodo.split('/');
@@ -827,7 +827,7 @@ export const revertirContabilizacionSeccionFlow = ai.defineFlow(
     outputSchema: z.object({ message: z.string(), count: z.number() }),
   },
   async ({ seccion, periodo, company }) => {
-    const db = getDb(company.config, company.id);
+    const db = getDb(company);
     
     const tipoAsientoMap = {
         compras: 'Compra',
@@ -909,7 +909,7 @@ export const revertirTodaContabilizacionFlow = ai.defineFlow(
     outputSchema: z.object({ message: z.string(), count: z.number() }),
   },
   async ({ company }) => {
-    const db = getDb(company.config, company.id);
+    const db = getDb(company);
     
     const qAsientos = query(collection(db, "ComprobanteContable"), where("numero", ">=", 1000));
     const asientosSnap = await getDocs(qAsientos);
