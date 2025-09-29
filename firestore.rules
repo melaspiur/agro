@@ -2,11 +2,10 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ATENCION: Esta regla permite el acceso público.
-    // Es una solución temporal para permitir que el backend funcione.
-    // Se recomienda implementar reglas más seguras para producción.
+    // Regla para acceso desde el cliente (navegador web)
+    // Permite la lectura y escritura a cualquier usuario que haya iniciado sesión.
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if request.auth != null;
     }
   }
 }
