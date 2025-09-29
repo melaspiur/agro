@@ -13,7 +13,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PeriodoInput } from '@/components/periodo-input';
 import { useToast } from '@/hooks/use-toast';
-import { contabilizarSeccion } from '@/ai/flows/accounting-flow';
+import { contabilizarSeccion } from '@/services/accounting-service';
 import { useCompany } from '@/context/company-context';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertCircle } from 'lucide-react';
@@ -57,7 +57,7 @@ export default function ContabilizarProcesoPage() {
         setLoading(true);
         setLastResult(null);
         try {
-            const result = await contabilizarSeccion({ seccion: data.seccion, periodo: data.periodo, companyId: company.id });
+            const result = await contabilizarSeccion(data.seccion as any, data.periodo, company.id);
             setLastResult(result);
             toast({
                 title: result.count > 0 ? "Proceso Completado" : "Nada para Procesar",

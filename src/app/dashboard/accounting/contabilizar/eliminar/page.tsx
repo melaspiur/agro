@@ -13,7 +13,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PeriodoInput } from '@/components/periodo-input';
 import { useToast } from '@/hooks/use-toast';
-import { revertirContabilizacionSeccion, revertirTodaContabilizacion } from '@/ai/flows/accounting-flow';
+import { revertirContabilizacionSeccion, revertirTodaContabilizacion } from '@/services/accounting-service';
 import { useCompany } from '@/context/company-context';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertTriangle, Trash2 } from 'lucide-react';
@@ -61,7 +61,7 @@ export default function EliminarContabilizacionPage() {
         setIsConfirmOpen(false);
 
         try {
-            const result = await revertirContabilizacionSeccion({ seccion: dataToSubmit.seccion, periodo: dataToSubmit.periodo, companyId: company.id });
+            const result = await revertirContabilizacionSeccion(dataToSubmit.seccion, dataToSubmit.periodo, company.id);
              toast({
                 title: "Proceso Completado",
                 description: result.message,
@@ -90,7 +90,7 @@ export default function EliminarContabilizacionPage() {
         setLoading(true);
         setIsTotalRevertConfirmOpen(false);
         try {
-            const result = await revertirTodaContabilizacion({ companyId: company.id });
+            const result = await revertirTodaContabilizacion(company.id);
             toast({
                 title: "Reversión Total Completada",
                 description: result.message,
