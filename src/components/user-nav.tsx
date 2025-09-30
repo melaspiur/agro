@@ -23,7 +23,7 @@ import { ChangePasswordDialog } from "./change-password-dialog";
 
 export function UserNav() {
   const { user } = useAuth();
-  const { company, clearCompany } = useCompany();
+  const { company } = useCompany();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -33,7 +33,6 @@ export function UserNav() {
     try {
       const { auth } = getFirebaseInstances(company);
       await signOut(auth);
-      clearCompany(); 
       router.push("/"); 
     } catch (error) {
       console.error("Logout error:", error);

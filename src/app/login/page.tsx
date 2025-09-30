@@ -1,20 +1,12 @@
 
 "use client";
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useCompany } from '@/context/company-context';
 import { LoginForm } from "@/components/login-form";
 import { Logo } from "@/components/logo";
-import Loader from '@/components/loader';
+import { useCompany } from '@/context/company-context';
 
 export default function LoginPage() {
-  const { company, loading: companyLoading } = useCompany();
-  const router = useRouter();
-
-  if (companyLoading) {
-    return <Loader />;
-  }
+  const { company } = useCompany();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">

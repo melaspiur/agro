@@ -1,6 +1,5 @@
 
 // This file defines the Typescript type for a Company configuration.
-// The actual company data is now managed via the Setup page and stored in Firestore.
 
 export type Company = {
     id: string;
@@ -16,12 +15,13 @@ export type Company = {
     };
 };
 
-// New central configuration pointing to the unauthenticated Firebase project.
-export const COMPANY_CATALOG_CONFIG: Company = {
-    id: 'agromel', // Unique ID for this special config
+// This is now the single source of truth for the app's Firebase configuration.
+export const COMPANY_CONFIG: Company = {
+    id: 'adminliti-9j4ln', // Unique ID for your app
     name: 'AdminLite',
-    cuit: '30708090105', // Placeholder CUIT
+    cuit: '30708090105', // Your company's CUIT
     config: {
+        // Replace these with your project's actual Firebase config
         apiKey: "AIzaSyCPiMgTcPgJJVCVc9UtUZ7C5U4ECIFkDI8",
         authDomain: "agromenu-ccb11.firebaseapp.com",
         projectId: "agromenu-ccb11",
