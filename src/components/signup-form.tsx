@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { COMPANY_CONFIG } from "@/lib/company-config";
-import { auth } from "@/lib/firebase";
+import { getAuthInstance } from "@/lib/firebase";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
@@ -68,7 +68,7 @@ export function SignupForm() {
     }
     
     try {
-      await createUserWithEmailAndPassword(auth, values.email, values.password);
+      await createUserWithEmailAndPassword(getAuthInstance(), values.email, values.password);
       toast({
         title: "Cuenta Creada",
         description: `Te has registrado con éxito para ${company.name}. ¡Bienvenido!`,
