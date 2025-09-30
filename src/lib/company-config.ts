@@ -21,12 +21,11 @@ export const COMPANY_CONFIG: Company = {
     name: 'AdminLite',
     cuit: '30708090105', // Your company's CUIT
     config: {
-        // Replace these with your project's actual Firebase config
-        apiKey: "AIzaSyCPiMgTcPgJJVCVc9UtUZ7C5U4ECIFkDI8",
-        authDomain: "agromenu-ccb11.firebaseapp.com",
-        projectId: "agromenu-ccb11",
-        storageBucket: "agromenu-ccb11.appspot.com",
-        messagingSenderId: "1058404932388",
-        appId: "1:1058404932388:web:5f796a1d19ef455b3b31b1",
+        "projectId": "adminlite-9j4ln",
+        "appId": "1:778114961391:web:1acc2363424c757019f01a",
+        "apiKey": "AIzaSyDx-xHsenvXbNrZIFShKuTzeisHh3sq8DI",
+        "authDomain": "adminlite-9j4ln.firebaseapp.com",
+        "storageBucket": "adminlite-9j4ln.appspot.com",
+        "messagingSenderId": "778114961391",
     },
 };
