@@ -1,13 +1,23 @@
 
-import { initializeApp, getApp, getApps, FirebaseApp } from 'firebase/app';
+import { initializeApp, getApp, FirebaseApp, getApps } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 import { COMPANY_CONFIG } from './company-config';
 
-// This function ensures Firebase is initialized only once.
-const app = getApps().length ? getApp() : initializeApp(COMPANY_CONFIG.config);
+let app: FirebaseApp;
 
-const auth: Auth = getAuth(app);
+// This pattern ensures that we initialize the app only once.
+if (!getApps().length) {
+  app = initializeApp(COMPANY_CONFIG.config);
+} else {
+  app = getApp();
+}
+
 const db: Firestore = getFirestore(app);
 
-export { app, auth, db };
+// We will get the auth instance on demand to avoid timing issues.
+export function getAuthInstance(): Auth {
+  return getAuth(app);
+}
+
+export { app, db };
