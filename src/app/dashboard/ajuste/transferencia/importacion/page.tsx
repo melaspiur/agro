@@ -8,8 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { useCompany } from '@/context/company-context';
-import { getFirebaseInstances } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { collection, getDocs, writeBatch, doc } from 'firebase/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -17,7 +16,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 
 export default function ImportacionPage() {
     const { toast } = useToast();
-    const { company } = useCompany();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileContent, setFileContent] = useState<Record<string, any[]>>({});
     const [collections, setCollections] = useState<string[]>([]);
@@ -57,13 +55,12 @@ export default function ImportacionPage() {
     }
 
     const handleImport = async () => {
-        if (!company || collections.length === 0) {
-            toast({ title: "Error", description: "No hay datos para importar o no se ha seleccionado empresa.", variant: "destructive" });
+        if (collections.length === 0) {
+            toast({ title: "Error", description: "No hay datos para importar.", variant: "destructive" });
             return;
         }
         setIsImporting(true);
         toast({ title: "Iniciando importación...", description: "Este proceso puede tardar varios minutos." });
-        const { db } = getFirebaseInstances(company);
 
         try {
             for (const collectionName of collections) {

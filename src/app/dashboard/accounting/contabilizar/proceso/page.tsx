@@ -14,7 +14,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PeriodoInput } from '@/components/periodo-input';
 import { useToast } from '@/hooks/use-toast';
 import { contabilizarSeccion } from '@/services/accounting-service';
-import { useCompany } from '@/context/company-context';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertCircle } from 'lucide-react';
 
@@ -37,7 +36,6 @@ const secciones = [
 
 export default function ContabilizarProcesoPage() {
     const { toast } = useToast();
-    const { company } = useCompany();
     const [loading, setLoading] = useState(false);
     const [lastResult, setLastResult] = useState<{ message: string, count: number } | null>(null);
 
@@ -50,14 +48,10 @@ export default function ContabilizarProcesoPage() {
     });
 
     const onSubmit = async (data: FormData) => {
-        if (!company) {
-            toast({ title: "Error", description: "No se ha seleccionado una empresa.", variant: "destructive" });
-            return;
-        }
         setLoading(true);
         setLastResult(null);
         try {
-            const result = await contabilizarSeccion(data.seccion as any, data.periodo, company);
+            const result = await contabilizarSeccion(data.seccion as any, data.periodo);
             setLastResult(result);
             toast({
                 title: result.count > 0 ? "Proceso Completado" : "Nada para Procesar",

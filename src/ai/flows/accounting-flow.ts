@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileoverview Service for handling accounting processes using Firebase CLIENT SDK in a Genkit Flow.

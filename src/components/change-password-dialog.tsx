@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
 
 export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean, onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
@@ -42,7 +42,6 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean, on
     setLoading(true);
 
     try {
-      const { auth } = getFirebaseInstances();
       const credential = EmailAuthProvider.credential(user.email, currentPassword);
       const userCredential = await reauthenticateWithCredential(user, credential);
       await updatePassword(userCredential.user, newPassword);

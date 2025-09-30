@@ -8,8 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useCompany } from '@/context/company-context';
-import { getFirebaseInstances } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
 
@@ -48,7 +47,6 @@ const tablasMovimientos = [
 
 export default function ExportacionPage() {
   const { toast } = useToast();
-  const { company } = useCompany();
   const [selectedTablas, setSelectedTablas] = useState<Record<string, boolean>>({});
   const [selectedMovimientos, setSelectedMovimientos] = useState<Record<string, boolean>>({});
   const [isExporting, setIsExporting] = useState(false);
@@ -89,11 +87,6 @@ export default function ExportacionPage() {
   };
   
   const handleExport = async () => {
-    if (!company) {
-        toast({ title: "Error", description: "No se ha seleccionado ninguna empresa.", variant: "destructive" });
-        return;
-    }
-
     const collectionsToExport = [
         ...Object.keys(selectedTablas).filter(k => selectedTablas[k]),
         ...Object.keys(selectedMovimientos).filter(k => selectedMovimientos[k])
@@ -109,7 +102,6 @@ export default function ExportacionPage() {
     toast({ title: "Iniciando Exportación", description: "Recopilando datos de las colecciones seleccionadas..." });
 
     try {
-        const { db } = getFirebaseInstances(company);
         const dataToExport: Record<string, any[]> = {};
         
         for (const collectionName of collectionsToExport) {

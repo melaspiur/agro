@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { COMPANY_CONFIG } from "@/lib/company-config";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
@@ -54,6 +54,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   });
 
   useEffect(() => {
+    // Pre-fill for a specific test user if needed
     if (company?.cuit === "20222222223") {
       form.reset({
         email: "martin@laspiur.com.ar",
@@ -66,7 +67,6 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setLoading(true);
     try {
-      const { auth } = getFirebaseInstances();
       await signInWithEmailAndPassword(auth, values.email, values.password);
       
       if(onLoginSuccess) {

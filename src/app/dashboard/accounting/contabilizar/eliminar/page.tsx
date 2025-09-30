@@ -14,7 +14,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PeriodoInput } from '@/components/periodo-input';
 import { useToast } from '@/hooks/use-toast';
 import { revertirContabilizacionSeccion, revertirTodaContabilizacion } from '@/services/accounting-service';
-import { useCompany } from '@/context/company-context';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -39,7 +38,6 @@ const secciones = [
 
 export default function EliminarContabilizacionPage() {
     const { toast } = useToast();
-    const { company } = useCompany();
     const [loading, setLoading] = useState(false);
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     const [isTotalRevertConfirmOpen, setIsTotalRevertConfirmOpen] = useState(false);
@@ -55,13 +53,13 @@ export default function EliminarContabilizacionPage() {
     });
 
     const handleRevertir = async () => {
-        if (!dataToSubmit || !company) return;
+        if (!dataToSubmit) return;
         
         setLoading(true);
         setIsConfirmOpen(false);
 
         try {
-            const result = await revertirContabilizacionSeccion(dataToSubmit.seccion, dataToSubmit.periodo, company);
+            const result = await revertirContabilizacionSeccion(dataToSubmit.seccion, dataToSubmit.periodo);
              toast({
                 title: "Proceso Completado",
                 description: result.message,
@@ -86,11 +84,10 @@ export default function EliminarContabilizacionPage() {
     };
 
     const handleTotalRevert = async () => {
-        if (!company) return;
         setLoading(true);
         setIsTotalRevertConfirmOpen(false);
         try {
-            const result = await revertirTodaContabilizacion(company);
+            const result = await revertirTodaContabilizacion();
             toast({
                 title: "Reversión Total Completada",
                 description: result.message,
