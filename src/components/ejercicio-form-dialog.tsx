@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -30,6 +31,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Timestamp } from "firebase/firestore";
 
 const baseSchema = z.object({
   numero: z.coerce
@@ -102,12 +104,15 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
         fechaInicio: undefined,
         fechaCierre: undefined,
       };
-      form.reset(defaultValues);
+      form.reset({
+        ...defaultValues,
+        fechaInicio: defaultValues.fechaInicio ? (defaultValues.fechaInicio instanceof Timestamp ? defaultValues.fechaInicio.toDate() : defaultValues.fechaInicio) : undefined,
+        fechaCierre: defaultValues.fechaCierre ? (defaultValues.fechaCierre instanceof Timestamp ? defaultValues.fechaCierre.toDate() : defaultValues.fechaCierre) : undefined,
+      });
       
-      // Also reset manual inputs based on the ejercicio prop
       setManualDateInput({
-        inicio: ejercicio?.fechaInicio ? format(ejercicio.fechaInicio, "dd/MM/yyyy") : '',
-        cierre: ejercicio?.fechaCierre ? format(ejercicio.fechaCierre, "dd/MM/yyyy") : '',
+        inicio: ejercicio?.fechaInicio ? format(ejercicio.fechaInicio instanceof Timestamp ? ejercicio.fechaInicio.toDate() : ejercicio.fechaInicio, "dd/MM/yyyy") : '',
+        cierre: ejercicio?.fechaCierre ? format(ejercicio.fechaCierre instanceof Timestamp ? ejercicio.fechaCierre.toDate() : ejercicio.fechaCierre, "dd/MM/yyyy") : '',
       });
     }
   }, [open, ejercicio, form]);
@@ -120,13 +125,11 @@ export function EjercicioFormDialog({ open, onOpenChange, onSave, ejercicio, exi
     const rawValue = e.target.value;
     setManualDateInput(prev => ({ ...prev, [manualFieldName]: rawValue }));
 
-    // Try to parse the date when the input has 8 digits
     const numbersOnly = rawValue.replace(/[^0-9]/g, '');
     if (numbersOnly.length === 8) {
       const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
       if (!isNaN(parsedDate.getTime())) {
         form.setValue(fieldName, parsedDate, { shouldValidate: true });
-        // Update the manual input to the formatted date
          setManualDateInput(prev => ({ ...prev, [manualFieldName]: format(parsedDate, "dd/MM/yyyy") }));
       }
     }

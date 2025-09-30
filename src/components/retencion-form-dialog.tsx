@@ -69,7 +69,7 @@ export function RetencionFormDialog({ open, onOpenChange, onSave, retencion, exi
 
   const fetchAccounts = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances();
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");

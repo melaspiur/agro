@@ -61,7 +61,7 @@ export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes
 
   const fetchCampos = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances();
     setLoadingCampos(true);
     try {
       const camposCollection = collection(db, "campos");
@@ -180,5 +180,3 @@ export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes
     </Dialog>
   );
 }
-
-    

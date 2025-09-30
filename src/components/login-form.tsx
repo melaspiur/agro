@@ -80,7 +80,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
       console.error("Login error:", error);
       let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
       if (error.code === "auth/user-not-found" || error.code === "auth/wrong-password" || error.code === "auth/invalid-credential") {
-        errorMessage = `Credenciales no válidas para la empresa "${company.name}". Verifique su correo y contraseña.`;
+        errorMessage = `Credenciales no válidas para la empresa "${company?.name}". Verifique su correo y contraseña.`;
       }
       toast({
         title: "Error al Iniciar Sesión",

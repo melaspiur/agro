@@ -66,7 +66,7 @@ export function ArticuloFormDialog({ open, onOpenChange, onSave, articulo }: Art
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances();
 
     setLoading(true);
     try {

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -72,7 +73,7 @@ export function MedioFinancieroFormDialog({ open, onOpenChange, onSave, medio }:
 
   const fetchAccounts = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances();
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");

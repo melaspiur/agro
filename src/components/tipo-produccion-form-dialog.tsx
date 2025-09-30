@@ -127,5 +127,3 @@ export function TipoProduccionFormDialog({ open, onOpenChange, onSave, tipo, exi
     </Dialog>
   );
 }
-
-    

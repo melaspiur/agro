@@ -69,7 +69,7 @@ export function PercepcionFormDialog({ open, onOpenChange, onSave, percepcion, e
 
   const fetchAccounts = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances();
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");
@@ -206,5 +206,3 @@ export function PercepcionFormDialog({ open, onOpenChange, onSave, percepcion, e
     </Dialog>
   );
 }
-
-    

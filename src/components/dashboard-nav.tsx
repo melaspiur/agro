@@ -37,10 +37,10 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { COMPANY_CONFIG } from "@/lib/company-config";
+import { db } from "@/lib/firebase";
 
 const menuItems = [
   {
