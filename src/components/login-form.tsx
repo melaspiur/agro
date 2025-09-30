@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -45,23 +45,23 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   const company = COMPANY_CONFIG;
   const [loading, setLoading] = useState(false);
   
-  const getInitialValues = () => {
-    if (company?.cuit === "20222222223") {
-      return {
-        email: "martin@laspiur.com.ar",
-        password: "123456",
-      };
-    }
-    return {
-      email: "",
-      password: "",
-    };
-  };
-
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: getInitialValues(),
+    defaultValues: {
+      email: "",
+      password: "",
+    },
   });
+
+  useEffect(() => {
+    if (company?.cuit === "20222222223") {
+      form.reset({
+        email: "martin@laspiur.com.ar",
+        password: "123456",
+      });
+    }
+  }, [company, form]);
+
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setLoading(true);
