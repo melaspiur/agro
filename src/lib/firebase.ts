@@ -12,6 +12,8 @@ let db: Firestore;
 export function getFirebaseInstances() {
   if (!app) {
     const appName = COMPANY_CONFIG.id;
+    // Check if the app is already initialized, otherwise initialize it.
+    // This is the standard way to handle HMR (Hot Module Replacement) in Next.js
     if (!getApps().some(existingApp => existingApp.name === appName)) {
       app = initializeApp(COMPANY_CONFIG.config, appName);
     } else {
