@@ -1,51 +1,24 @@
+import { initializeApp, getApp, FirebaseApp, getApps } from 'firebase/app';
+import { getAuth, Auth } from 'firebase/auth';
+import { getFirestore, Firestore } from 'firebase/firestore';
+import { COMPANY_CONFIG } from './company-config';
 
+// --- Initialize Firebase and export instances ---
+// This pattern ensures that Firebase is initialized only once.
 
-import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
-import { getAuth, Auth } from "firebase/auth";
-import { getFirestore, Firestore } from "firebase/firestore";
-import type { Company } from "./company-config";
+const appName = COMPANY_CONFIG.id;
+let app: FirebaseApp;
+let auth: Auth;
+let db: Firestore;
 
-interface FirebaseInstances {
-    app: FirebaseApp;
-    auth: Auth;
-    db: Firestore;
+// Check if the app is already initialized to prevent errors
+if (!getApps().some(existingApp => existingApp.name === appName)) {
+  app = initializeApp(COMPANY_CONFIG.config, appName);
+} else {
+  app = getApp(appName);
 }
 
-// Use a Map to store initialized Firebase app instances.
-// The key is the company ID (e.g., 'agromel').
-const appInstances = new Map<string, FirebaseInstances>();
+auth = getAuth(app);
+db = getFirestore(app);
 
-// This function is the single source of truth for getting Firebase services for a given company.
-export function getFirebaseInstances(company: Company): FirebaseInstances {
-    // If an instance for this company already exists, return it.
-    if (appInstances.has(company.id)) {
-        return appInstances.get(company.id)!;
-    }
-
-    const companyConfig = company.config;
-    if (!companyConfig) {
-        throw new Error(`Configuration for company ID "${company.id}" not found.`);
-    }
-
-    const appName = company.id;
-    let app: FirebaseApp;
-
-    // Check if an app with this name has already been initialized.
-    const existingApp = getApps().find(app => app.name === appName);
-    if (existingApp) {
-        app = existingApp;
-    } else {
-        // Initialize a new app if it doesn't exist.
-        app = initializeApp(companyConfig, appName);
-    }
-    
-    // Get the Auth and Firestore services for this specific app instance.
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    // Store the new instances in the map.
-    const instances: FirebaseInstances = { app, auth, db };
-    appInstances.set(company.id, instances);
-    
-    return instances;
-}
+export { app, auth, db };

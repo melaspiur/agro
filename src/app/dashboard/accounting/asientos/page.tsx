@@ -36,7 +36,7 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { AsientoContableFormDialog, ComprobanteContable, DetalleAsiento } from "@/components/asiento-contable-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -55,11 +55,8 @@ export default function AsientosPage() {
   const [asientoToDelete, setAsientoToDelete] = useState<ComprobanteContable | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
-  const { company } = useCompany();
 
   const fetchAsientos = useCallback(async () => {
-    if (!company) return;
-    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const q = query(collection(db, "ComprobanteContable"), orderBy("fecha", "desc"));
@@ -99,13 +96,11 @@ export default function AsientosPage() {
     } finally {
       setLoading(false);
     }
-  }, [company, toast]);
+  }, [toast]);
 
   useEffect(() => {
-    if (company) {
-      fetchAsientos();
-    }
-  }, [company, fetchAsientos]);
+    fetchAsientos();
+  }, [fetchAsientos]);
 
   const handleAddAsiento = () => {
     setSelectedAsiento(null);
@@ -139,8 +134,7 @@ export default function AsientosPage() {
   };
 
   const handleDeleteAsiento = async () => {
-    if (asientoToDelete && asientoToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+    if (asientoToDelete && asientoToDelete.id) {
         try {
             const batch = writeBatch(db);
             const detallesQuery = query(collection(db, "DetalleAsiento"), where("comprobanteContableId", "==", asientoToDelete.id));
@@ -168,9 +162,7 @@ export default function AsientosPage() {
   };
 
   const handleSaveAsiento = async (data: Omit<ComprobanteContable, 'id' | 'fecha'> & { fecha: Date, detalles: DetalleAsiento[] }) => {
-    if (!company) return false;
     setIsSaving(true);
-    const { db } = getFirebaseInstances(company);
     const { detalles, ...comprobanteData } = data;
 
     try {

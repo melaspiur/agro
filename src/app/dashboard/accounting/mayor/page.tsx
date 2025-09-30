@@ -23,8 +23,7 @@ import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Account } from "@/components/account-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { PeriodoInput } from "@/components/periodo-input";
 import type { IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
 
@@ -67,7 +66,6 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function MayorPage() {
     const { toast } = useToast();
-    const { company } = useCompany();
     const [reportData, setReportData] = useState<ReportData[]>([]);
     const [saldoAnterior, setSaldoAnterior] = useState(0);
     const [loading, setLoading] = useState(false);
@@ -87,8 +85,6 @@ export default function MayorPage() {
     });
 
     const fetchCuentas = useCallback(async () => {
-        if (!company) return;
-        const { db } = getFirebaseInstances(company);
         try {
             const q = query(collection(db, "accounts"), orderBy("codigo"));
             const querySnapshot = await getDocs(q);
@@ -102,16 +98,13 @@ export default function MayorPage() {
         } finally {
             setLoadingCuentas(false);
         }
-    }, [company, toast]);
+    }, [toast]);
 
     useEffect(() => {
         fetchCuentas();
     }, [fetchCuentas]);
 
     const onSubmit = async (data: FormData) => {
-        if (!company) return;
-        const { db } = getFirebaseInstances(company);
-
         setLoading(true);
         setShowReport(true);
         setReportData([]);

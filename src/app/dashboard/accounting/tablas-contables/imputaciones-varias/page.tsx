@@ -6,8 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
-import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -28,7 +27,6 @@ const formSchema = z.object({
 type FormData = z.infer<typeof formSchema>;
 
 export default function ImputacionesVariasPage() {
-  const { company } = useCompany();
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -45,10 +43,8 @@ export default function ImputacionesVariasPage() {
   });
 
   const fetchConfig = useCallback(async () => {
-    if (!company) return;
     setLoading(true);
     try {
-      const { db } = getFirebaseInstances(company);
       const [configDocSnap, accountsSnap] = await Promise.all([
         getDoc(doc(db, "configuracion", CONFIG_DOC_ID)),
         getDocs(collection(db, "accounts")),
@@ -78,17 +74,15 @@ export default function ImputacionesVariasPage() {
     } finally {
       setLoading(false);
     }
-  }, [company, toast, form]);
+  }, [toast, form]);
 
   useEffect(() => {
     fetchConfig();
   }, [fetchConfig]);
 
   const onSubmit = async (data: FormData) => {
-    if (!company) return;
     setIsSaving(true);
     try {
-      const { db } = getFirebaseInstances(company);
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       await setDoc(configDocRef, data, { merge: true });
 

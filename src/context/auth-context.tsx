@@ -2,8 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, User } from "firebase/auth";
-import { useCompany } from "./company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { auth } from "@/lib/firebase"; // Import directly
 
 type AuthContextType = {
   user: User | null;
@@ -16,29 +15,18 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const { company } = useCompany();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Don't run auth listener if no company is selected
-    if (!company) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    const { auth } = getFirebaseInstances(company);
-    
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
       setLoading(false);
     });
 
-    // Cleanup subscription on unmount or when company changes
+    // Cleanup subscription on unmount
     return () => unsubscribe();
-  }, [company]);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, loading }}>

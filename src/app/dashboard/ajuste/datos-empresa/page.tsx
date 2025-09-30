@@ -6,8 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
-import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -40,7 +39,6 @@ const provincias = ["Buenos Aires", "CABA", "Catamarca", "Chaco", "Chubut", "Có
 const condicionesIva = ["Responsable Inscripto", "Monotributista", "Exento", "Consumidor Final"];
 
 export default function DatosEmpresaPage() {
-  const { company } = useCompany();
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
@@ -52,10 +50,8 @@ export default function DatosEmpresaPage() {
   });
 
   const fetchDatosEmpresa = useCallback(async () => {
-    if (!company) return;
     setLoading(true);
     try {
-      const { db } = getFirebaseInstances(company);
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       const docSnap = await getDoc(configDocRef);
 
@@ -80,17 +76,15 @@ export default function DatosEmpresaPage() {
     } finally {
       setLoading(false);
     }
-  }, [company, toast, form]);
+  }, [toast, form]);
 
   useEffect(() => {
     fetchDatosEmpresa();
   }, [fetchDatosEmpresa]);
 
   const onSubmit = async (data: FormData) => {
-    if (!company) return;
     setIsSaving(true);
     try {
-      const { db } = getFirebaseInstances(company);
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       await setDoc(configDocRef, data, { merge: true });
 

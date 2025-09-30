@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -14,24 +13,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/auth-context";
-import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { ProfileDialog } from "./profile-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
+import { auth } from "@/lib/firebase";
 
 export function UserNav() {
   const { user } = useAuth();
-  const { company } = useCompany();
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const handleLogout = async () => {
-    if (!company) return;
     try {
-      const { auth } = getFirebaseInstances(company);
       await signOut(auth);
       router.push("/"); 
     } catch (error) {

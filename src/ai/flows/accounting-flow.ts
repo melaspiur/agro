@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileoverview Service for handling accounting processes using Firebase CLIENT SDK in a Genkit Flow.
@@ -19,27 +18,23 @@ import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
 const dbInstances = new Map<string, ReturnType<typeof getFirestore>>();
 
 function getDb(company: Company) {
-    // If a db instance for this company is already cached, return it.
-    if (dbInstances.has(company.id)) {
-        return dbInstances.get(company.id)!;
+    const appName = company.id || 'default';
+    
+    if (dbInstances.has(appName)) {
+        return dbInstances.get(appName)!;
     }
 
-    const appName = `client-${company.id}`;
     let app: FirebaseApp;
-
-    // Check if an app with this name has already been initialized.
     const existingApp = getApps().find(app => app.name === appName);
     
     if (existingApp) {
         app = existingApp;
     } else {
-        // Initialize a new app if it doesn't exist.
         app = initializeApp(company.config, appName);
     }
     
-    // Get the Firestore service for this specific app instance and cache it.
     const db = getFirestore(app);
-    dbInstances.set(company.id, db);
+    dbInstances.set(appName, db);
     
     return db;
 }

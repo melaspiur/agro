@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -38,7 +38,6 @@ import { initialAccounts } from "@/lib/seed-data";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { useCompany } from "@/context/company-context";
 
 
 export default function PlanDeCuentasPage() {
@@ -50,11 +49,8 @@ export default function PlanDeCuentasPage() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const { toast } = useToast();
-  const { company } = useCompany();
 
   const fetchAccounts = useCallback(async () => {
-    if (!company) return;
-    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const accountsCollection = collection(db, "accounts");
@@ -72,11 +68,10 @@ export default function PlanDeCuentasPage() {
     } finally {
       setLoading(false);
     }
-  }, [company, toast]);
+  }, [toast]);
   
   const seedDatabase = useCallback(async () => {
-    if (seeding || !company) return;
-    const { db } = getFirebaseInstances(company);
+    if (seeding) return;
     setSeeding(true);
   
     try {
@@ -107,7 +102,7 @@ export default function PlanDeCuentasPage() {
     } finally {
       setSeeding(false);
     }
-  }, [seeding, company, fetchAccounts, toast]);
+  }, [seeding, fetchAccounts, toast]);
 
   useEffect(() => {
     fetchAccounts();
@@ -129,8 +124,7 @@ export default function PlanDeCuentasPage() {
   };
 
   const handleDeleteAccount = async () => {
-    if (accountToDelete && accountToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+    if (accountToDelete && accountToDelete.id) {
         try {
             await deleteDoc(doc(db, "accounts", accountToDelete.id));
             toast({
@@ -153,8 +147,6 @@ export default function PlanDeCuentasPage() {
   };
 
   const handleSaveAccount = async (accountData: Omit<Account, 'id'>) => {
-    if (!company) return;
-    const { db } = getFirebaseInstances(company);
     try {
       if (selectedAccount && selectedAccount.id) {
         const accountDoc = doc(db, "accounts", selectedAccount.id);

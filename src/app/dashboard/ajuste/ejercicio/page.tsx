@@ -10,7 +10,7 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -36,7 +36,6 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { Checkbox } from "@/components/ui/checkbox";
-import { useCompany } from "@/context/company-context";
 
 
 export default function EjercicioPage() {
@@ -47,11 +46,8 @@ export default function EjercicioPage() {
   const [selectedEjercicio, setSelectedEjercicio] = useState<Ejercicio | null>(null);
   const [ejercicioToDelete, setEjercicioToDelete] = useState<Ejercicio | null>(null);
   const { toast } = useToast();
-  const { company } = useCompany();
 
   const fetchEjercicios = useCallback(async () => {
-    if (!company) return;
-    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const ejerciciosCollection = collection(db, "ejercicios");
@@ -78,7 +74,7 @@ export default function EjercicioPage() {
     } finally {
       setLoading(false);
     }
-  }, [company, toast]);
+  }, [toast]);
 
   useEffect(() => {
     fetchEjercicios();
@@ -100,8 +96,7 @@ export default function EjercicioPage() {
   };
 
   const handleDeleteEjercicio = async () => {
-    if (ejercicioToDelete && ejercicioToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+    if (ejercicioToDelete && ejercicioToDelete.id) {
         try {
             await deleteDoc(doc(db, "ejercicios", ejercicioToDelete.id));
             toast({
@@ -124,8 +119,6 @@ export default function EjercicioPage() {
   };
 
   const handleSaveEjercicio = async (ejercicioData: Omit<Ejercicio, 'id'>) => {
-    if (!company) return;
-    const { db } = getFirebaseInstances(company);
     try {
       if (selectedEjercicio && selectedEjercicio.id) {
         const ejercicioDoc = doc(db, "ejercicios", selectedEjercicio.id);

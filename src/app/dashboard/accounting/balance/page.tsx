@@ -23,8 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import type { Account } from "@/components/account-form-dialog";
-import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PeriodoInput } from "@/components/periodo-input";
 import type { IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
@@ -62,7 +61,6 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function BalancePage() {
     const { toast } = useToast();
-    const { company } = useCompany();
     const [reportData, setReportData] = useState<BalanceData[]>([]);
     const [loading, setLoading] = useState(false);
     const [showReport, setShowReport] = useState(false);
@@ -78,9 +76,6 @@ export default function BalancePage() {
     });
 
     const onSubmit = async (data: FormData) => {
-        if (!company) return;
-        const { db } = getFirebaseInstances(company);
-
         setLoading(true);
         setShowReport(true);
         setReportData([]);
