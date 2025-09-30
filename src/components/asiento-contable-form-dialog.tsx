@@ -31,7 +31,7 @@ import { Calendar } from "./ui/calendar";
 import { format, parse } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 import { Account } from "./account-form-dialog";
 import { Combobox } from "./ui/combobox";
@@ -101,7 +101,6 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
         const accQuery = query(collection(db, "accounts"), orderBy("codigo"));
@@ -227,4 +226,3 @@ export function AsientoContableFormDialog({ open, onOpenChange, onSave, asiento,
     </Dialog>
   );
 }
-
