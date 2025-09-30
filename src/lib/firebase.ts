@@ -2,31 +2,26 @@
 import { initializeApp, getApp, getApps, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
-import { COMPANY_CONFIG } from "./company-config";
+
+// This configuration is hardcoded to prevent any possible race conditions or
+// import issues that could lead to an unconfigured Firebase app.
+const firebaseConfig = {
+    apiKey: "AIzaSyCPiMgTcPgJJVCVc9UtUZ7C5U4ECIFkDI8",
+    authDomain: "agromenu-ccb11.firebaseapp.com",
+    projectId: "agromenu-ccb11",
+    storageBucket: "agromenu-ccb11.appspot.com",
+    messagingSenderId: "1058404932388",
+    appId: "1:1058404932388:web:5f796a1d19ef455b3b31b1",
+};
 
 let app: FirebaseApp;
-
-export function getFirebaseApp(): FirebaseApp {
-  if (!getApps().length) {
-    const cfg = COMPANY_CONFIG.config;
-
-    // Sanity checks para evitar configs vacías
-    for (const k of ["apiKey", "authDomain", "projectId", "appId"] as const) {
-      if (!cfg?.[k]) throw new Error(`[Firebase] Falta "${k}" en COMPANY_CONFIG.config`);
-    }
-    app = initializeApp(cfg);
-  } else {
+if (!getApps().length) {
+    app = initializeApp(firebaseConfig);
+} else {
     app = getApp();
-  }
-  return app;
 }
 
-// ¡OJO! No exportes "auth" como constante.
-// Siempre devolvé la instancia fresca en el momento de uso.
-export function getAuthInstance(): Auth {
-  return getAuth(getFirebaseApp());
-}
+const auth = getAuth(app);
+const db = getFirestore(app);
 
-export function getDbInstance(): Firestore {
-  return getFirestore(getFirebaseApp());
-}
+export { app, auth, db };

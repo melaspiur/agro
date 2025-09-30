@@ -18,7 +18,7 @@ import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { ProfileDialog } from "./profile-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
-import { getAuthInstance } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
 
 export function UserNav() {
   const { user } = useAuth();
@@ -28,7 +28,7 @@ export function UserNav() {
 
   const handleLogout = async () => {
     try {
-      await signOut(getAuthInstance());
+      await signOut(auth);
       router.push("/"); 
     } catch (error) {
       console.error("Logout error:", error);

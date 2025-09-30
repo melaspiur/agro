@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { COMPANY_CONFIG } from "@/lib/company-config";
-import { getAuthInstance } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
@@ -67,7 +67,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(getAuthInstance(), values.email, values.password);
+      await signInWithEmailAndPassword(auth, values.email, values.password);
       
       if(onLoginSuccess) {
           onLoginSuccess();
