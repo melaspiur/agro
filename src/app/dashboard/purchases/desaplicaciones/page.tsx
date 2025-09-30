@@ -10,7 +10,7 @@ import type { Proveedor } from "@/components/proveedor-form-dialog";
 import { AsistenteDesaplicacionPago } from "@/components/asistente-desaplicacion-pago";
 import Loader from "@/components/loader";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 export default function DesaplicacionesPage() {
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -21,7 +21,7 @@ export default function DesaplicacionesPage() {
 
   const fetchProveedores = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {
@@ -72,4 +72,3 @@ export default function DesaplicacionesPage() {
     </div>
   );
 }
-

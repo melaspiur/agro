@@ -21,7 +21,7 @@ import type { Proveedor } from "@/components/proveedor-form-dialog";
 import type { Cliente } from "@/components/cliente-form-dialog";
 import { FileDown, FileText } from "lucide-react";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 type BalanceData = {
     id: string;
@@ -53,7 +53,7 @@ export default function SaldosCuentaCorrientePage() {
 
     const onSubmit = useCallback(async (data: FormData) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
 
         setLoading(true);
         setShowReport(true);

@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 const tiposDeMedio = ["Efectivo", "Mon.Extranj.", "Banco", "Tarjeta", "Cheque Terc."] as const;
 
@@ -73,7 +73,7 @@ export function MedioFinancieroFormDialog({ open, onOpenChange, onSave, medio }:
 
   const fetchAccounts = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances();
+    const db = getDbInstance();
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");

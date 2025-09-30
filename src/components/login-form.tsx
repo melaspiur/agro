@@ -67,8 +67,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setLoading(true);
     try {
-      const auth = getAuthInstance();
-      await signInWithEmailAndPassword(auth, values.email, values.password);
+      await signInWithEmailAndPassword(getAuthInstance(), values.email, values.password);
       
       if(onLoginSuccess) {
           onLoginSuccess();

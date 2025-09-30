@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { Account } from "@/components/account-form-dialog";
 
@@ -69,7 +69,7 @@ export function RetencionFormDialog({ open, onOpenChange, onSave, retencion, exi
 
   const fetchAccounts = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances();
+    const db = getDbInstance();
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");

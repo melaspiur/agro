@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -53,7 +53,7 @@ export default function MediosFinancierosPage() {
 
   const fetchMedios = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const mediosCollection = collection(db, "mediosFinancieros");
@@ -75,7 +75,7 @@ export default function MediosFinancierosPage() {
   
   const seedDatabase = useCallback(async () => {
     if (seeding || !company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setSeeding(true);
   
     try {
@@ -129,7 +129,7 @@ export default function MediosFinancierosPage() {
 
   const handleDeleteMedio = async () => {
     if (medioToDelete && medioToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "mediosFinancieros", medioToDelete.id));
             toast({
@@ -153,7 +153,7 @@ export default function MediosFinancierosPage() {
 
   const handleSaveMedio = async (medioData: Omit<MedioFinanciero, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedMedio && selectedMedio.id) {
         const medioDoc = doc(db, "mediosFinancieros", selectedMedio.id);

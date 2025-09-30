@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { db } from '@/lib/firebase';
+import { getDbInstance } from '@/lib/firebase';
 import { collection, getDocs, Timestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
 
@@ -102,6 +102,7 @@ export default function ExportacionPage() {
     toast({ title: "Iniciando Exportación", description: "Recopilando datos de las colecciones seleccionadas..." });
 
     try {
+        const db = getDbInstance();
         const dataToExport: Record<string, any[]> = {};
         
         for (const collectionName of collectionsToExport) {

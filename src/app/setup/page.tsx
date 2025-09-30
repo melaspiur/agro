@@ -19,7 +19,6 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { CompanyFormDialog } from "@/components/company-form-dialog";
 import type { Company } from "@/lib/company-config";
-import { COMPANY_CATALOG_CONFIG } from "@/lib/company-config";
 import { getDbInstance } from "@/lib/firebase";
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';

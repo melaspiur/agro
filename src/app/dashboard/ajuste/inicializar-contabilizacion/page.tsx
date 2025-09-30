@@ -3,7 +3,7 @@
 
 import React, { useState, useCallback } from "react";
 import { collection, getDocs, writeBatch, doc, query } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,7 +56,7 @@ export default function InicializarContabilizacionPage() {
       });
       return;
     }
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setIsProcessing(true);
     setProgress(0);

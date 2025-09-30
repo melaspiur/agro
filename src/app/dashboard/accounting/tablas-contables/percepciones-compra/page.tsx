@@ -34,7 +34,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 export default function PercepcionesPage() {
   const [percepciones, setPercepciones] = useState<Percepcion[]>([]);
@@ -48,7 +48,7 @@ export default function PercepcionesPage() {
 
   const fetchPercepciones = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const percepcionesCollection = collection(db, "percepciones");
@@ -89,7 +89,7 @@ export default function PercepcionesPage() {
 
   const handleDeletePercepcion = async () => {
     if (percepcionToDelete && percepcionToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "percepciones", percepcionToDelete.id));
             toast({
@@ -113,7 +113,7 @@ export default function PercepcionesPage() {
 
   const handleSavePercepcion = async (percepcionData: Omit<Percepcion, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedPercepcion && selectedPercepcion.id) {
         const percepcionDoc = doc(db, "percepciones", selectedPercepcion.id);

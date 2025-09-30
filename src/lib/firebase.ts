@@ -4,19 +4,18 @@ import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
 import { COMPANY_CONFIG } from "./company-config";
 
-let app: FirebaseApp;
+let app: FirebaseApp | undefined;
 
 export function getFirebaseApp(): FirebaseApp {
-  if (!getApps().length) {
-    const cfg = COMPANY_CONFIG.config;
-    if (!cfg || !cfg.apiKey || !cfg.authDomain || !cfg.projectId || !cfg.appId) {
-      throw new Error("[Firebase] La configuración de COMPANY_CONFIG.config está incompleta o no está definida.");
+  if (!app) {
+    const cfg = COMPANY_CONFIG?.config ?? {};
+    // Sanity checks to prevent empty configs
+    for (const k of ["apiKey","authDomain","projectId","appId"] as const) {
+      if (!cfg[k]) throw new Error(`[Firebase] Falta "${k}" en COMPANY_CONFIG.config`);
     }
-    app = initializeApp(cfg);
-  } else {
-    app = getApp();
+    app = getApps().length ? getApp() : initializeApp(cfg);
   }
-  return app;
+  return app!;
 }
 
 export function getAuthInstance(): Auth {

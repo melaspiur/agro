@@ -11,7 +11,7 @@ import type { Proveedor } from "@/components/proveedor-form-dialog";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 type ComprobanteCompra = {
   id: string;
@@ -48,7 +48,7 @@ export default function CuentaCorrienteProveedoresPage() {
 
   const fetchProveedores = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {
@@ -74,7 +74,7 @@ export default function CuentaCorrienteProveedoresPage() {
       setSelectedProveedorId(null);
       return;
     }
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     
     setSelectedProveedorId(proveedorId);
     setLoadingTransactions(true);

@@ -6,7 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { format } from "date-fns";
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -63,7 +63,7 @@ export default function LibroIvaPage() {
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         setLoading(true);
         setShowReport(true);
         setReportData([]);

@@ -23,7 +23,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileDown, FileText } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 type ReportData = {
@@ -71,7 +71,7 @@ export default function SaldosContablesPage() {
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
 
         setLoading(true);
         setShowReport(true);

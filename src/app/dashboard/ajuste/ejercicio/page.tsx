@@ -10,7 +10,7 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -50,7 +50,7 @@ export default function EjercicioPage() {
   const fetchEjercicios = useCallback(async () => {
     setLoading(true);
     try {
-      const { db } = getFirebaseInstances();
+      const db = getDbInstance();
       const ejerciciosCollection = collection(db, "ejercicios");
       const ejerciciosSnapshot = await getDocs(ejerciciosCollection);
       const ejerciciosList = ejerciciosSnapshot.docs.map(doc => {
@@ -99,7 +99,7 @@ export default function EjercicioPage() {
   const handleDeleteEjercicio = async () => {
     if (ejercicioToDelete && ejercicioToDelete.id) {
         try {
-            const { db } = getFirebaseInstances();
+            const db = getDbInstance();
             await deleteDoc(doc(db, "ejercicios", ejercicioToDelete.id));
             toast({
                 title: "Éxito",
@@ -122,7 +122,7 @@ export default function EjercicioPage() {
 
   const handleSaveEjercicio = async (ejercicioData: Omit<Ejercicio, 'id'>) => {
     try {
-      const { db } = getFirebaseInstances();
+      const db = getDbInstance();
       if (selectedEjercicio && selectedEjercicio.id) {
         const ejercicioDoc = doc(db, "ejercicios", selectedEjercicio.id);
         await updateDoc(ejercicioDoc, { ...ejercicioData });

@@ -11,7 +11,7 @@ import { AsistenteAplicacionCobranza } from "@/components/asistente-aplicacion-c
 import { AsistenteDesaplicacionCobranza } from "@/components/asistente-desaplicacion-cobranza";
 import Loader from "@/components/loader";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 
@@ -25,7 +25,7 @@ export default function AplicacionesPage() {
 
   const fetchClientes = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {

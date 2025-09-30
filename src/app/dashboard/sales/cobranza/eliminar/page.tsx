@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp, doc, runTransaction } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,7 +40,7 @@ export default function EliminarCobranzasPage() {
 
     const fetchClientes = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         setLoading(true);
         try {
             const cliSnap = await getDocs(collection(db, "clientes"));
@@ -58,7 +58,7 @@ export default function EliminarCobranzasPage() {
 
     const handleClienteSelect = useCallback(async (clienteId: string) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
 
         const cli = clientes.find(p => p.id === clienteId);
         setSelectedCliente(cli || null);
@@ -96,7 +96,7 @@ export default function EliminarCobranzasPage() {
             return;
         }
 
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         setIsDeleting(true);
 
         try {

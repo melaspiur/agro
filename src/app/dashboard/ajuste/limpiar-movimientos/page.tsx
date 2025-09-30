@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, writeBatch, doc, query, where, documentId } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +30,7 @@ export default function LimpiarMovimientosPage() {
 
   const fetchMovimientosHuerfanos = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
         const qConsumos = query(collection(db, "ComprobanteVenta"), where("tipoComprobanteCodigo", "==", 99));
@@ -76,7 +76,7 @@ export default function LimpiarMovimientosPage() {
   
   const handleDelete = async () => {
     if (!company || movimientos.length === 0) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setIsDeleting(true);
     try {
         const batch = writeBatch(db);

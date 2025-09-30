@@ -10,7 +10,7 @@ import type { Cliente } from "@/components/cliente-form-dialog";
 import { AsistenteCobranzaCliente } from "@/components/asistente-cobranza-cliente";
 import Loader from "@/components/loader";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 export default function NuevaCobranzaPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -21,7 +21,7 @@ export default function NuevaCobranzaPage() {
 
   const fetchClientes = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {

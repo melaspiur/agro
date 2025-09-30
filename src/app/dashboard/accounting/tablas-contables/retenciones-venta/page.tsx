@@ -10,7 +10,7 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -48,7 +48,7 @@ export default function RetencionesSufridasPage() {
 
   const fetchRetenciones = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const retencionesCollection = collection(db, "retencionesSufridas");
@@ -89,7 +89,7 @@ export default function RetencionesSufridasPage() {
 
   const handleDeleteRetencion = async () => {
     if (retencionToDelete && retencionToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "retencionesSufridas", retencionToDelete.id));
             toast({
@@ -113,7 +113,7 @@ export default function RetencionesSufridasPage() {
 
   const handleSaveRetencion = async (retencionData: Omit<RetencionSufrida, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedRetencion && selectedRetencion.id) {
         const retencionDoc = doc(db, "retencionesSufridas", selectedRetencion.id);

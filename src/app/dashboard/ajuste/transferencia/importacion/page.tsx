@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { db } from '@/lib/firebase';
+import { getDbInstance } from '@/lib/firebase';
 import { collection, getDocs, writeBatch, doc, Timestamp } from 'firebase/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -63,6 +63,7 @@ export default function ImportacionPage() {
         toast({ title: "Iniciando importación...", description: "Este proceso puede tardar varios minutos." });
 
         try {
+            const db = getDbInstance();
             for (const collectionName of collections) {
                 // 1. Delete all existing documents in the collection
                 const collectionRef = collection(db, collectionName);

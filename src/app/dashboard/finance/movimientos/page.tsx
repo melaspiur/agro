@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { collection, getDocs, query, where, documentId, Timestamp } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { format } from "date-fns";
 import jsPDF from 'jspdf';
@@ -49,7 +49,7 @@ export default function MovimientosPage() {
 
     const fetchData = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         setLoading(true);
         try {
             const [mediosSnap, fondosSnap, pagosSnap, recibosPagoSnap, recibosCobranzaSnap] = await Promise.all([

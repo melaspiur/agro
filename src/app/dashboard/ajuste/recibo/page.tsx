@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ export default function ReciboPage() {
   const fetchNumeros = useCallback(async () => {
     setLoading(true);
     try {
+      const db = getDbInstance();
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       const docSnap = await getDoc(configDocRef);
 
@@ -84,6 +85,7 @@ export default function ReciboPage() {
 
     setIsSaving(true);
     try {
+      const db = getDbInstance();
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       await setDoc(configDocRef, {
         ultimoReciboCompra: Number(ultimoReciboCompra),

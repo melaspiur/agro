@@ -13,7 +13,7 @@ import {
   orderBy,
   Timestamp,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -53,7 +53,7 @@ export default function CotizacionDolarPage() {
 
   const fetchCotizaciones = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const q = query(collection(db, "cotizacionDolar"), orderBy("fecha", "desc"));
@@ -105,7 +105,7 @@ export default function CotizacionDolarPage() {
 
   const handleDelete = async () => {
     if (cotizacionToDelete && cotizacionToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "cotizacionDolar", cotizacionToDelete.id));
             toast({
@@ -129,7 +129,7 @@ export default function CotizacionDolarPage() {
 
   const handleSave = async (data: Omit<CotizacionDolar, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedCotizacion && selectedCotizacion.id) {
         const itemDoc = doc(db, "cotizacionDolar", selectedCotizacion.id);

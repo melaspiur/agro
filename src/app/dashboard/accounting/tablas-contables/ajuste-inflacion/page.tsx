@@ -35,7 +35,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { AjusteInflacionFormDialog, IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
 
 export default function AjusteInflacionPage() {
@@ -50,7 +50,7 @@ export default function AjusteInflacionPage() {
 
   const fetchIndices = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const q = query(collection(db, "indicesAjuste"), orderBy("periodo", "desc"));
@@ -91,7 +91,7 @@ export default function AjusteInflacionPage() {
 
   const handleDelete = async () => {
     if (indiceToDelete && indiceToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "indicesAjuste", indiceToDelete.id));
             toast({ title: "Éxito", description: `El índice del período ${indiceToDelete.periodo} ha sido eliminado.` });
@@ -108,7 +108,7 @@ export default function AjusteInflacionPage() {
 
   const handleSave = async (data: Omit<IndiceAjuste, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedIndice && selectedIndice.id) {
         const itemDoc = doc(db, "indicesAjuste", selectedIndice.id);
@@ -268,4 +268,3 @@ export default function AjusteInflacionPage() {
     </div>
   );
 }
-

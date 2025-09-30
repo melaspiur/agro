@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,7 +50,7 @@ export function ChequeTercerosDialog({ open, onOpenChange, onSelectCheques, mont
 
   const fetchCheques = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances();
+    const db = getDbInstance();
     setLoading(true);
     try {
       const mediosSnap = await getDocs(query(collection(db, "mediosFinancieros"), where("tipo", "==", "Cheque Terc.")));

@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, query, where, getDocs, doc, writeBatch, Timestamp } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { db } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,7 +49,7 @@ export function AsistenteAplicacionCobranza({ clienteId, onFinish }: AsistenteAp
 
   const fetchPendientes = useCallback(async () => {
     if (!company) return;
-    
+    const db = getDbInstance();
     setLoading(true);
     try {
       // Fetch pending receipts
@@ -146,6 +146,7 @@ export function AsistenteAplicacionCobranza({ clienteId, onFinish }: AsistenteAp
         return;
     }
     if (!company) return;
+    const db = getDbInstance();
 
     setIsSaving(true);
     const batch = writeBatch(db);

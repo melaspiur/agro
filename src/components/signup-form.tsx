@@ -68,8 +68,7 @@ export function SignupForm() {
     }
     
     try {
-      const auth = getAuthInstance();
-      await createUserWithEmailAndPassword(auth, values.email, values.password);
+      await createUserWithEmailAndPassword(getAuthInstance(), values.email, values.password);
       toast({
         title: "Cuenta Creada",
         description: `Te has registrado con éxito para ${company.name}. ¡Bienvenido!`,

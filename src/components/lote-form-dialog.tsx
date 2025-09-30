@@ -29,7 +29,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { Combobox } from "./ui/combobox";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 const loteSchema = z.object({
   codigo: z.coerce
@@ -61,7 +61,7 @@ export function LoteFormDialog({ open, onOpenChange, onSave, lote, existingCodes
 
   const fetchCampos = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances();
+    const db = getDbInstance();
     setLoadingCampos(true);
     try {
       const camposCollection = collection(db, "campos");

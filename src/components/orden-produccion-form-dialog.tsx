@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Timestamp } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
@@ -86,7 +86,7 @@ export function OrdenProduccionFormDialog({ open, onOpenChange, onSave, orden, e
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances();
+    const db = getDbInstance();
     setLoading(true);
     try {
       const [lotesSnap, tiposSnap, camposSnap] = await Promise.all([

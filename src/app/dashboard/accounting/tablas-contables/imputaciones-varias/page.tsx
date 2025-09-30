@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -45,7 +45,7 @@ export default function ImputacionesVariasPage() {
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const { db } = getFirebaseInstances();
+      const db = getDbInstance();
       const [configDocSnap, accountsSnap] = await Promise.all([
         getDoc(doc(db, "configuracion", CONFIG_DOC_ID)),
         getDocs(collection(db, "accounts")),
@@ -84,7 +84,7 @@ export default function ImputacionesVariasPage() {
   const onSubmit = async (data: FormData) => {
     setIsSaving(true);
     try {
-      const { db } = getFirebaseInstances();
+      const db = getDbInstance();
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       await setDoc(configDocRef, data, { merge: true });
 

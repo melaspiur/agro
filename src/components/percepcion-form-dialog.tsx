@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 const percepcionSchemaBase = z.object({
   codigo: z.coerce
@@ -69,7 +69,7 @@ export function PercepcionFormDialog({ open, onOpenChange, onSave, percepcion, e
 
   const fetchAccounts = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances();
+    const db = getDbInstance();
     setLoadingAccounts(true);
     try {
       const accountsCollection = collection(db, "accounts");

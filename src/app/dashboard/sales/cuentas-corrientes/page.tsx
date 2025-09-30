@@ -11,7 +11,7 @@ import type { Cliente } from "@/components/cliente-form-dialog";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useRouter } from "next/navigation";
 
 type ComprobanteVenta = {
@@ -52,7 +52,7 @@ export default function CuentasCorrientesClientesPage() {
 
   const fetchClientes = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {
@@ -78,7 +78,7 @@ export default function CuentasCorrientesClientesPage() {
       setSelectedClienteId(null);
       return;
     }
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     
     setSelectedClienteId(clienteId);
     setLoadingTransactions(true);
