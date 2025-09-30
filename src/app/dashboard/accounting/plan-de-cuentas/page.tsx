@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -53,6 +53,7 @@ export default function PlanDeCuentasPage() {
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
     try {
+      const { db } = getFirebaseInstances();
       const accountsCollection = collection(db, "accounts");
       const accountsSnapshot = await getDocs(accountsCollection);
       const accountsList = accountsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
@@ -75,6 +76,7 @@ export default function PlanDeCuentasPage() {
     setSeeding(true);
   
     try {
+      const { db } = getFirebaseInstances();
       const accountsCollection = collection(db, "accounts");
       const snapshot = await getCountFromServer(accountsCollection);
   
@@ -126,6 +128,7 @@ export default function PlanDeCuentasPage() {
   const handleDeleteAccount = async () => {
     if (accountToDelete && accountToDelete.id) {
         try {
+            const { db } = getFirebaseInstances();
             await deleteDoc(doc(db, "accounts", accountToDelete.id));
             toast({
                 title: "Éxito",
@@ -148,6 +151,7 @@ export default function PlanDeCuentasPage() {
 
   const handleSaveAccount = async (accountData: Omit<Account, 'id'>) => {
     try {
+      const { db } = getFirebaseInstances();
       if (selectedAccount && selectedAccount.id) {
         const accountDoc = doc(db, "accounts", selectedAccount.id);
         await updateDoc(accountDoc, { ...accountData });

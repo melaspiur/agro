@@ -74,7 +74,7 @@ export default function MayorContablePage() {
 
     const fetchCuentas = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const { db } = getFirebaseInstances();
         try {
             const querySnapshot = await getDocs(collection(db, "accounts"));
             const cuentasList = querySnapshot.docs
@@ -95,7 +95,7 @@ export default function MayorContablePage() {
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const { db } = getFirebaseInstances();
 
         setLoading(true);
         setShowReport(true);

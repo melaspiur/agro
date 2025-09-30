@@ -36,7 +36,7 @@ import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { useCompany } from "@/context/company-context";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import { AsientoContableFormDialog, ComprobanteContable, DetalleAsiento } from "@/components/asiento-contable-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -59,6 +59,7 @@ export default function AsientosPage() {
   const fetchAsientos = useCallback(async () => {
     setLoading(true);
     try {
+      const { db } = getFirebaseInstances();
       const q = query(collection(db, "ComprobanteContable"), orderBy("fecha", "desc"));
       const [asientosSnapshot, detallesSnapshot] = await Promise.all([
         getDocs(q),
@@ -136,6 +137,7 @@ export default function AsientosPage() {
   const handleDeleteAsiento = async () => {
     if (asientoToDelete && asientoToDelete.id) {
         try {
+            const { db } = getFirebaseInstances();
             const batch = writeBatch(db);
             const detallesQuery = query(collection(db, "DetalleAsiento"), where("comprobanteContableId", "==", asientoToDelete.id));
             const detallesSnap = await getDocs(detallesQuery);
@@ -166,6 +168,7 @@ export default function AsientosPage() {
     const { detalles, ...comprobanteData } = data;
 
     try {
+        const { db } = getFirebaseInstances();
         const batch = writeBatch(db);
         let asientoRef;
 

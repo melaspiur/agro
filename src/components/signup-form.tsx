@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,7 +29,7 @@ import {
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
-import { auth } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
@@ -76,6 +77,7 @@ export function SignupForm() {
     }
     
     try {
+      const { auth } = getFirebaseInstances();
       await createUserWithEmailAndPassword(auth, values.email, values.password);
       toast({
         title: "Cuenta Creada",

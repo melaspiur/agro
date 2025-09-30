@@ -50,7 +50,7 @@ export function ChequeTercerosDialog({ open, onOpenChange, onSelectCheques, mont
 
   const fetchCheques = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const { db } = getFirebaseInstances();
     setLoading(true);
     try {
       const mediosSnap = await getDocs(query(collection(db, "mediosFinancieros"), where("tipo", "==", "Cheque Terc.")));

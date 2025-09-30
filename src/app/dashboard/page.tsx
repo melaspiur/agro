@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle, BarChart } from "lucide-react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getFirebaseInstances } from "@/lib/firebase";
 import Loader from "@/components/loader";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
@@ -49,6 +49,7 @@ export default function Dashboard() {
       setError("No se ha seleccionado una empresa. Por favor, vuelva a la pantalla de inicio.");
       return;
     }
+    const { db } = getFirebaseInstances();
 
     setLoading(true);
     setError(null);
@@ -139,12 +140,12 @@ export default function Dashboard() {
         });
 
     } catch (error: any) {
-      console.error("Error fetching dashboard data:", error);
-      if (error.code === 'permission-denied') {
+       console.error("Error fetching dashboard data:", error);
+       if (error.code === 'permission-denied') {
           setError("No se pudieron cargar los datos del dashboard. Parece ser un problema de permisos. Por favor, revisa las reglas de seguridad de Firestore en tu consola de Firebase para asegurar que los usuarios autenticados tengan permiso de lectura sobre las colecciones.");
-      } else {
-            setError("No se pudieron cargar los datos del dashboard. Verifique la conexión y la configuración del proyecto.");
-      }
+       } else {
+            setError(`No se pudieron cargar los datos del dashboard. Error: ${error.message}`);
+       }
     } finally {
         setLoading(false);
     }
