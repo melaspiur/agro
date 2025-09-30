@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, query, where, getDocs, doc, writeBatch, documentId, runTransaction } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -43,7 +43,6 @@ export function AsistenteDesaplicacionPago({ proveedorId, onFinish }: AsistenteD
 
   const fetchAplicaciones = useCallback(async () => {
     if (!company || !proveedorId) return;
-    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       const q = query(collection(db, "aplicacionesPago"), where("proveedorId", "==", proveedorId));
@@ -88,7 +87,6 @@ export function AsistenteDesaplicacionPago({ proveedorId, onFinish }: AsistenteD
   
   const handleRevertConfirm = async () => {
       if (!selectedAplicacion || !company) return;
-      const { db } = getFirebaseInstances(company);
       
       setIsReverting(true);
       try {

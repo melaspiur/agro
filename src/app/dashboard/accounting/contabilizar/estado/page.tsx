@@ -1,9 +1,10 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, orderBy, limit } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
@@ -32,7 +33,6 @@ export default function EstadoContabilizacionPage() {
 
     const fetchEstados = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
         setLoading(true);
 
         try {

@@ -38,7 +38,7 @@ import {
 } from "@/components/ui/collapsible";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
 
@@ -417,7 +417,6 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
         return;
       }
       try {
-        const { db } = getFirebaseInstances(company);
         const configDocRef = doc(db, "configuracion", "retencionesConfig");
         const docSnap = await getDoc(configDocRef);
         if (docSnap.exists()) {
