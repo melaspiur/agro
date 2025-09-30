@@ -37,10 +37,10 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useCompany } from "@/context/company-context";
 import { getFirebaseInstances } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
+import { COMPANY_CONFIG } from "@/lib/company-config";
 
 const menuItems = [
   {
@@ -406,7 +406,7 @@ const renderMenuItems = (items: any[], pathname: string) => {
 
 export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname();
-  const { company } = useCompany();
+  const company = COMPANY_CONFIG;
   const [isAgenteRetencion, setIsAgenteRetencion] = useState(false);
   const [loading, setLoading] = useState(true);
 

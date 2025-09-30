@@ -1,9 +1,9 @@
+
 "use client";
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import { useCompany } from "@/context/company-context";
 import { DashboardNav } from "@/components/dashboard-nav";
 import { UserNav } from "@/components/user-nav";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { PanelLeft } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import Loader from "@/components/loader";
 import { Logo } from "@/components/logo";
+import { COMPANY_CONFIG } from "@/lib/company-config";
 
 export default function DashboardLayout({
   children,
@@ -18,7 +19,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const { user, loading } = useAuth();
-  const { company } = useCompany();
+  const company = COMPANY_CONFIG;
   const router = useRouter();
 
   useEffect(() => {

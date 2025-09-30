@@ -3,24 +3,10 @@
 
 import { SignupForm } from "@/components/signup-form";
 import { Logo } from "@/components/logo";
-import { useCompany } from "@/context/company-context";
-import Loader from "@/components/loader";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { COMPANY_CONFIG } from "@/lib/company-config";
 
 export default function SignupPage() {
-  const { company, loading } = useCompany();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!loading && !company) {
-      router.replace('/');
-    }
-  }, [loading, company, router]);
-
-  if (loading || !company) {
-    return <Loader />
-  }
+  const company = COMPANY_CONFIG;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">

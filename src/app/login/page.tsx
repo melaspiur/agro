@@ -3,10 +3,10 @@
 
 import { LoginForm } from "@/components/login-form";
 import { Logo } from "@/components/logo";
-import { useCompany } from '@/context/company-context';
+import { COMPANY_CONFIG } from '@/lib/company-config';
 
 export default function LoginPage() {
-  const { company } = useCompany();
+  const company = COMPANY_CONFIG;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-muted/40">
@@ -19,4 +19,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

@@ -28,7 +28,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { useCompany } from "@/context/company-context";
+import { COMPANY_CONFIG } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
 
 const formSchema = z.object({
@@ -42,7 +42,7 @@ const INITIAL_PASSWORD_SECRET = "Carmen1963";
 export function SignupForm() {
   const router = useRouter();
   const { toast } = useToast();
-  const { company } = useCompany();
+  const company = COMPANY_CONFIG;
   const [loading, setLoading] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -55,15 +55,6 @@ export function SignupForm() {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-     if (!company) {
-      toast({
-        title: "Error de Configuración",
-        description: "No se ha seleccionado ninguna empresa. Por favor, vuelve a la página de selección.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
     setLoading(true);
 
     if (values.initialPassword !== INITIAL_PASSWORD_SECRET) {

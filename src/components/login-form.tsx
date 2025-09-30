@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +27,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { useCompany } from "@/context/company-context";
+import { COMPANY_CONFIG } from "@/lib/company-config";
 import { getFirebaseInstances } from "@/lib/firebase";
 
 const formSchema = z.object({
@@ -42,7 +42,7 @@ interface LoginFormProps {
 export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const { company } = useCompany();
+  const company = COMPANY_CONFIG;
   const [loading, setLoading] = useState(false);
   
   const getInitialValues = () => {
@@ -64,15 +64,6 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    if (!company) {
-      toast({
-        title: "Error de Configuración",
-        description: "No se ha seleccionado ninguna empresa. Por favor, vuelve a la página de selección.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     setLoading(true);
     try {
       const { auth } = getFirebaseInstances();
