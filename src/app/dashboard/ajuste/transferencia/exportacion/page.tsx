@@ -106,14 +106,18 @@ export default function ExportacionPage() {
         
         for (const collectionName of collectionsToExport) {
             const querySnapshot = await getDocs(collection(db, collectionName));
-            if (collectionName === 'cotizacionDolar') {
+            if (collectionName === 'cotizacionDolar' || collectionName === 'ejercicios' || collectionName === 'ComprobanteCompra' || collectionName === 'ComprobanteVenta' || collectionName === 'ReciboPago' || collectionName === 'ReciboCobranza') {
                 dataToExport[collectionName] = querySnapshot.docs.map(doc => {
                     const data = doc.data();
-                    // Convert Firestore Timestamp to a serializable format (ISO string)
-                    if (data.fecha instanceof Timestamp) {
-                        return { ...data, fecha: data.fecha.toDate().toISOString() };
+                    const serializedData: Record<string, any> = {};
+                    for (const key in data) {
+                        if (data[key] instanceof Timestamp) {
+                            serializedData[key] = data[key].toDate().toISOString();
+                        } else {
+                            serializedData[key] = data[key];
+                        }
                     }
-                    return data;
+                    return serializedData;
                 });
             } else {
                dataToExport[collectionName] = querySnapshot.docs.map(doc => doc.data());

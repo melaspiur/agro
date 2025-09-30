@@ -4,14 +4,22 @@ import { getAuth, Auth } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 import { COMPANY_CONFIG } from './company-config';
 
-// This pattern ensures that Firebase is initialized only once.
 let app: FirebaseApp;
+let auth: Auth;
+let db: Firestore;
+
 if (!getApps().length) {
-  app = initializeApp(COMPANY_CONFIG.config);
+  try {
+    app = initializeApp(COMPANY_CONFIG.config);
+    auth = getAuth(app);
+    db = getFirestore(app);
+  } catch (error) {
+    console.error("Firebase initialization error:", error);
+  }
 } else {
   app = getApp();
+  auth = getAuth(app);
+  db = getFirestore(app);
 }
 
-export const auth: Auth = getAuth(app);
-export const db: Firestore = getFirestore(app);
-export { app };
+export { app, auth, db };

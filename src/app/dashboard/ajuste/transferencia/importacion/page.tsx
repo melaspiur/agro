@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/lib/firebase';
-import { collection, getDocs, writeBatch, doc } from 'firebase/firestore';
+import { collection, getDocs, writeBatch, doc, Timestamp } from 'firebase/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -77,13 +77,19 @@ export default function ImportacionPage() {
                 let newDocs = fileContent[collectionName];
                 const addBatch = writeBatch(db);
 
-                if (collectionName === 'cotizacionDolar') {
-                    newDocs = newDocs.map(doc => {
-                        // Convert ISO string back to a Date object before sending to Firestore
-                        if (doc.fecha && typeof doc.fecha === 'string') {
-                            return { ...doc, fecha: new Date(doc.fecha) };
+                // Convert ISO strings back to Firestore Timestamps for specific collections
+                if (['cotizacionDolar', 'ejercicios', 'ComprobanteCompra', 'ComprobanteVenta', 'ReciboPago', 'ReciboCobranza'].includes(collectionName)) {
+                    newDocs = newDocs.map(docData => {
+                        const convertedData: Record<string, any> = {};
+                        for(const key in docData) {
+                            const value = docData[key];
+                             if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/.test(value)) {
+                                convertedData[key] = Timestamp.fromDate(new Date(value));
+                            } else {
+                                convertedData[key] = value;
+                            }
                         }
-                        return doc;
+                        return convertedData;
                     });
                 }
                 

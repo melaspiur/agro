@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -52,7 +52,6 @@ export default function DatosEmpresaPage() {
   const fetchDatosEmpresa = useCallback(async () => {
     setLoading(true);
     try {
-      const { db } = getFirebaseInstances();
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       const docSnap = await getDoc(configDocRef);
 
@@ -86,7 +85,6 @@ export default function DatosEmpresaPage() {
   const onSubmit = async (data: FormData) => {
     setIsSaving(true);
     try {
-      const { db } = getFirebaseInstances();
       const configDocRef = doc(db, "configuracion", CONFIG_DOC_ID);
       await setDoc(configDocRef, data, { merge: true });
 
