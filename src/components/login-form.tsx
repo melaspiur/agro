@@ -44,29 +44,24 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
   const { toast } = useToast();
   const { company } = useCompany();
   const [loading, setLoading] = useState(false);
+  
+  const getInitialValues = () => {
+    if (company?.cuit === "20222222223") {
+      return {
+        email: "martin@laspiur.com.ar",
+        password: "123456",
+      };
+    }
+    return {
+      email: "",
+      password: "",
+    };
+  };
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
+    defaultValues: getInitialValues(),
   });
-
-  useEffect(() => {
-    if (company?.cuit === "20222222223") {
-      form.reset({
-        email: "martin@laspiur.com.ar",
-        password: "123456",
-      });
-    } else {
-      form.reset({
-        email: "",
-        password: "",
-      });
-    }
-  }, [company, form]);
-
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!company) {

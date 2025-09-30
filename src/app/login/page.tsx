@@ -14,8 +14,9 @@ export default function LoginPage() {
         <div className="mb-8 flex justify-center">
           <Logo companyName={company?.name} />
         </div>
-        <LoginForm />
+        <LoginForm key={company?.cuit} />
       </div>
     </div>
   );
 }
+
