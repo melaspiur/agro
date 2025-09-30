@@ -23,7 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import type { Account } from "@/components/account-form-dialog";
-import { db } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PeriodoInput } from "@/components/periodo-input";
 import type { IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
@@ -81,6 +81,7 @@ export default function BalancePage() {
         setReportData([]);
         
         try {
+            const db = getDbInstance();
             // 1. Fetch inflation indices if adjustment is enabled
             let indicesMap = new Map<string, number>();
             if (data.ajustarPorInflacion) {
@@ -316,5 +317,3 @@ export default function BalancePage() {
         </div>
     );
 }
-
-    

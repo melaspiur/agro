@@ -20,7 +20,7 @@ import Loader from "@/components/loader";
 import { CompanyFormDialog } from "@/components/company-form-dialog";
 import type { Company } from "@/lib/company-config";
 import { COMPANY_CATALOG_CONFIG } from "@/lib/company-config";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
@@ -65,7 +65,7 @@ export default function SetupPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+      const db = getDbInstance();
       const configCollectionRef = collection(db, "companies_config");
       const querySnapshot = await getDocs(configCollectionRef);
       
@@ -106,7 +106,7 @@ export default function SetupPage() {
   const handleResetConfig = async () => {
     setIsResetting(true);
     try {
-        const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+        const db = getDbInstance();
         const configCollectionRef = collection(db, "companies_config");
         const querySnapshot = await getDocs(configCollectionRef);
         
@@ -146,7 +146,7 @@ export default function SetupPage() {
   const handleDeleteCompany = async () => {
     if (!companyToDelete || !companyToDelete.id) return;
     try {
-        const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+        const db = getDbInstance();
         await deleteDoc(doc(db, "companies_config", companyToDelete.id));
         toast({ title: "Éxito", description: `La empresa "${companyToDelete.name}" ha sido eliminada.` });
         await fetchData();
@@ -160,7 +160,7 @@ export default function SetupPage() {
   };
 
   const handleSaveCompany = async (companyData: Omit<Company, 'id'> & { id: string }) => {
-    const { db } = getFirebaseInstances(COMPANY_CATALOG_CONFIG);
+    const db = getDbInstance();
     try {
         const companyDocRef = doc(db, "companies_config", companyData.id);
         await setDoc(companyDocRef, companyData, { merge: true });

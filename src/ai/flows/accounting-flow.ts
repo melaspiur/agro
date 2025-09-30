@@ -14,30 +14,13 @@ import type { Company } from '@/lib/company-config';
 import type { Account } from '@/components/account-form-dialog';
 import type { Articulo } from '@/components/articulo-form-dialog';
 import { DetalleAsiento } from '@/components/asiento-contable-form-dialog';
+import { getDbInstance } from '@/lib/firebase';
 
 // Firestore instance cache
 const dbInstances = new Map<string, ReturnType<typeof getFirestore>>();
 
 function getDb(company: Company) {
-    const appName = company.id || 'default';
-    
-    if (dbInstances.has(appName)) {
-        return dbInstances.get(appName)!;
-    }
-
-    let app: FirebaseApp;
-    const existingApp = getApps().find(app => app.name === appName);
-    
-    if (existingApp) {
-        app = existingApp;
-    } else {
-        app = initializeApp(company.config, appName);
-    }
-    
-    const db = getFirestore(app);
-    dbInstances.set(appName, db);
-    
-    return db;
+    return getDbInstance();
 }
 
 

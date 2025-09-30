@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, ShoppingCart, Package, CreditCard, AlertCircle, BarChart } from "lucide-react";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import Loader from "@/components/loader";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Bar, BarChart as RechartsBarChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
@@ -53,6 +53,7 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
+        const db = getDbInstance();
         const ejQuery = query(collection(db, "ejercicios"), where("activado", "==", true));
         const ejSnap = await getDocs(ejQuery);
 

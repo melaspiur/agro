@@ -40,7 +40,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { COMPANY_CONFIG } from "@/lib/company-config";
-import { db } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 const menuItems = [
   {
@@ -165,7 +165,7 @@ const menuItems = [
         subItems: [
            { href: "/dashboard/sales/cobranza/nuevo", label: "Nueva Cobranza" },
            { href: "/dashboard/sales/cobranza/listar", label: "Listar Cobranzas" },
-           { href: "/dashboard/sales/cobranza/eliminar", label: "Eliminar Cobranza" },
+           { href: "/dashboard/sales/cobranza/modificar", label: "Modificar/Eliminar Cobranza" },
         ]
       },
        {
@@ -417,6 +417,7 @@ export function DashboardNav({ isMobile = false }: { isMobile?: boolean }) {
         return;
       }
       try {
+        const db = getDbInstance();
         const configDocRef = doc(db, "configuracion", "retencionesConfig");
         const docSnap = await getDoc(configDocRef);
         if (docSnap.exists()) {
