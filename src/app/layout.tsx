@@ -3,6 +3,7 @@ import type {Metadata} from 'next';
 import './globals.css';
 import { AuthProvider } from '@/context/auth-context';
 import { Toaster } from "@/components/ui/toaster"
+import { CompanyProvider } from '@/context/company-context';
 
 export const metadata: Metadata = {
   title: 'AdminLite',
@@ -23,7 +24,9 @@ export default function RootLayout({
       </head>
       <body className="font-body antialiased">
           <AuthProvider>
-            {children}
+            <CompanyProvider>
+              {children}
+            </CompanyProvider>
           </AuthProvider>
         <Toaster />
       </body>

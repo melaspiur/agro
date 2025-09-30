@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import Loader from "@/components/loader";
 import { Logo } from "@/components/logo";
 import { COMPANY_CONFIG } from "@/lib/company-config";
+import { CompanyProvider } from "@/context/company-context";
 
 export default function DashboardLayout({
   children,
@@ -33,6 +34,7 @@ export default function DashboardLayout({
   }
 
   return (
+    <CompanyProvider>
       <div className="flex min-h-screen w-full flex-col">
         <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 z-50">
             <div className="hidden md:flex items-center gap-6">
@@ -68,5 +70,6 @@ export default function DashboardLayout({
             {children}
         </main>
     </div>
+    </CompanyProvider>
   );
 }
