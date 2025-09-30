@@ -35,7 +35,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import Loader from "@/components/loader";
 import { format } from "date-fns";
-import { getDbInstance } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { AsientoContableFormDialog, ComprobanteContable, DetalleAsiento } from "@/components/asiento-contable-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -57,7 +57,6 @@ export default function AsientosPage() {
 
   const fetchAsientos = useCallback(async () => {
     setLoading(true);
-    const db = getDbInstance();
     try {
       const q = query(collection(db, "ComprobanteContable"), orderBy("fecha", "desc"));
       const [asientosSnapshot, detallesSnapshot] = await Promise.all([
@@ -134,7 +133,6 @@ export default function AsientosPage() {
   };
 
   const handleDeleteAsiento = async () => {
-    const db = getDbInstance();
     if (asientoToDelete && asientoToDelete.id) {
         try {
             const batch = writeBatch(db);
@@ -165,7 +163,6 @@ export default function AsientosPage() {
   const handleSaveAsiento = async (data: Omit<ComprobanteContable, 'id' | 'fecha'> & { fecha: Date, detalles: DetalleAsiento[] }) => {
     setIsSaving(true);
     const { detalles, ...comprobanteData } = data;
-    const db = getDbInstance();
 
     try {
         const batch = writeBatch(db);

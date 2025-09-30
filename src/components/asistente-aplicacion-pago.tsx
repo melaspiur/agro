@@ -12,7 +12,7 @@ import Loader from "@/components/loader";
 import { format } from "date-fns";
 import { CurrencyInput } from "./currency-input";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 
 type ReciboPendiente = {
   id: string;
@@ -49,7 +49,6 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
 
   const fetchPendientes = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
     setLoading(true);
     try {
       // Fetch pending receipts
@@ -146,7 +145,6 @@ export function AsistenteAplicacionPago({ proveedorId, onFinish }: AsistenteApli
         return;
     }
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
 
     setIsSaving(true);
     const batch = writeBatch(db);

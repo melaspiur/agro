@@ -23,7 +23,7 @@ import { Combobox, ComboboxOption } from "@/components/ui/combobox";
 import type { Account } from "@/components/account-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
-import { getDbInstance } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { PeriodoInput } from "@/components/periodo-input";
 import type { IndiceAjuste } from "@/components/ajuste-inflacion-form-dialog";
 
@@ -85,7 +85,6 @@ export default function MayorPage() {
     });
 
     const fetchCuentas = useCallback(async () => {
-        const db = getDbInstance();
         try {
             const q = query(collection(db, "accounts"), orderBy("codigo"));
             const querySnapshot = await getDocs(q);
@@ -110,7 +109,6 @@ export default function MayorPage() {
         setShowReport(true);
         setReportData([]);
         setSaldoAnterior(0);
-        const db = getDbInstance();
         
         try {
              // 1. Fetch inflation indices if adjustment is enabled
