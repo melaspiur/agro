@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useEffect, useState, useCallback } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -125,7 +125,7 @@ export function ProveedorFormDialog({ open, onOpenChange, onSave, proveedor, exi
 
   const fetchDependencies = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoadingDependencies(true);
     try {
