@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc, documentId } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
@@ -143,7 +143,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
  const fetchPagosAnteriores = useCallback(async () => {
     if (!company || !proveedorId) return [];
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     const ahora = new Date();
     const inicioMes = startOfMonth(ahora);
     const finMes = endOfMonth(ahora);
@@ -199,7 +199,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   const fetchData = useCallback(async () => {
     if (!company || !proveedorId) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {
@@ -408,7 +408,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
   async function onSubmit(data: z.infer<typeof pagoSchema>) {
     if (!company || !proveedor) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setIsSaving(true);
     
     if (Math.abs(totalInstrumentos - netoAPagar) > 0.01) {
@@ -642,15 +642,13 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
                                                 <TableCell className="pb-0"><Button type="button" variant="ghost" size="icon" onClick={() => removeDetalle(index)} disabled={detalleFields.length <= 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
                                             </TableRow>
                                             {showExtendedFields && (
-                                                <TableRow>
-                                                    <TableCell colSpan={3} className="pt-2">
-                                                        <div className="grid grid-cols-3 gap-2">
-                                                            <Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Propio Nro..." /> } />
-                                                            <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
-                                                            <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
+                                                <TableRow><TableCell colSpan={3} className="pt-2">
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        <Controller name={`detalles.${index}.chequePropio`} control={form.control} render={({ field }) => <Input {...field} value={field.value ?? ''} placeholder="Cheque Propio Nro..." /> } />
+                                                        <Controller name={`detalles.${index}.banco`} control={form.control} render={({ field }) => (<Select onValueChange={field.onChange} value={field.value}><SelectTrigger><SelectValue placeholder="Banco..." /></SelectTrigger><SelectContent>{bancos.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>)} />
+                                                        <Controller name={`detalles.${index}.fechaVto`} control={form.control} render={({ field }) => (<Popover><PopoverTrigger asChild><Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{field.value ? format(field.value, "dd/MM/yyyy") : <span>Vto...</span>}</Button></PopoverTrigger><PopoverContent className="w-auto p-0"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover>)} />
+                                                    </div>
+                                                </TableCell></TableRow>
                                             )}
                                         </React.Fragment>
                                 )})}
@@ -770,5 +768,3 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     </>
   )
 }
-
-    

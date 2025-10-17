@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
@@ -25,7 +24,7 @@ import type { Account } from "@/components/account-form-dialog";
 import { fetchDocsInBatches } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { PeriodoInput } from "@/components/periodo-input";
 
 type ReportData = {
@@ -74,7 +73,7 @@ export default function MayorContablePage() {
 
     const fetchCuentas = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances();
+        const db = getDbInstance();
         try {
             const querySnapshot = await getDocs(collection(db, "accounts"));
             const cuentasList = querySnapshot.docs
@@ -95,7 +94,7 @@ export default function MayorContablePage() {
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
-        const { db } = getFirebaseInstances();
+        const db = getDbInstance();
 
         setLoading(true);
         setShowReport(true);

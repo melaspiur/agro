@@ -35,7 +35,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { Campo } from "@/components/campo-form-dialog";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 export default function LotesPage() {
   const [lotes, setLotes] = useState<Lote[]>([]);
@@ -49,7 +49,7 @@ export default function LotesPage() {
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const [lotesSnap, camposSnap] = await Promise.all([
@@ -103,7 +103,7 @@ export default function LotesPage() {
 
   const handleDeleteLote = async () => {
     if (loteToDelete && loteToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "lotes", loteToDelete.id));
             toast({
@@ -127,7 +127,7 @@ export default function LotesPage() {
 
   const handleSaveLote = async (loteData: Omit<Lote, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedLote && selectedLote.id) {
         const loteDoc = doc(db, "lotes", selectedLote.id);

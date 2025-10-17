@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, query, where, Timestamp, documentId, doc, getDoc } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { format } from "date-fns";
 
 import { Button } from "@/components/ui/button";
@@ -82,7 +82,7 @@ export default function LibroIvaDigitalPage() {
         toast({ title: "Error", description: "Empresa no seleccionada.", variant: "destructive" });
         return;
     }
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     const data = form.getValues();
     setLoading(true);
 

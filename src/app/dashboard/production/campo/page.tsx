@@ -34,7 +34,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 export default function CampoPage() {
   const [campos, setCampos] = useState<Campo[]>([]);
@@ -48,7 +48,7 @@ export default function CampoPage() {
 
   const fetchCampos = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const camposCollection = collection(db, "campos");
@@ -89,7 +89,7 @@ export default function CampoPage() {
 
   const handleDeleteCampo = async () => {
     if (campoToDelete && campoToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "campos", campoToDelete.id));
             toast({
@@ -113,7 +113,7 @@ export default function CampoPage() {
 
   const handleSaveCampo = async (campoData: Omit<Campo, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedCampo && selectedCampo.id) {
         const campoDoc = doc(db, "campos", selectedCampo.id);

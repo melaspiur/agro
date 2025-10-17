@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -34,7 +33,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 
 export default function AlmacenesPage() {
@@ -49,7 +48,7 @@ export default function AlmacenesPage() {
 
   const fetchAlmacenes = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const almacenesCollection = collection(db, "almacenes");
@@ -90,7 +89,7 @@ export default function AlmacenesPage() {
 
   const handleDeleteAlmacen = async () => {
     if (almacenToDelete && almacenToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "almacenes", almacenToDelete.id));
             toast({
@@ -114,7 +113,7 @@ export default function AlmacenesPage() {
 
   const handleSaveAlmacen = async (almacenData: Omit<Almacen, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedAlmacen && selectedAlmacen.id) {
         const almacenDoc = doc(db, "almacenes", selectedAlmacen.id);

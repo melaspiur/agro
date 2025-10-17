@@ -34,7 +34,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 export default function TipoProduccionPage() {
   const [tipos, setTipos] = useState<TipoProduccion[]>([]);
@@ -48,7 +48,7 @@ export default function TipoProduccionPage() {
 
   const fetchTipos = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const tiposCollection = collection(db, "tiposProduccion");
@@ -89,7 +89,7 @@ export default function TipoProduccionPage() {
 
   const handleDeleteTipo = async () => {
     if (tipoToDelete && tipoToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "tiposProduccion", tipoToDelete.id));
             toast({
@@ -113,7 +113,7 @@ export default function TipoProduccionPage() {
 
   const handleSaveTipo = async (tipoData: Omit<TipoProduccion, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedTipo && selectedTipo.id) {
         const tipoDoc = doc(db, "tiposProduccion", selectedTipo.id);

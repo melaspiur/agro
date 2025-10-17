@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { collection, query, where, getDocs, doc, writeBatch, Timestamp, getDoc } from "firebase/firestore";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
@@ -120,7 +120,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
 
   const fetchData = useCallback(async () => {
     if (!company || !clienteId) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     try {
@@ -215,7 +215,7 @@ export function AsistenteCobranzaCliente({ clienteId, onFinish }: AsistenteCobra
   
   async function onSubmit(data: z.infer<typeof cobranzaSchema>) {
     if (!company || !cliente) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setIsSaving(true);
     
     if (Math.abs(netoCobrado - totalACobrar) > 0.01) {

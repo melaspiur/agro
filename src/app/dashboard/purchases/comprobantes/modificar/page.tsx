@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -34,7 +33,7 @@ import { CurrencyInput } from "@/components/currency-input";
 import type { Ejercicio } from "@/components/ejercicio-form-dialog";
 import { Input } from "@/components/ui/input";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 // Main data structures
 type ComprobanteCompra = {
@@ -179,7 +178,7 @@ export default function ModificarComprobantePage() {
 
   const fetchDependencies = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const [
@@ -227,7 +226,7 @@ export default function ModificarComprobantePage() {
 
   const handleProveedorSelect = useCallback(async (proveedorId: string) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     const prov = proveedores.find(p => p.id === proveedorId);
     setSelectedProveedor(prov || null);
@@ -251,7 +250,7 @@ export default function ModificarComprobantePage() {
 
   const handleEdit = useCallback(async (comprobante: ComprobanteCompra) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setLoading(true);
     setEditingComprobante(comprobante);
@@ -323,7 +322,7 @@ export default function ModificarComprobantePage() {
 
   async function onSubmit(data: ComprobanteFormData) {
     if (!editingComprobante || !company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setIsSaving(true);
 
@@ -394,7 +393,7 @@ export default function ModificarComprobantePage() {
 
   const handleDelete = async () => {
     if (!editingComprobante || !company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setIsSaving(true);
     try {
@@ -691,7 +690,3 @@ export default function ModificarComprobantePage() {
     </>
   );
 }
-
-
-
-

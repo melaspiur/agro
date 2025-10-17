@@ -12,7 +12,7 @@ import { PeriodoInput } from "@/components/periodo-input";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { collection, getDocs, query, where, Timestamp } from "firebase/firestore";
 import { Download } from "lucide-react";
 
@@ -63,7 +63,7 @@ export default function PresentacionArbaPage() {
 
     const onSubmit = async (data: FormData) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         setLoading(true);
 
         try {
@@ -161,4 +161,3 @@ export default function PresentacionArbaPage() {
         </div>
     );
 }
-
