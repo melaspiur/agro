@@ -6,7 +6,7 @@ import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, addDoc, writeBatch, doc, Timestamp, query, where } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
@@ -139,7 +139,7 @@ export default function ComprobanteCompraPage() {
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     try {
       setLoading(true);
@@ -267,7 +267,7 @@ export default function ComprobanteCompraPage() {
 
   async function onSubmit(data: ComprobanteFormData) {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
 
     setIsSaving(true);
     try {
@@ -456,7 +456,7 @@ export default function ComprobanteCompraPage() {
                                                 notfoundtext="No encontrado." 
                                                 disabled={loading} 
                                             /><FormMessage /></FormItem>)} />
-                                            <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No encontrado." disabled={loading} /><FormMessage /></FormItem>)} />
+                                            <Controller name={`detalles.${index}.almacen`} control={form.control} render={({ field }) => (<FormItem><FormLabel>Almacén</FormLabel><Combobox options={almacenes.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} value={field.value?.id} onChange={(id) => { const selected = almacenes.find(a => a.id === id); field.onChange(selected ? {id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : undefined);}} placeholder="Buscar almacén..." notfoundtext="No se encontró el almacén." disabled={loading} /><FormMessage /></FormItem>)} />
                                             <FormItem><FormLabel>Descripción</FormLabel><Controller name={`detalles.${index}.descripcion`} control={form.control} render={({ field }) => <FormControl><input {...field} value={field.value ?? ''} placeholder="Descripción..." className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm" /></FormControl>} /></FormItem>
                                        </div>
                                     </TableCell>
@@ -526,5 +526,7 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
+
+    
 
     
