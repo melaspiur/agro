@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -127,8 +128,8 @@ export default function LibroIvaDigitalPage() {
         const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         const mainIds = comprobantes.map(c => c.id);
       
-        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(db, mainIds, detailCollectionName, mainIdField) : [];
-        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(db, mainIds, annexCollectionName, mainIdField) : [];
+        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db) : [];
+        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) : [];
         
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(d => {
