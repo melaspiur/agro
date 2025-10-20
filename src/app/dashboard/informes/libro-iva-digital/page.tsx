@@ -85,7 +85,7 @@ export default function LibroIvaDigitalPage() {
     const db = getDbInstance();
     const data = form.getValues();
     setLoading(true);
-
+    
     const n = (x: any): number => Number(x) || 0;
 
     const getFechaAAAAMMDD = (v: any): string => {
@@ -97,6 +97,7 @@ export default function LibroIvaDigitalPage() {
         return format(new Date(0), 'yyyyMMdd');
       }
     };
+
 
     try {
         const companyDataDoc = await getDoc(doc(db, "configuracion", "datosEmpresa"));
@@ -240,22 +241,13 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += '\r\n';
 
                 } else { // VENTAS
-                    let retIVA = 0, retGanancias = 0, retIIBB = 0, retOtros = 0;
-                    (anexosMap.get(c.id) || []).forEach(anexo => {
-                        const code = String(anexo?.retencionCodigo ?? '');
-                        const imp = n(anexo?.importe);
-                        if (code.startsWith('1')) retIVA += imp;
-                        else if (code.startsWith('2')) retGanancias += imp;
-                        else if (code.startsWith('3')) retIIBB += imp;
-                        else retOtros += imp;
-                    });
-                    
                     const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
                     const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
-
-                    // Re-calculate the total based on its components for accuracy
-                    const totalCalculado = sumaBasesGravadas + totalExentoFinal + noGravado + totalIvaCalculado;
+                    const otrosTributos = 0; // Assuming no other tributes for now
+                    const percepcionesCobradas = 0; // Assuming no perceptions collected for now
                     
+                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesCobradas);
+
                     comprobantesTxt += fecha; // 1. Fecha
                     comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
                     comprobantesTxt += puntoVenta; // 3. Punto Venta
@@ -264,19 +256,19 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docTipo; // 6. Doc Tipo
                     comprobantesTxt += docNumero; // 7. Doc Numero
                     comprobantesTxt += nombre; // 8. Nombre
-                    comprobantesTxt += formatAmount(n(c.totalComprobante) || totalCalculado); // 9. Total
+                    comprobantesTxt += formatAmount(totalBrutoComprobante); // 9. Total (BRUTO)
                     comprobantesTxt += formatAmount(noGravado); // 10. No Gravado
                     comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
                     comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
-                    comprobantesTxt += formatAmount(retIVA + retGanancias); // 13. Percep. Nac.
-                    comprobantesTxt += formatAmount(retIIBB); // 14. Percep. IIBB
-                    comprobantesTxt += formatAmount(retOtros); // 15. Percep. Mun.
-                    comprobantesTxt += formatAmount(0); // 16. Imp. Internos
+                    comprobantesTxt += formatAmount(0); // 13. Percep. Nac. (COBRADAS, no sufridas)
+                    comprobantesTxt += formatAmount(0); // 14. Percep. IIBB (COBRADAS, no sufridas)
+                    comprobantesTxt += formatAmount(0); // 15. Percep. Mun. (COBRADAS, no sufridas)
+                    comprobantesTxt += formatAmount(otrosTributos); // 16. Imp. Internos
                     comprobantesTxt += pad('PES', 3); // 17. Codigo Moneda
                     comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18. Tipo de Cambio
                     comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19. Cantidad alicuotas IVA
                     comprobantesTxt += codigoOperacion; // 20. Codigo operacion
-                    comprobantesTxt += formatAmount(0); // 21. Otros Tributos
+                    comprobantesTxt += formatAmount(0); // 21. Otros Tributos (usually 0 for sales)
                     comprobantesTxt += pad('', 8, '0', 'left'); // 22. Fecha Vto Pago
                     comprobantesTxt += '\r\n';
                 }
@@ -315,7 +307,7 @@ export default function LibroIvaDigitalPage() {
                     });
                 }
             } catch (e) {
-                console.error('Fallo en comprobante', {
+                 console.error('Fallo en comprobante', {
                     id: c?.id,
                     numero: c?.numero,
                     fechaRaw: c?.fecha,
