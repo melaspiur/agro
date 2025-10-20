@@ -19,7 +19,7 @@ import { useCompany } from "@/context/company-context";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -150,17 +150,14 @@ export default function LibroIvaDigitalPage() {
         for (const c of comprobantes) {
              try {
                 const fecha = getFechaAAAAMMDD(c?.fecha);
-
                 const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
-                
                 const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
                 let docTipo = '99';
                 if (docNumeroStr.length === 11) docTipo = '80';
                 else if (docNumeroStr.length === 8) docTipo = '96';
                 const docNumero = pad(docNumeroStr || '0', 20, '0', 'left');
-
                 const nombreRaw = String(c?.[`${terceroFieldPrefix}Nombre`] ?? 'Consumidor Final');
                 const nombreNormalizado = nombreRaw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ñ/g, 'n').replace(/Ñ/g, 'N');
                 const nombre = pad(nombreNormalizado, 30);
@@ -245,7 +242,7 @@ export default function LibroIvaDigitalPage() {
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
 
-                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesNac + percepcionesIIBB + percepcionesMun);
+                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos);
                     
                     comprobantesTxt += fecha;
                     comprobantesTxt += tipoComprobante;
@@ -302,7 +299,7 @@ export default function LibroIvaDigitalPage() {
                 });
                 continue;
             }
-        }
+        } // End For Loop
 
         const periodoStr = data.periodo.replace('/', '');
         
@@ -369,3 +366,5 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
+    
