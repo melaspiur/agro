@@ -19,7 +19,7 @@ import { useCompany } from "@/context/company-context";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -243,10 +243,14 @@ export default function LibroIvaDigitalPage() {
                 } else { // VENTAS
                     const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
                     const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
-                    const otrosTributos = 0; // Assuming no other tributes for now
-                    const percepcionesCobradas = 0; // Assuming no perceptions collected for now
+                    const otrosTributos = 0; // if you have other tributes, calculate them
+                    const percepcionesCobradasNac = 0;
+                    const percepcionesCobradasIIBB = 0;
+                    const percepcionesCobradasMun = 0;
+
+                    const totalBruto = sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesCobradasNac + percepcionesCobradasIIBB + percepcionesCobradasMun;
                     
-                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesCobradas);
+                    const totalParaCampo9 = n(c.totalComprobante) || totalBruto;
 
                     comprobantesTxt += fecha; // 1. Fecha
                     comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
@@ -256,13 +260,13 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docTipo; // 6. Doc Tipo
                     comprobantesTxt += docNumero; // 7. Doc Numero
                     comprobantesTxt += nombre; // 8. Nombre
-                    comprobantesTxt += formatAmount(totalBrutoComprobante); // 9. Total (BRUTO)
+                    comprobantesTxt += formatAmount(totalParaCampo9); // 9. Total (BRUTO)
                     comprobantesTxt += formatAmount(noGravado); // 10. No Gravado
                     comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
                     comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
-                    comprobantesTxt += formatAmount(0); // 13. Percep. Nac. (COBRADAS, no sufridas)
-                    comprobantesTxt += formatAmount(0); // 14. Percep. IIBB (COBRADAS, no sufridas)
-                    comprobantesTxt += formatAmount(0); // 15. Percep. Mun. (COBRADAS, no sufridas)
+                    comprobantesTxt += formatAmount(percepcionesCobradasNac); // 13. Percep. Nac. (COBRADAS)
+                    comprobantesTxt += formatAmount(percepcionesCobradasIIBB); // 14. Percep. IIBB (COBRADAS)
+                    comprobantesTxt += formatAmount(percepcionesCobradasMun); // 15. Percep. Mun. (COBRADAS)
                     comprobantesTxt += formatAmount(otrosTributos); // 16. Imp. Internos
                     comprobantesTxt += pad('PES', 3); // 17. Codigo Moneda
                     comprobantesTxt += pad('1000000', 10, '0', 'left'); // 18. Tipo de Cambio
@@ -295,7 +299,7 @@ export default function LibroIvaDigitalPage() {
                             alicuotasTxt += codigoIva;
                             alicuotasTxt += formatAmount(value.iva);
                             alicuotasTxt += '\r\n';
-                        } else {
+                        } else { // ventas
                             alicuotasTxt += tipoComprobante;
                             alicuotasTxt += puntoVenta;
                             alicuotasTxt += numeroComprobante;
@@ -383,3 +387,4 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
