@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -137,22 +136,27 @@ export default function LibroIvaDigitalPage() {
 
         let comprobantesTxt = '';
         let alicuotasTxt = '';
+        
+        const n = (x: any) => Number(x) || 0;
       
         for (const c of comprobantes) {
             const fecha = format((c.fecha as Timestamp).toDate(), 'yyyyMMdd');
             const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
-            const [rawPuntoVenta, rawNumeroComprobante] = c.numero.split('/');
+            
+            const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
             const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
             const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
-            
-            const docNumeroRaw = c[`${terceroFieldPrefix}Cuit`] || '0';
-            let docTipo = '80'; // CUIT
-            if(docNumeroRaw.length > 8 && docNumeroRaw.length < 11 ) docTipo = '86'; // CUIL / CDI
-            if(docNumeroRaw.length === 0 || docNumeroRaw === '0') docTipo = '99'; // Consumidor Final
-            
-            const docNumero = pad(docNumeroRaw, 20, '0', 'left');
-            const nombreRaw = c[`${terceroFieldPrefix}Nombre`] || 'Consumidor Final';
-            const nombreNormalizado = nombreRaw.replace(/ñ/g, 'n').replace(/Ñ/g, 'N');
+
+            const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
+
+            let docTipo = '99';
+            if (docNumeroStr.length === 11) docTipo = '80';
+            else if (docNumeroStr.length === 8) docTipo = '96';
+
+            const docNumero = pad(docNumeroStr || '0', 20, '0', 'left');
+
+            const nombreRaw = String(c?.[`${terceroFieldPrefix}Nombre`] ?? 'Consumidor Final');
+            const nombreNormalizado = nombreRaw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ñ/g, 'n').replace(/Ñ/g, 'N');
             const nombre = pad(nombreNormalizado, 30);
             
             const detalles = detallesMap.get(c.id) || [];
@@ -160,61 +164,41 @@ export default function LibroIvaDigitalPage() {
             let baseImponibleTasaCero = 0;
           
             detalles.forEach(d => {
-                const gravado = (d.cantidad * d.unitario);
-                if (d.tasaIva > 0) {
-                    const tasa = d.tasaIva;
+                const gravado = n(d.cantidad) * n(d.unitario);
+                const tasa = n(d.tasaIva);
+                if (tasa > 0) {
                     if(!ivaRates.has(tasa)) ivaRates.set(tasa, {base: 0, iva: 0});
                     const current = ivaRates.get(tasa)!;
                     current.base += gravado;
                     current.iva += gravado * (tasa / 100);
-                } else if (d.tasaIva === 0 && gravado > 0) {
+                } else if (tasa === 0 && gravado > 0) {
                     baseImponibleTasaCero += gravado;
                 }
             });
             
-            const totalExentoFinal = (c.totalExento || 0) + baseImponibleTasaCero;
+            const totalExentoFinal = n(c.totalExento) + baseImponibleTasaCero;
+            const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + n(val.iva), 0);
             
-            let totalPercepcionesIva = 0;
-            let totalPercepcionesNacionales = 0;
-            let totalPercepcionesIIBB = 0;
-            let totalPercepcionesMunicipales = 0;
-            let totalOtrosImpuestos = 0;
-            
-            const anexos = anexosMap.get(c.id) || [];
             if (tipo === 'compras') {
+                let totalPercepcionesIva = 0;
+                let totalPercepcionesNacionales = 0;
+                let totalPercepcionesIIBB = 0;
+                let totalPercepcionesMunicipales = 0;
+                let totalOtrosImpuestos = 0;
+
+                const anexos = anexosMap.get(c.id) || [];
                 anexos.forEach(anexo => {
                     const percCodigo = String(anexo.percepcionCodigo);
-                    if (percCodigo.startsWith('1')) totalPercepcionesIva += anexo.importe;
-                    else if (percCodigo.startsWith('2')) totalPercepcionesIIBB += anexo.importe;
-                    else if (percCodigo.startsWith('3')) totalPercepcionesMunicipales += anexo.importe;
-                    else totalOtrosImpuestos += anexo.importe;
+                    const importe = n(anexo.importe);
+                    if (percCodigo.startsWith('1')) totalPercepcionesIva += importe;
+                    else if (percCodigo.startsWith('2')) totalPercepcionesIIBB += importe;
+                    else if (percCodigo.startsWith('3')) totalPercepcionesMunicipales += importe;
+                    else totalOtrosImpuestos += importe;
                 });
-            } else { // VENTAS
-                 let retIVA = 0;
-                let retGanancias = 0;
-                let retIIBB = 0;
-                let retOtros = 0;
 
-                anexos.forEach(anexo => {
-                    const retCodigo = String(anexo.retencionCodigo ?? ""); // p.ej. 1xx IVA, 2xx Ganancias, 3xx IIBB
-                    const imp = Number(anexo.importe) || 0;
+                const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
+                const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
 
-                    if (retCodigo.startsWith("1")) retIVA += imp;
-                    else if (retCodigo.startsWith("2")) retGanancias += imp;
-                    else if (retCodigo.startsWith("3")) retIIBB += imp;
-                    else retOtros += imp;
-                });
-                
-                totalPercepcionesNacionales = retIVA + retGanancias;
-                totalPercepcionesIIBB = retIIBB;
-                totalPercepcionesMunicipales = retOtros;
-            }
-            
-            const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + val.iva, 0);
-            const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
-            const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
-            
-            if (tipo === 'compras') {
                 comprobantesTxt += fecha; // 1
                 comprobantesTxt += tipoComprobante; // 2
                 comprobantesTxt += puntoVenta; // 3
@@ -223,7 +207,7 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += docTipo; // 6
                 comprobantesTxt += docNumero; // 7
                 comprobantesTxt += nombre; // 8
-                comprobantesTxt += formatAmount(c.totalComprobante); // 9
+                comprobantesTxt += formatAmount(n(c.totalComprobante)); // 9
                 comprobantesTxt += formatAmount(0); // 10 No gravado
                 comprobantesTxt += formatAmount(totalExentoFinal); // 11 Exento
                 comprobantesTxt += formatAmount(totalPercepcionesIva); // 12 Percepcion a cuenta de IVA 
@@ -241,28 +225,27 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += pad('', 30); // 24 Denominacion emisor/corredor
                 comprobantesTxt += formatAmount(0); // 25 IVA comision
                 comprobantesTxt += '\r\n';
-            } else { // VENTAS
-                let retIVA = 0;
-                let retGanancias = 0;
-                let retIIBB = 0;
-                let retOtros = 0;
-                const anexosVenta = anexosMap.get(c.id) || [];
-                anexosVenta.forEach(anexo => {
-                  const retCodigo = String(anexo.retencionCodigo ?? "");
-                  const imp = Number(anexo.importe) || 0;
 
-                  if (retCodigo.startsWith("1")) retIVA += imp;
-                  else if (retCodigo.startsWith("2")) retGanancias += imp;
-                  else if (retCodigo.startsWith("3")) retIIBB += imp;
+            } else { // VENTAS
+                let retIVA = 0, retGanancias = 0, retIIBB = 0, retOtros = 0;
+                (anexosMap.get(c.id) || []).forEach(anexo => {
+                  const retCodigo = String(anexo?.retencionCodigo ?? '');
+                  const imp = n(anexo?.importe);
+                  if (retCodigo.startsWith('1')) retIVA += imp;
+                  else if (retCodigo.startsWith('2')) retGanancias += imp;
+                  else if (retCodigo.startsWith('3')) retIIBB += imp;
                   else retOtros += imp;
                 });
                 const totalRetencionesVentas = retIVA + retGanancias + retIIBB + retOtros;
-                
-                const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((acc, v) => acc + (v.base || 0), 0);
-                const noGravado = Number(c.totalConceptosNoIntegranNetoGravado || 0);
+
+                const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
+                const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
                 const subtotalBruto = sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado;
                 const totalComprobanteNeto = subtotalBruto - totalRetencionesVentas;
 
+                const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
+                const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
+                
                 comprobantesTxt += fecha; // 1. Fecha
                 comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
                 comprobantesTxt += puntoVenta; // 3. Punto Venta
@@ -272,7 +255,7 @@ export default function LibroIvaDigitalPage() {
                 comprobantesTxt += docNumero; // 7. Doc Numero
                 comprobantesTxt += nombre; // 8. Nombre
                 comprobantesTxt += formatAmount(totalComprobanteNeto); // 9. Total
-                comprobantesTxt += formatAmount(c.totalConceptosNoIntegranNetoGravado || 0); // 10. No Gravado
+                comprobantesTxt += formatAmount(noGravado); // 10. No Gravado
                 comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
                 comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
                 comprobantesTxt += formatAmount(retIVA + retGanancias); // 13. Percep. Nac.
@@ -289,6 +272,7 @@ export default function LibroIvaDigitalPage() {
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
+            const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
             if (cantAlicuotas > 0) {
                 ivaRates.forEach((value, key) => {
                     let codigoIva;
