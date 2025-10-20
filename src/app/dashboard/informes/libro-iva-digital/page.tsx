@@ -87,6 +87,7 @@ export default function LibroIvaDigitalPage() {
     setLoading(true);
     
     const n = (x: any) => Number(x) || 0;
+    const r2 = (x: number) => Math.round(x * 100) / 100;
 
     const getFechaAAAAMMDD = (v: any): string => {
         try {
@@ -153,6 +154,8 @@ export default function LibroIvaDigitalPage() {
                 const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
+                const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
+
                 
                 const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
                 let docTipo = '99';
@@ -163,8 +166,6 @@ export default function LibroIvaDigitalPage() {
                 const nombreRaw = String(c?.[`${terceroFieldPrefix}Nombre`] ?? 'Consumidor Final');
                 const nombreNormalizado = nombreRaw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ñ/g, 'n').replace(/Ñ/g, 'N');
                 const nombre = pad(nombreNormalizado, 30);
-                
-                const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
                 
                 const detalles = detallesMap.get(c.id) || [];
                 const ivaRates = new Map<number, {base: number, iva:number}>();
@@ -187,8 +188,8 @@ export default function LibroIvaDigitalPage() {
                     }
                 });
                 
-                const totalExentoFinal = n(c.totalExento) + baseImponibleTasaCero;
-                const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + n(val.iva), 0);
+                const totalExentoFinal = r2(n(c.totalExento) + baseImponibleTasaCero);
+                const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => r2(sum + r2(val.iva)), 0);
                 const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
                 const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
                 
@@ -220,7 +221,7 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docNumero;
                     comprobantesTxt += nombre;
                     comprobantesTxt += formatAmount(totalComprobante);
-                    comprobantesTxt += formatAmount(0); // Conceptos no gravados
+                    comprobantesTxt += formatAmount(0);
                     comprobantesTxt += formatAmount(totalExentoFinal);
                     comprobantesTxt += formatAmount(totalPercepcionesIva);
                     comprobantesTxt += formatAmount(totalPercepcionesNacionales);
@@ -232,37 +233,37 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += String(cantAlicuotas).padStart(1, '0');
                     comprobantesTxt += codigoOperacion;
                     comprobantesTxt += formatAmount(totalIvaCalculado);
-                    comprobantesTxt += formatAmount(0); // Otros tributos (no se usa)
+                    comprobantesTxt += formatAmount(0);
                     comprobantesTxt += pad('', 11, '0', 'left');
                     comprobantesTxt += pad('', 30);
                     comprobantesTxt += formatAmount(0);
                     comprobantesTxt += '\r\n';
 
                 } else { // VENTAS
-                    const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
-                    const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
-                    const otrosTributos = 0; // Assuming this is not used for sales
+                    const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => r2(s + r2(v.base)), 0);
+                    const noGravado = r2(n(c.totalConceptosNoIntegranNetoGravado));
+                    const otrosTributos = 0; // No se manejan otros tributos por ahora
                     const percepcionesNac = 0;
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
-                    
-                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos);
+
+                    const totalBrutoComprobante = r2(sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesNac + percepcionesIIBB + percepcionesMun);
 
                     comprobantesTxt += fecha;
                     comprobantesTxt += tipoComprobante;
                     comprobantesTxt += puntoVenta;
                     comprobantesTxt += numeroComprobante;
-                    comprobantesTxt += numeroComprobante; // Numero hasta
+                    comprobantesTxt += numeroComprobante;
                     comprobantesTxt += docTipo;
                     comprobantesTxt += docNumero;
                     comprobantesTxt += nombre;
                     comprobantesTxt += formatAmount(totalBrutoComprobante);
                     comprobantesTxt += formatAmount(noGravado);
-                    comprobantesTxt += formatAmount(0); // Percep. no categorizadas
+                    comprobantesTxt += formatAmount(0);
                     comprobantesTxt += formatAmount(totalExentoFinal);
-                    comprobantesTxt += formatAmount(percepcionesNac); // Percep. Nac.
-                    comprobantesTxt += formatAmount(percepcionesIIBB); // Percep. IIBB
-                    comprobantesTxt += formatAmount(percepcionesMun); // Percep. Mun.
+                    comprobantesTxt += formatAmount(percepcionesNac);
+                    comprobantesTxt += formatAmount(percepcionesIIBB);
+                    comprobantesTxt += formatAmount(percepcionesMun);
                     comprobantesTxt += formatAmount(otrosTributos);
                     comprobantesTxt += pad('PES', 3);
                     comprobantesTxt += pad('1000000', 10, '0', 'left');
@@ -370,5 +371,3 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
-
-    
