@@ -243,12 +243,12 @@ export default function LibroIvaDigitalPage() {
                 } else { // VENTAS
                     let retIVA = 0, retGanancias = 0, retIIBB = 0, retOtros = 0;
                     (anexosMap.get(c.id) || []).forEach(anexo => {
-                    const code = String(anexo?.retencionCodigo ?? '');
-                    const imp = n(anexo?.importe);
-                    if (code.startsWith('1')) retIVA += imp;
-                    else if (code.startsWith('2')) retGanancias += imp;
-                    else if (code.startsWith('3')) retIIBB += imp;
-                    else retOtros += imp;
+                        const code = String(anexo?.retencionCodigo ?? '');
+                        const imp = n(anexo?.importe);
+                        if (code.startsWith('1')) retIVA += imp;
+                        else if (code.startsWith('2')) retGanancias += imp;
+                        else if (code.startsWith('3')) retIIBB += imp;
+                        else retOtros += imp;
                     });
                     const totalRetencionesVentas = retIVA + retGanancias + retIIBB + retOtros;
 
