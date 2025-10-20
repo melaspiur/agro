@@ -19,7 +19,7 @@ import { useCompany } from "@/context/company-context";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -85,19 +85,19 @@ export default function LibroIvaDigitalPage() {
     const db = getDbInstance();
     const data = form.getValues();
     setLoading(true);
-
-    const n = (x: any): number => Number(x) || 0;
+    
+    const n = (x: any) => Number(x) || 0;
 
     const getFechaAAAAMMDD = (v: any): string => {
-      try {
-        if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
-        const d = v instanceof Date ? v : new Date(v);
-        return format(d, 'yyyyMMdd');
-      } catch {
-        return format(new Date(0), 'yyyyMMdd');
-      }
+        try {
+            if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
+            const d = v instanceof Date ? v : new Date(v);
+            return format(d, 'yyyyMMdd');
+        } catch {
+            return format(new Date(0), 'yyyyMMdd');
+        }
     };
-    
+
     try {
         const companyDataDoc = await getDoc(doc(db, "configuracion", "datosEmpresa"));
         if (!companyDataDoc.exists() || !companyDataDoc.data().cuit) {
@@ -153,14 +153,17 @@ export default function LibroIvaDigitalPage() {
                 const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
+                
                 const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
                 let docTipo = '99';
                 if (docNumeroStr.length === 11) docTipo = '80';
                 else if (docNumeroStr.length === 8) docTipo = '96';
                 const docNumero = pad(docNumeroStr || '0', 20, '0', 'left');
+                
                 const nombreRaw = String(c?.[`${terceroFieldPrefix}Nombre`] ?? 'Consumidor Final');
                 const nombreNormalizado = nombreRaw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ñ/g, 'n').replace(/Ñ/g, 'N');
                 const nombre = pad(nombreNormalizado, 30);
+                
                 const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
                 
                 const detalles = detallesMap.get(c.id) || [];
@@ -205,6 +208,8 @@ export default function LibroIvaDigitalPage() {
                         else if (percCodigo.startsWith('3')) totalPercepcionesMunicipales += importe;
                         else totalOtrosImpuestos += importe;
                     });
+                    
+                    const totalComprobante = n(c.totalComprobante);
 
                     comprobantesTxt += fecha;
                     comprobantesTxt += tipoComprobante;
@@ -214,20 +219,20 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docTipo;
                     comprobantesTxt += docNumero;
                     comprobantesTxt += nombre;
-                    comprobantesTxt += formatAmount(n(c.totalComprobante));
-                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(totalComprobante);
+                    comprobantesTxt += formatAmount(0); // Conceptos no gravados
                     comprobantesTxt += formatAmount(totalExentoFinal);
                     comprobantesTxt += formatAmount(totalPercepcionesIva);
                     comprobantesTxt += formatAmount(totalPercepcionesNacionales);
                     comprobantesTxt += formatAmount(totalPercepcionesIIBB);
                     comprobantesTxt += formatAmount(totalPercepcionesMunicipales);
-                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(totalOtrosImpuestos);
                     comprobantesTxt += pad('PES', 3);
                     comprobantesTxt += pad('1000000', 10, '0', 'left');
                     comprobantesTxt += String(cantAlicuotas).padStart(1, '0');
                     comprobantesTxt += codigoOperacion;
                     comprobantesTxt += formatAmount(totalIvaCalculado);
-                    comprobantesTxt += formatAmount(totalOtrosImpuestos);
+                    comprobantesTxt += formatAmount(0); // Otros tributos (no se usa)
                     comprobantesTxt += pad('', 11, '0', 'left');
                     comprobantesTxt += pad('', 30);
                     comprobantesTxt += formatAmount(0);
@@ -236,29 +241,28 @@ export default function LibroIvaDigitalPage() {
                 } else { // VENTAS
                     const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
                     const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
-                    const otrosTributos = 0;
-                    
+                    const otrosTributos = 0; // Assuming this is not used for sales
                     const percepcionesNac = 0;
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
-
-                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos);
                     
+                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos);
+
                     comprobantesTxt += fecha;
                     comprobantesTxt += tipoComprobante;
                     comprobantesTxt += puntoVenta;
                     comprobantesTxt += numeroComprobante;
-                    comprobantesTxt += numeroComprobante;
+                    comprobantesTxt += numeroComprobante; // Numero hasta
                     comprobantesTxt += docTipo;
                     comprobantesTxt += docNumero;
                     comprobantesTxt += nombre;
                     comprobantesTxt += formatAmount(totalBrutoComprobante);
                     comprobantesTxt += formatAmount(noGravado);
-                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(0); // Percep. no categorizadas
                     comprobantesTxt += formatAmount(totalExentoFinal);
-                    comprobantesTxt += formatAmount(percepcionesNac);
-                    comprobantesTxt += formatAmount(percepcionesIIBB);
-                    comprobantesTxt += formatAmount(percepcionesMun);
+                    comprobantesTxt += formatAmount(percepcionesNac); // Percep. Nac.
+                    comprobantesTxt += formatAmount(percepcionesIIBB); // Percep. IIBB
+                    comprobantesTxt += formatAmount(percepcionesMun); // Percep. Mun.
                     comprobantesTxt += formatAmount(otrosTributos);
                     comprobantesTxt += pad('PES', 3);
                     comprobantesTxt += pad('1000000', 10, '0', 'left');
@@ -268,7 +272,7 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += pad('', 8, '0', 'left');
                     comprobantesTxt += '\r\n';
                 }
-
+                
                 if (cantAlicuotas > 0) {
                     ivaRates.forEach((value, key) => {
                         let codigoIva: string | undefined;
