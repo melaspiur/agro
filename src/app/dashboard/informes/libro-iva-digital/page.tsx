@@ -19,7 +19,7 @@ import { useCompany } from "@/context/company-context";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 const formSchema = z.object({
-  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato del período debe ser MM/AAAA"),
+  periodo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, "El formato debe ser MM/AAAA"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -87,9 +87,11 @@ export default function LibroIvaDigitalPage() {
     setLoading(true);
     
     const r2 = (x: number) => Math.round((x || 0) * 100) / 100;
+    
     const toNum = (x:any): number => {
       if (typeof x === 'number') return x;
       if (typeof x !== 'string') return 0;
+      // quita miles "." y usa "." como decimal
       const s = x.replace(/\./g, '').replace(',', '.').trim();
       const v = Number(s);
       return isNaN(v) ? 0 : v;
@@ -132,8 +134,8 @@ export default function LibroIvaDigitalPage() {
         const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         const mainIds = comprobantes.map(c => c.id);
       
-        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(db, mainIds, detailCollectionName, mainIdField) : [];
-        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(db, mainIds, annexCollectionName, mainIdField) : [];
+        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db) : [];
+        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) : [];
         
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(d => {
@@ -157,11 +159,10 @@ export default function LibroIvaDigitalPage() {
         for (const c of comprobantes) {
              try {
                 const fecha = getFechaAAAAMMDD(c?.fecha);
-                const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
+                const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '0/0').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
                 const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
-
                 
                 const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
                 let docTipo = '99';
@@ -254,6 +255,10 @@ export default function LibroIvaDigitalPage() {
 
                     const cantAlicuotas = ivaRates.size;
                     const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
+                    
+                    const percepcionesNac = 0;
+                    const percepcionesIIBB = 0;
+                    const percepcionesMun = 0;
 
                     comprobantesTxt += fecha;
                     comprobantesTxt += tipoComprobante;
@@ -267,9 +272,9 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += formatAmount(noGravado);
                     comprobantesTxt += formatAmount(0);
                     comprobantesTxt += formatAmount(totalExentoFinal);
-                    comprobantesTxt += formatAmount(0);
-                    comprobantesTxt += formatAmount(0);
-                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(percepcionesNac);
+                    comprobantesTxt += formatAmount(percepcionesIIBB);
+                    comprobantesTxt += formatAmount(percepcionesMun);
                     comprobantesTxt += formatAmount(otrosTributos);
                     comprobantesTxt += pad('PES', 3);
                     comprobantesTxt += pad('1000000', 10, '0', 'left');
@@ -321,7 +326,7 @@ export default function LibroIvaDigitalPage() {
             }
         } else { // ventas
             downloadFile(`IVA_VENTAS_CBTE_${cuitEmpresa}_${periodoStr}.txt`, comprobantesTxt);
-             if (alicuotasTxt) {
+            if (alicuotasTxt) {
               downloadFile(`IVA_VENTAS_ALICUOTAS_${cuitEmpresa}_${periodoStr}.txt`, alicuotasTxt);
             }
         }
