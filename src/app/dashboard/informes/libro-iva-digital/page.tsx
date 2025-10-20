@@ -76,7 +76,7 @@ export default function LibroIvaDigitalPage() {
       periodo: format(new Date(), "MM/yyyy"),
     },
   });
-
+  
   const handleGenerate = async (tipo: "compras" | "ventas") => {
     if (!company) {
         toast({ title: "Error", description: "Empresa no seleccionada.", variant: "destructive" });
@@ -85,7 +85,7 @@ export default function LibroIvaDigitalPage() {
     const db = getDbInstance();
     const data = form.getValues();
     setLoading(true);
-    
+
     const n = (x: any): number => Number(x) || 0;
 
     const getFechaAAAAMMDD = (v: any): string => {
@@ -97,8 +97,7 @@ export default function LibroIvaDigitalPage() {
         return format(new Date(0), 'yyyyMMdd');
       }
     };
-
-
+    
     try {
         const companyDataDoc = await getDoc(doc(db, "configuracion", "datosEmpresa"));
         if (!companyDataDoc.exists() || !companyDataDoc.data().cuit) {
@@ -112,11 +111,9 @@ export default function LibroIvaDigitalPage() {
         const detailCollectionName = tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
         const annexCollectionName = tipo === 'compras' ? 'AnexoCompra' : 'AnexoVenta';
         const mainIdField = tipo === 'compras' ? 'compraId' : 'ventaId';
-        
         const terceroFieldPrefix = tipo === 'compras' ? 'proveedor' : 'cliente';
         
         let q = query(collection(db, collectionName), where("periodo", "==", data.periodo));
-        
         const querySnapshot = await getDocs(q);
 
         if (querySnapshot.empty) {
@@ -157,19 +154,17 @@ export default function LibroIvaDigitalPage() {
                 const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
-                const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
                 
                 const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
-
                 let docTipo = '99';
                 if (docNumeroStr.length === 11) docTipo = '80';
                 else if (docNumeroStr.length === 8) docTipo = '96';
-
                 const docNumero = pad(docNumeroStr || '0', 20, '0', 'left');
 
                 const nombreRaw = String(c?.[`${terceroFieldPrefix}Nombre`] ?? 'Consumidor Final');
                 const nombreNormalizado = nombreRaw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ñ/g, 'n').replace(/Ñ/g, 'N');
                 const nombre = pad(nombreNormalizado, 30);
+                const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
                 
                 const detalles = detallesMap.get(c.id) || [];
                 const ivaRates = new Map<number, {base: number, iva:number}>();
@@ -179,7 +174,7 @@ export default function LibroIvaDigitalPage() {
                     const cantidad = n(d.cantidad);
                     const unitario = n(d.unitario);
                     const gravado = cantidad * unitario;
-                    const tasa = n(d.tasaIva); 
+                    const tasa = n(d.tasaIva);
 
                     if (tasa > 0) {
                         const k = Number(tasa);
@@ -244,35 +239,36 @@ export default function LibroIvaDigitalPage() {
                 } else { // VENTAS
                     const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
                     const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
-                    const otrosTributos = 0; 
+                    const otrosTributos = 0;
+                    
                     const percepcionesNac = 0;
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
 
                     const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesNac + percepcionesIIBB + percepcionesMun);
                     
-                    comprobantesTxt += fecha;                     // 1
-                    comprobantesTxt += tipoComprobante;           // 2
-                    comprobantesTxt += puntoVenta;                // 3
-                    comprobantesTxt += numeroComprobante;         // 4
-                    comprobantesTxt += numeroComprobante;         // 5
-                    comprobantesTxt += docTipo;                   // 6
-                    comprobantesTxt += docNumero;                 // 7
-                    comprobantesTxt += nombre;                    // 8
-                    comprobantesTxt += formatAmount(totalBrutoComprobante); // 9  (BRUTO, sin restar retenciones)
-                    comprobantesTxt += formatAmount(noGravado);           // 10
-                    comprobantesTxt += formatAmount(0);                  // 11 Percep. no categorizadas
-                    comprobantesTxt += formatAmount(totalExentoFinal);   // 12
-                    comprobantesTxt += formatAmount(percepcionesNac);     // 13 (percepciones cobradas nac.)
-                    comprobantesTxt += formatAmount(percepcionesIIBB);           // 14 (percepciones cobradas IIBB)
-                    comprobantesTxt += formatAmount(percepcionesMun);    // 15 (percepciones cobradas mun.)
-                    comprobantesTxt += formatAmount(otrosTributos);      // 16
-                    comprobantesTxt += pad('PES', 3);                    // 17
-                    comprobantesTxt += pad('1000000', 10, '0', 'left');  // 18
-                    comprobantesTxt += String(cantAlicuotas).padStart(1, '0'); // 19
-                    comprobantesTxt += codigoOperacion;                  // 20
-                    comprobantesTxt += formatAmount(0);                  // 21 Otros Tributos
-                    comprobantesTxt += pad('', 8, '0', 'left');          // 22 Vto Pago
+                    comprobantesTxt += fecha;
+                    comprobantesTxt += tipoComprobante;
+                    comprobantesTxt += puntoVenta;
+                    comprobantesTxt += numeroComprobante;
+                    comprobantesTxt += numeroComprobante;
+                    comprobantesTxt += docTipo;
+                    comprobantesTxt += docNumero;
+                    comprobantesTxt += nombre;
+                    comprobantesTxt += formatAmount(totalBrutoComprobante);
+                    comprobantesTxt += formatAmount(noGravado);
+                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(totalExentoFinal);
+                    comprobantesTxt += formatAmount(percepcionesNac);
+                    comprobantesTxt += formatAmount(percepcionesIIBB);
+                    comprobantesTxt += formatAmount(percepcionesMun);
+                    comprobantesTxt += formatAmount(otrosTributos);
+                    comprobantesTxt += pad('PES', 3);
+                    comprobantesTxt += pad('1000000', 10, '0', 'left');
+                    comprobantesTxt += String(cantAlicuotas).padStart(1, '0');
+                    comprobantesTxt += codigoOperacion;
+                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += pad('', 8, '0', 'left');
                     comprobantesTxt += '\r\n';
                 }
 
@@ -330,6 +326,7 @@ export default function LibroIvaDigitalPage() {
       setLoading(false);
     }
   };
+
 
   return (
     <div className="flex flex-1 flex-col gap-4">
