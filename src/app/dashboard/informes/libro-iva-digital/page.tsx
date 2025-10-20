@@ -188,9 +188,10 @@ export default function LibroIvaDigitalPage() {
                     }
                 });
                 
+                const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => r2(s + r2(v.base)), 0);
+                const totalIvaCalculado = Array.from(ivaRates.values()).reduce((s, v) => r2(s + r2(v.iva)), 0);
                 const totalExentoFinal = r2(n(c.totalExento) + baseImponibleTasaCero);
-                const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => r2(sum + r2(val.iva)), 0);
-                const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
+                const cantAlicuotas = ivaRates.size;
                 const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
                 
                 if (tipo === 'compras') {
@@ -239,10 +240,24 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += formatAmount(0);
                     comprobantesTxt += '\r\n';
 
+                     if (cantAlicuotas > 0) {
+                        ivaRates.forEach((value, key) => {
+                            let codigoIva: string | undefined;
+                            switch(key) {
+                                case 21: codigoIva = '0005'; break;
+                                case 10.5: codigoIva = '0004'; break;
+                                case 27: codigoIva = '0006'; break;
+                                case 5: codigoIva = '0008'; break;
+                                case 2.5: codigoIva = '0009'; break;
+                                default: return;
+                            }
+                            alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + docTipo + docNumero + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
+                        });
+                    }
+
                 } else { // VENTAS
-                    const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => r2(s + r2(v.base)), 0);
                     const noGravado = r2(n(c.totalConceptosNoIntegranNetoGravado));
-                    const otrosTributos = 0; // No se manejan otros tributos por ahora
+                    const otrosTributos = 0;
                     const percepcionesNac = 0;
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
@@ -272,26 +287,21 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += formatAmount(0);
                     comprobantesTxt += pad('', 8, '0', 'left');
                     comprobantesTxt += '\r\n';
-                }
-                
-                if (cantAlicuotas > 0) {
-                    ivaRates.forEach((value, key) => {
-                        let codigoIva: string | undefined;
-                        switch(key) {
-                            case 21: codigoIva = '0005'; break;
-                            case 10.5: codigoIva = '0004'; break;
-                            case 27: codigoIva = '0006'; break;
-                            case 5: codigoIva = '0008'; break;
-                            case 2.5: codigoIva = '0009'; break;
-                            default: return;
-                        }
 
-                        if (tipo === 'compras') {
-                            alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + docTipo + docNumero + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
-                        } else { // ventas
-                             alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
-                        }
-                    });
+                     if (cantAlicuotas > 0) {
+                        ivaRates.forEach((value, key) => {
+                            let codigoIva: string | undefined;
+                            switch(key) {
+                                case 21: codigoIva = '0005'; break;
+                                case 10.5: codigoIva = '0004'; break;
+                                case 27: codigoIva = '0006'; break;
+                                case 5: codigoIva = '0008'; break;
+                                case 2.5: codigoIva = '0009'; break;
+                                default: return;
+                            }
+                            alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
+                        });
+                    }
                 }
             } catch (e) {
                  console.error('Fallo en comprobante', {
