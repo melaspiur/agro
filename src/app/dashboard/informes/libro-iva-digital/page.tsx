@@ -93,6 +93,18 @@ export default function LibroIvaDigitalPage() {
             return;
         }
         const cuitEmpresa = companyDataDoc.data().cuit;
+        
+        const n = (x: any): number => Number(x) || 0;
+        
+        const getFechaAAAAMMDD = (v: any): string => {
+          try {
+            if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
+            const d = v instanceof Date ? v : new Date(v);
+            return format(d, 'yyyyMMdd');
+          } catch {
+            return format(new Date(0), 'yyyyMMdd');
+          }
+        };
 
 
         const collectionName = tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
@@ -136,26 +148,14 @@ export default function LibroIvaDigitalPage() {
 
         let comprobantesTxt = '';
         let alicuotasTxt = '';
-        
-        const n = (x: any): number => Number(x) || 0;
-
-        const getFechaAAAAMMDD = (v: any): string => {
-            try {
-                if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
-                const d = v instanceof Date ? v : new Date(v);
-                return format(d, 'yyyyMMdd');
-            } catch {
-                return format(new Date(0), 'yyyyMMdd'); 
-            }
-        };
       
         for (const c of comprobantes) {
             try {
                 const fecha = getFechaAAAAMMDD(c?.fecha);
-                const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
                 const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
+                const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
 
                 const docNumeroStr = String(c?.[`${terceroFieldPrefix}Cuit`] ?? '').replace(/\D/g, ''); 
 
