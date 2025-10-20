@@ -90,7 +90,6 @@ export default function LibroIvaDigitalPage() {
     const toNum = (x:any): number => {
       if (typeof x === 'number') return x;
       if (typeof x !== 'string') return 0;
-      // quita miles "." y usa "." como decimal
       const s = x.replace(/\./g, '').replace(',', '.').trim();
       const v = Number(s);
       return isNaN(v) ? 0 : v;
@@ -189,7 +188,7 @@ export default function LibroIvaDigitalPage() {
                         if(!ivaRates.has(k)) ivaRates.set(k, {base: 0, iva: 0});
                         const cur = ivaRates.get(k)!;
                         cur.base = r2(cur.base + gravado);
-                        cur.iva  = r2(cur.iva  + r2(gravado * (k / 100)));
+                        cur.iva  = r2(cur.iva  + r2(gravado * k / 100));
                     } else if (tasa === 0 && gravado > 0) {
                         baseImponibleTasaCero += gravado;
                     }
@@ -250,11 +249,8 @@ export default function LibroIvaDigitalPage() {
                 } else { // VENTAS
                     const noGravado = r2(toNum(c.totalConceptosNoIntegranNetoGravado));
                     const otrosTributos = 0;
-                    const percepcionesNac = 0;
-                    const percepcionesIIBB = 0;
-                    const percepcionesMun = 0;
-
-                    const totalBrutoComprobante = r2(sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos);
+                    
+                    const totalBrutoComprobante = r2(sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado);
 
                     const cantAlicuotas = ivaRates.size;
                     const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
@@ -271,9 +267,9 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += formatAmount(noGravado);
                     comprobantesTxt += formatAmount(0);
                     comprobantesTxt += formatAmount(totalExentoFinal);
-                    comprobantesTxt += formatAmount(percepcionesNac);
-                    comprobantesTxt += formatAmount(percepcionesIIBB);
-                    comprobantesTxt += formatAmount(percepcionesMun);
+                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(0);
+                    comprobantesTxt += formatAmount(0);
                     comprobantesTxt += formatAmount(otrosTributos);
                     comprobantesTxt += pad('PES', 3);
                     comprobantesTxt += pad('1000000', 10, '0', 'left');
