@@ -24,8 +24,6 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
-// --- Helper Functions for AFIP Formatting ---
-
 const pad = (str: string | number, len: number, char = ' ', dir: 'left' | 'right' = 'right'): string => {
   let s = String(str);
   if (s.length > len) {
@@ -36,7 +34,6 @@ const pad = (str: string | number, len: number, char = ' ', dir: 'left' | 'right
   }
   return s.padEnd(len, char);
 };
-
 
 const formatAmount = (num: number): string => {
   if (typeof num !== 'number' || isNaN(num)) {
@@ -286,22 +283,22 @@ export default function LibroIvaDigitalPage() {
                 }
 
                 if (ivaRates.size > 0) {
-                  ivaRates.forEach((value, key) => {
-                      let codigoIva: string | undefined;
-                      switch(key) {
-                          case 21: codigoIva = '0005'; break;
-                          case 10.5: codigoIva = '0004'; break;
-                          case 27: codigoIva = '0006'; break;
-                          case 5: codigoIva = '0008'; break;
-                          case 2.5: codigoIva = '0009'; break;
-                          default: return;
-                      }
-                      if (tipo === 'compras') {
-                        alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + docTipo + docNumero + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
-                      } else { // ventas
-                        alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
-                      }
-                  });
+                    ivaRates.forEach((value, key) => {
+                        let codigoIva: string | undefined;
+                        switch(key) {
+                            case 21: codigoIva = '0005'; break;
+                            case 10.5: codigoIva = '0004'; break;
+                            case 27: codigoIva = '0006'; break;
+                            case 5: codigoIva = '0008'; break;
+                            case 2.5: codigoIva = '0009'; break;
+                            default: return;
+                        }
+                        if (tipo === 'compras') {
+                            alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + docTipo + docNumero + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
+                        } else { // ventas
+                            alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
+                        }
+                    });
                 }
 
             } catch (e) {
