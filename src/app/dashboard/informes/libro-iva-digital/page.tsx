@@ -249,7 +249,7 @@ export default function LibroIvaDigitalPage() {
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
 
-                    const totalBrutoComprobante = sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesNac + percepcionesIIBB + percepcionesMun;
+                    const totalBrutoComprobante = n(c.totalComprobante) || (sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + otrosTributos + percepcionesNac + percepcionesIIBB + percepcionesMun);
                     
                     comprobantesTxt += fecha;                     // 1
                     comprobantesTxt += tipoComprobante;           // 2
