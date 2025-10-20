@@ -138,11 +138,20 @@ export default function LibroIvaDigitalPage() {
         let alicuotasTxt = '';
         
         const n = (x: any) => Number(x) || 0;
+
+        const getFechaAAAAMMDD = (v: any): string => {
+            try {
+                if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
+                const d = v instanceof Date ? v : new Date(v);
+                return format(d, 'yyyyMMdd');
+            } catch {
+                return format(new Date(0), 'yyyyMMdd'); 
+            }
+        };
       
         for (const c of comprobantes) {
-            const fecha = format((c.fecha as Timestamp).toDate(), 'yyyyMMdd');
-            const tipoComprobante = String(c.tipoComprobanteCodigo).padStart(3, '0');
-            
+            const fecha = getFechaAAAAMMDD(c?.fecha);
+
             const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
             const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
             const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
@@ -164,13 +173,17 @@ export default function LibroIvaDigitalPage() {
             let baseImponibleTasaCero = 0;
           
             detalles.forEach(d => {
-                const gravado = n(d.cantidad) * n(d.unitario);
-                const tasa = n(d.tasaIva);
+                const cantidad = n(d.cantidad);
+                const unitario = n(d.unitario);
+                const gravado = cantidad * unitario;
+                const tasa = n(d.tasaIva); 
+
                 if (tasa > 0) {
-                    if(!ivaRates.has(tasa)) ivaRates.set(tasa, {base: 0, iva: 0});
-                    const current = ivaRates.get(tasa)!;
-                    current.base += gravado;
-                    current.iva += gravado * (tasa / 100);
+                    const k = Number(tasa);
+                    if(!ivaRates.has(k)) ivaRates.set(k, {base: 0, iva: 0});
+                    const cur = ivaRates.get(k)!;
+                    cur.base += gravado;
+                    cur.iva += gravado * (k / 100);
                 } else if (tasa === 0 && gravado > 0) {
                     baseImponibleTasaCero += gravado;
                 }
@@ -178,6 +191,8 @@ export default function LibroIvaDigitalPage() {
             
             const totalExentoFinal = n(c.totalExento) + baseImponibleTasaCero;
             const totalIvaCalculado = Array.from(ivaRates.values()).reduce((sum, val) => sum + n(val.iva), 0);
+            const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
+            const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
             
             if (tipo === 'compras') {
                 let totalPercepcionesIva = 0;
@@ -195,9 +210,6 @@ export default function LibroIvaDigitalPage() {
                     else if (percCodigo.startsWith('3')) totalPercepcionesMunicipales += importe;
                     else totalOtrosImpuestos += importe;
                 });
-
-                const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
-                const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
 
                 comprobantesTxt += fecha; // 1
                 comprobantesTxt += tipoComprobante; // 2
@@ -229,11 +241,11 @@ export default function LibroIvaDigitalPage() {
             } else { // VENTAS
                 let retIVA = 0, retGanancias = 0, retIIBB = 0, retOtros = 0;
                 (anexosMap.get(c.id) || []).forEach(anexo => {
-                  const retCodigo = String(anexo?.retencionCodigo ?? '');
+                  const code = String(anexo?.retencionCodigo ?? '');
                   const imp = n(anexo?.importe);
-                  if (retCodigo.startsWith('1')) retIVA += imp;
-                  else if (retCodigo.startsWith('2')) retGanancias += imp;
-                  else if (retCodigo.startsWith('3')) retIIBB += imp;
+                  if (code.startsWith('1')) retIVA += imp;
+                  else if (code.startsWith('2')) retGanancias += imp;
+                  else if (code.startsWith('3')) retIIBB += imp;
                   else retOtros += imp;
                 });
                 const totalRetencionesVentas = retIVA + retGanancias + retIIBB + retOtros;
@@ -242,9 +254,6 @@ export default function LibroIvaDigitalPage() {
                 const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
                 const subtotalBruto = sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado;
                 const totalComprobanteNeto = subtotalBruto - totalRetencionesVentas;
-
-                const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
-                const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
                 
                 comprobantesTxt += fecha; // 1. Fecha
                 comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
@@ -272,17 +281,16 @@ export default function LibroIvaDigitalPage() {
             }
 
             // COMPRAS_ALICUOTAS / VENTAS_ALICUOTAS
-            const cantAlicuotas = totalIvaCalculado > 0 ? ivaRates.size : 0;
             if (cantAlicuotas > 0) {
                 ivaRates.forEach((value, key) => {
-                    let codigoIva;
+                    let codigoIva: string | undefined;
                     switch(key) {
                         case 21: codigoIva = '0005'; break;
                         case 10.5: codigoIva = '0004'; break;
                         case 27: codigoIva = '0006'; break;
                         case 5: codigoIva = '0008'; break;
                         case 2.5: codigoIva = '0009'; break;
-                        default: return; // Skip if no valid code
+                        default: return;
                     }
 
                     if (tipo === 'compras') {
@@ -296,12 +304,12 @@ export default function LibroIvaDigitalPage() {
                         alicuotasTxt += formatAmount(value.iva);
                         alicuotasTxt += '\r\n';
                     } else { // VENTAS
-                        alicuotasTxt += tipoComprobante; // 1-3
-                        alicuotasTxt += puntoVenta; // 4-8
-                        alicuotasTxt += numeroComprobante; // 9-28
-                        alicuotasTxt += formatAmount(value.base); // 29-43
-                        alicuotasTxt += codigoIva; // 44-47
-                        alicuotasTxt += formatAmount(value.iva); // 48-62
+                        alicuotasTxt += tipoComprobante;
+                        alicuotasTxt += puntoVenta;
+                        alicuotasTxt += numeroComprobante;
+                        alicuotasTxt += formatAmount(value.base);
+                        alicuotasTxt += codigoIva;
+                        alicuotasTxt += formatAmount(value.iva);
                         alicuotasTxt += '\r\n';
                     }
                 });
