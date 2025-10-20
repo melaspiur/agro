@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import {
   Table,
@@ -56,7 +56,7 @@ export default function ProveedoresPage() {
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const [provSnap, retSnap] = await Promise.all([
@@ -83,7 +83,7 @@ export default function ProveedoresPage() {
   
   const seedDatabase = useCallback(async () => {
     if (seeding || !company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setSeeding(true);
   
     try {
@@ -139,7 +139,7 @@ export default function ProveedoresPage() {
 
   const handleDeleteProveedor = async () => {
     if (proveedorToDelete && proveedorToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "proveedores", proveedorToDelete.id));
             toast({
@@ -163,7 +163,7 @@ export default function ProveedoresPage() {
 
   const handleSaveProveedor = async (proveedorData: Omit<Proveedor, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedProveedor && selectedProveedor.id) {
         const proveedorDoc = doc(db, "proveedores", selectedProveedor.id);

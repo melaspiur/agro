@@ -34,7 +34,7 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 
 
 export default function CategoriasPage() {
@@ -49,7 +49,7 @@ export default function CategoriasPage() {
 
   const fetchCategorias = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const categoriasCollection = collection(db, "categorias");
@@ -90,7 +90,7 @@ export default function CategoriasPage() {
 
   const handleDeleteCategoria = async () => {
     if (categoriaToDelete && categoriaToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "categorias", categoriaToDelete.id));
             toast({
@@ -114,7 +114,7 @@ export default function CategoriasPage() {
 
   const handleSaveCategoria = async (categoriaData: Omit<Categoria, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedCategoria && selectedCategoria.id) {
         const categoriaDoc = doc(db, "categorias", selectedCategoria.id);

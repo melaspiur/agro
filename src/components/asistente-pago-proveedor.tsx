@@ -496,7 +496,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
 
 
     } catch (error) {
-        console.error("Error saving payment:", error);
+        console.error("Error saving payment: ", error);
         toast({ title: "Error al Guardar", description: "No se pudo guardar el pago.", variant: "destructive" });
     } finally {
         setIsSaving(false);
@@ -558,7 +558,7 @@ export function AsistentePagoProveedor({ proveedorId, onFinish }: AsistentePagoP
     });
 
     docPdf.save(`retencion-ganancias-${proveedor.cuit}-${ultimoRecibo + 1}.pdf`);
-};
+  };
 
   if (loading) return <Loader />;
 

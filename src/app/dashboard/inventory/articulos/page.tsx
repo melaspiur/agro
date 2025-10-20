@@ -37,7 +37,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { initialArticulos } from "@/lib/seed-data-articulos";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { Categoria } from "@/components/categoria-form-dialog";
 import { Input } from "@/components/ui/input";
 
@@ -59,7 +59,7 @@ export default function ArticulosPage() {
 
   const fetchArticulos = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const [articulosSnapshot, categoriasSnapshot] = await Promise.all([
@@ -95,7 +95,7 @@ export default function ArticulosPage() {
 
   const seedDatabase = useCallback(async () => {
     if (seeding || !company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setSeeding(true);
   
     try {
@@ -145,7 +145,7 @@ export default function ArticulosPage() {
 
   const handleBulkUpdateAccounts = async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setIsBulkUpdateDialogOpen(false);
     setIsUpdating(true);
     
@@ -229,7 +229,7 @@ export default function ArticulosPage() {
 
   const handleDeleteArticulo = async () => {
     if (articuloToDelete && articuloToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "articulos", articuloToDelete.id));
             toast({
@@ -253,7 +253,7 @@ export default function ArticulosPage() {
 
   const handleSaveArticulo = async (articuloData: Omit<Articulo, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedArticulo && selectedArticulo.id) {
         const articuloDoc = doc(db, "articulos", selectedArticulo.id);

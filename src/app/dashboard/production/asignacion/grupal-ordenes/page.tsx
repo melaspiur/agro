@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { collection, getDocs, doc, Timestamp, query, where, orderBy, limit, writeBatch, documentId } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 
 import { Button } from "@/components/ui/button";
@@ -107,7 +107,7 @@ export default function AsignacionGrupalOrdenesPage() {
     
     const fetchData = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
 
         try {
             const [articulosSnap, almacenesSnap, ejSnap, cuentasSnap] = await Promise.all([
@@ -141,7 +141,7 @@ export default function AsignacionGrupalOrdenesPage() {
 
     const handleArticuloChange = async (articuloId: string) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         
         const selectedArticulo = articulos.find(a => a.id === articuloId) || null;
         form.setValue("articulo", selectedArticulo, { shouldValidate: true });
@@ -197,7 +197,7 @@ export default function AsignacionGrupalOrdenesPage() {
 
     async function onSubmit(data: AsignacionFormData) {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
 
         setIsSaving(true);
         try {

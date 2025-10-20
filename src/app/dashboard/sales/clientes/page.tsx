@@ -12,7 +12,7 @@ import {
   writeBatch,
   getCountFromServer,
 } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import {
   Table,
   TableHeader,
@@ -56,7 +56,7 @@ export default function ClientesPage() {
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
         const [cliSnap, retSnap] = await Promise.all([
@@ -83,7 +83,7 @@ export default function ClientesPage() {
   
   const seedDatabase = useCallback(async () => {
     if (seeding || !company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setSeeding(true);
   
     try {
@@ -144,7 +144,7 @@ export default function ClientesPage() {
 
   const handleDeleteCliente = async () => {
     if (clienteToDelete && clienteToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             await deleteDoc(doc(db, "clientes", clienteToDelete.id));
             toast({
@@ -168,7 +168,7 @@ export default function ClientesPage() {
 
   const handleSaveCliente = async (clienteData: Omit<Cliente, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedCliente && selectedCliente.id) {
         const clienteDoc = doc(db, "clientes", selectedCliente.id);

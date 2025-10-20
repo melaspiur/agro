@@ -42,7 +42,7 @@ import { Lote } from "@/components/lote-form-dialog";
 import { TipoProduccion } from "@/components/tipo-produccion-form-dialog";
 import { Campo } from "@/components/campo-form-dialog";
 import { useCompany } from "@/context/company-context";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { fetchDocsInBatches } from "@/lib/utils";
 
 
@@ -58,7 +58,7 @@ export default function ProductionOrdersPage() {
 
   const fetchData = useCallback(async () => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     setLoading(true);
     try {
       const [ordenesSnap, lotesSnap, tiposSnap, camposSnap] = await Promise.all([
@@ -105,8 +105,10 @@ export default function ProductionOrdersPage() {
   }, [company, toast]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (company) {
+      fetchData();
+    }
+  }, [company, fetchData]);
 
   const handleAddOrden = () => {
     setSelectedOrden(null);
@@ -125,7 +127,7 @@ export default function ProductionOrdersPage() {
 
   const handleDeleteOrden = async () => {
     if (ordenToDelete && ordenToDelete.id && company) {
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             const batch = writeBatch(db);
             const opId = ordenToDelete.id;
@@ -177,7 +179,7 @@ export default function ProductionOrdersPage() {
 
   const handleSaveOrden = async (ordenData: Omit<OrdenProduccion, 'id'>) => {
     if (!company) return;
-    const { db } = getFirebaseInstances(company);
+    const db = getDbInstance();
     try {
       if (selectedOrden && selectedOrden.id) {
         const ordenDoc = doc(db, "ordenesProduccion", selectedOrden.id);

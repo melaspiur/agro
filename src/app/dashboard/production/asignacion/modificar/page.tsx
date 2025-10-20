@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { collection, getDocs, query, where, Timestamp, doc, deleteDoc, updateDoc } from "firebase/firestore";
-import { getFirebaseInstances } from "@/lib/firebase";
+import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { format } from "date-fns";
 
@@ -36,7 +36,7 @@ export default function ModificarAsignacionPage() {
 
     const fetchOPs = useCallback(async () => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             const q = query(collection(db, "ordenesProduccion"), where("estado", "==", "En Curso"));
             const querySnapshot = await getDocs(q);
@@ -54,7 +54,7 @@ export default function ModificarAsignacionPage() {
 
     const handleOPSelect = useCallback(async (opId: string) => {
         if (!company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
 
         const op = ordenes.find(o => o.id === opId);
         setSelectedOP(op || null);
@@ -87,7 +87,7 @@ export default function ModificarAsignacionPage() {
 
     const handleDelete = async () => {
         if (movimientoToDelete && movimientoToDelete.id && company) {
-            const { db } = getFirebaseInstances(company);
+            const db = getDbInstance();
             try {
                 await deleteDoc(doc(db, "MovimientoCostoOP", movimientoToDelete.id));
                 toast({ title: "Éxito", description: "El movimiento ha sido eliminado." });
@@ -103,7 +103,7 @@ export default function ModificarAsignacionPage() {
 
     const handleSave = async (data: Omit<MovimientoCostoOP, 'id'>) => {
         if (!selectedMovimiento || !selectedMovimiento.id || !company) return;
-        const { db } = getFirebaseInstances(company);
+        const db = getDbInstance();
         try {
             const movRef = doc(db, "MovimientoCostoOP", selectedMovimiento.id);
             await updateDoc(movRef, { ...data });

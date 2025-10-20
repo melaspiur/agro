@@ -2,7 +2,7 @@
 import { initializeApp, getApp, getApps, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
-import { COMPANY_CONFIG } from "./company-config";
+import { COMPANY_CONFIG, Company } from "./company-config";
 
 let app: FirebaseApp | undefined;
 
@@ -24,4 +24,10 @@ export function getAuthInstance(): Auth {
 
 export function getDbInstance(): Firestore {
   return getFirestore(getFirebaseApp());
+}
+
+export function getFirebaseInstances(company?: Company) {
+    const db = getDbInstance();
+    const auth = getAuthInstance();
+    return { db, auth };
 }
