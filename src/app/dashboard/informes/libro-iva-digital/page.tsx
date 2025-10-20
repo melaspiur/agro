@@ -115,8 +115,8 @@ export default function LibroIvaDigitalPage() {
         const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         const mainIds = comprobantes.map(c => c.id);
       
-        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db) : [];
-        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) : [];
+        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(db, mainIds, detailCollectionName, mainIdField) : [];
+        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(db, mainIds, annexCollectionName, mainIdField) : [];
         
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(d => {
@@ -137,7 +137,7 @@ export default function LibroIvaDigitalPage() {
         let comprobantesTxt = '';
         let alicuotasTxt = '';
         
-        const n = (x: any) => Number(x) || 0;
+        const n = (x: any): number => Number(x) || 0;
 
         const getFechaAAAAMMDD = (v: any): string => {
             try {
@@ -153,7 +153,6 @@ export default function LibroIvaDigitalPage() {
             try {
                 const fecha = getFechaAAAAMMDD(c?.fecha);
                 const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
-
                 const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
@@ -250,12 +249,10 @@ export default function LibroIvaDigitalPage() {
                         else if (code.startsWith('3')) retIIBB += imp;
                         else retOtros += imp;
                     });
-                    const totalRetencionesVentas = retIVA + retGanancias + retIIBB + retOtros;
-
+                    
                     const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
                     const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
                     const subtotalBruto = sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado;
-                    const totalComprobanteNeto = subtotalBruto - totalRetencionesVentas;
                     
                     comprobantesTxt += fecha; // 1. Fecha
                     comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
@@ -265,7 +262,7 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docTipo; // 6. Doc Tipo
                     comprobantesTxt += docNumero; // 7. Doc Numero
                     comprobantesTxt += nombre; // 8. Nombre
-                    comprobantesTxt += formatAmount(totalComprobanteNeto); // 9. Total
+                    comprobantesTxt += formatAmount(subtotalBruto); // 9. Total (Bruto)
                     comprobantesTxt += formatAmount(noGravado); // 10. No Gravado
                     comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
                     comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
