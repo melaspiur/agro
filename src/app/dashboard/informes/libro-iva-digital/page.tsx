@@ -116,8 +116,8 @@ export default function LibroIvaDigitalPage() {
         const comprobantes = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         const mainIds = comprobantes.map(c => c.id);
       
-        const detallesDocs = await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db);
-        const anexosDocs = await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db);
+        const detallesDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, detailCollectionName, mainIdField, db) : [];
+        const anexosDocs = mainIds.length > 0 ? await fetchDocsInBatches(mainIds, annexCollectionName, mainIdField, db) : [];
         
         const detallesMap = new Map<string, any[]>();
         detallesDocs.forEach(d => {
@@ -190,13 +190,19 @@ export default function LibroIvaDigitalPage() {
                     else totalOtrosImpuestos += anexo.importe;
                 });
             } else { // VENTAS
-                anexos.forEach(anexo => {
-                    // Logic for sales retentions, this might need refinement based on data model for RetencionVenta
-                    // For now, let's assume 'retencionCodigo' exists and signifies type
-                    const retCodigo = String(anexo.retencionCodigo); // Example field
-                    if (retCodigo.startsWith('1')) totalPercepcionesNacionales += anexo.importe;
-                    else if (retCodigo.startsWith('2')) totalPercepcionesIIBB += anexo.importe;
-                    else if (retCodigo.startsWith('3')) totalPercepcionesMunicipales += anexo.importe;
+                 anexos.forEach(anexo => {
+                    const retCodigo = String(anexo.retencionCodigo); // Example field from 'AnexoVenta'
+                    // Asignar a la categoría correcta basado en el código
+                    // Esta lógica es un ejemplo, puede que necesites ajustarla
+                    if (retCodigo.startsWith('1')) { // Ej: Ret de IVA
+                        totalPercepcionesNacionales += anexo.importe;
+                    } else if (retCodigo.startsWith('2')) { // Ej: Ret de Ganancias
+                        totalPercepcionesNacionales += anexo.importe;
+                    } else if (retCodigo.startsWith('3')) { // Ej: Ret de IIBB
+                        totalPercepcionesIIBB += anexo.importe;
+                    } else { // Otros
+                        totalPercepcionesMunicipales += anexo.importe;
+                    }
                 });
             }
             
