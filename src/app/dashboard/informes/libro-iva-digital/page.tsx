@@ -86,6 +86,18 @@ export default function LibroIvaDigitalPage() {
     const data = form.getValues();
     setLoading(true);
 
+    const n = (x: any): number => Number(x) || 0;
+
+    const getFechaAAAAMMDD = (v: any): string => {
+      try {
+        if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
+        const d = v instanceof Date ? v : new Date(v);
+        return format(d, 'yyyyMMdd');
+      } catch {
+        return format(new Date(0), 'yyyyMMdd');
+      }
+    };
+
     try {
         const companyDataDoc = await getDoc(doc(db, "configuracion", "datosEmpresa"));
         if (!companyDataDoc.exists() || !companyDataDoc.data().cuit) {
@@ -95,19 +107,6 @@ export default function LibroIvaDigitalPage() {
         }
         const cuitEmpresa = companyDataDoc.data().cuit;
         
-        const n = (x: any): number => Number(x) || 0;
-        
-        const getFechaAAAAMMDD = (v: any): string => {
-          try {
-            if (v && typeof v.toDate === 'function') return format(v.toDate(), 'yyyyMMdd');
-            const d = v instanceof Date ? v : new Date(v);
-            return format(d, 'yyyyMMdd');
-          } catch {
-            return format(new Date(0), 'yyyyMMdd');
-          }
-        };
-
-
         const collectionName = tipo === 'compras' ? 'ComprobanteCompra' : 'ComprobanteVenta';
         const detailCollectionName = tipo === 'compras' ? 'DetalleCompra' : 'DetalleVenta';
         const annexCollectionName = tipo === 'compras' ? 'AnexoCompra' : 'AnexoVenta';
@@ -253,7 +252,9 @@ export default function LibroIvaDigitalPage() {
                     
                     const sumaBasesGravadas = Array.from(ivaRates.values()).reduce((s, v) => s + n(v.base), 0);
                     const noGravado = n(c.totalConceptosNoIntegranNetoGravado);
-                    const subtotalBruto = sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado;
+
+                    // Re-calculate the total based on its components for accuracy
+                    const totalCalculado = sumaBasesGravadas + totalExentoFinal + noGravado + totalIvaCalculado;
                     
                     comprobantesTxt += fecha; // 1. Fecha
                     comprobantesTxt += tipoComprobante; // 2. Tipo Comp.
@@ -263,7 +264,7 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docTipo; // 6. Doc Tipo
                     comprobantesTxt += docNumero; // 7. Doc Numero
                     comprobantesTxt += nombre; // 8. Nombre
-                    comprobantesTxt += formatAmount(subtotalBruto); // 9. Total
+                    comprobantesTxt += formatAmount(n(c.totalComprobante) || totalCalculado); // 9. Total
                     comprobantesTxt += formatAmount(noGravado); // 10. No Gravado
                     comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
                     comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
