@@ -263,7 +263,7 @@ export default function LibroIvaDigitalPage() {
                     comprobantesTxt += docTipo; // 6. Doc Tipo
                     comprobantesTxt += docNumero; // 7. Doc Numero
                     comprobantesTxt += nombre; // 8. Nombre
-                    comprobantesTxt += formatAmount(subtotalBruto); // 9. Total (Bruto)
+                    comprobantesTxt += formatAmount(subtotalBruto); // 9. Total
                     comprobantesTxt += formatAmount(noGravado); // 10. No Gravado
                     comprobantesTxt += formatAmount(0); // 11. Percep. no categorizados
                     comprobantesTxt += formatAmount(totalExentoFinal); // 12. Exento
@@ -302,7 +302,7 @@ export default function LibroIvaDigitalPage() {
                             alicuotasTxt += codigoIva;
                             alicuotasTxt += formatAmount(value.iva);
                             alicuotasTxt += '\r\n';
-                        } else { // VENTAS
+                        } else {
                             alicuotasTxt += tipoComprobante;
                             alicuotasTxt += puntoVenta;
                             alicuotasTxt += numeroComprobante;
