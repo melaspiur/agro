@@ -1,7 +1,8 @@
+
 "use client";
 
 import React, { useState, useCallback } from "react";
-import { collection, getDocs, writeBatch, doc, updateDoc, deleteField } from "firebase/firestore";
+import { collection, getDocs, writeBatch, doc, updateDoc, deleteField, query } from "firebase/firestore";
 import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { Button } from "@/components/ui/button";
