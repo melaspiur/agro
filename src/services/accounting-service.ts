@@ -1,5 +1,5 @@
 
-'use server';
+'use client';
 /**
  * @fileoverview Service for handling accounting processes using Firebase CLIENT SDK.
  * This service is designed to be called from the front-end.
