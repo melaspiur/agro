@@ -4,7 +4,7 @@
  * @fileoverview Service for handling accounting processes using Firebase CLIENT SDK.
  * This service is designed to be called from the front-end.
  */
-import { getFirestore, collection, query, where, getDocs, writeBatch, orderBy, limit, doc, documentId, Timestamp, getDoc, updateDoc, deleteDoc, runTransaction, type Firestore } from 'firebase/firestore';
+import { getFirestore, collection, query, where, getDocs, writeBatch, orderBy, limit, doc, documentId, Timestamp, getDoc, updateDoc, deleteField, runTransaction, type Firestore } from 'firebase/firestore';
 import { parse, lastDayOfMonth, format } from 'date-fns';
 import { getDbInstance } from '@/lib/firebase';
 import type { Company } from '@/lib/company-config';
@@ -133,10 +133,12 @@ async function contabilizarVentas(db: Firestore, periodoContableHasta: string, b
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
-        
-        const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
-        
-        return fechaDocDate <= fechaHastaDate;
+        try {
+            const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
+            return fechaDocDate <= fechaHastaDate;
+        } catch (e) {
+            return false;
+        }
     });
 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -266,10 +268,12 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
-        
-        const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
-        
-        return fechaDocDate <= fechaHastaDate;
+        try {
+            const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
+            return fechaDocDate <= fechaHastaDate;
+        } catch (e) {
+            return false;
+        }
     });
 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -309,6 +313,7 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
         const detallesAsiento: DetalleAsiento[] = [];
         const descripcionGeneral = `Compra a ${nombreProveedor} - Fac N° ${factura.numero}`;
 
+        // HABER: Total del comprobante a la cuenta del proveedor.
         detallesAsiento.push({
             cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
             debe: 0,
@@ -316,9 +321,10 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
             descripcion: `Compra a ${nombreProveedor}` || '',
         });
 
+        // DEBE: Renglones del detalle
         const detalles = detallesMap.get(facturaDoc.id) || [];
         detalles.forEach(d => {
-            const gravado = d.cantidad * d.unitario;
+            const gravado = (d.cantidad || 0) * (d.unitario || 0);
             if (gravado > 0) {
                  detallesAsiento.push({ cuentaCodigo: d.cuentaCodigo, debe: gravado, haber: 0, descripcion: `Compra a ${nombreProveedor}` || '' });
             }
@@ -327,23 +333,25 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
             }
         });
         
+        // DEBE: IVA
         if(factura.totalIva > 0) {
             detallesAsiento.push({
                 cuentaCodigo: config.cuentaIvaCompras,
                 debe: factura.totalIva,
                 haber: 0,
-                descripcion: `Compra a ${nombreProveedor}` || '',
+                descripcion: `IVA Compra ${nombreProveedor}` || '',
             });
         }
         
+        // DEBE: Percepciones
         (anexosMap.get(facturaDoc.id) || []).forEach(d => {
             const cuentaPercepcion = percepcionesMap.get(d.percepcionId)?.cuentaContable || '';
-            if (cuentaPercepcion) {
+            if (cuentaPercepcion && d.importe > 0) {
                 detallesAsiento.push({
                     cuentaCodigo: cuentaPercepcion,
                     debe: d.importe,
                     haber: 0,
-                    descripcion: `Compra a ${nombreProveedor} - ${d.percepcionNombre || ''}` || '',
+                    descripcion: `Percepción ${d.percepcionNombre || ''} a ${nombreProveedor}` || '',
                 });
             }
         });
@@ -707,76 +715,65 @@ async function contabilizarOP(db: Firestore, fechaHasta: Date, batch: ReturnType
 
 
 export async function contabilizarSeccion(seccion: Seccion, periodo: string) {
-    try {
-        const db = getDbInstance();
-        
-        const [mes, anio] = periodo.split('/');
-        const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
+    const db = getDbInstance();
+    
+    let totalContabilizado = 0;
+    const allErrors: ErrorInfo[] = [];
 
-        let totalContabilizado = 0;
-        const allErrors: ErrorInfo[] = [];
+    const sectionMap = {
+        'ventas': { fn: contabilizarVentas, filter: periodo, label: 'Ventas' },
+        'compras': { fn: contabilizarCompras, filter: periodo, label: 'Compras' },
+        'pagos': { fn: contabilizarPagos, filter: parse(periodo, "MM/yyyy", new Date()), label: 'Pagos' },
+        'cobranzas': { fn: contabilizarCobranzas, filter: parse(periodo, "MM/yyyy", new Date()), label: 'Cobranzas' },
+        'transacciones': { fn: contabilizarTransacciones, filter: parse(periodo, "MM/yyyy", new Date()), label: 'Transacciones' },
+        'op': { fn: contabilizarOP, filter: parse(periodo, "MM/yyyy", new Date()), label: 'Órdenes de Producción' }
+    };
+    
+    const sectionsToRun = seccion === 'todas'
+        ? Object.keys(sectionMap)
+        : [seccion];
 
-        const sectionMap = {
-            'ventas': { fn: contabilizarVentas, filter: periodo, label: 'Ventas' },
-            'compras': { fn: contabilizarCompras, filter: periodo, label: 'Compras' },
-            'pagos': { fn: contabilizarPagos, filter: fechaHasta, label: 'Pagos' },
-            'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta, label: 'Cobranzas' },
-            'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta, label: 'Transacciones' },
-            'op': { fn: contabilizarOP, filter: fechaHasta, label: 'Órdenes de Producción' }
-        };
-
-        const sectionsToRun = seccion === 'todas'
-            ? Object.keys(sectionMap)
-            : [seccion];
-
-        for (const secKey of sectionsToRun) {
-            const { fn, filter, label } = sectionMap[secKey as keyof typeof sectionMap];
-            try {
-                // Each section gets its own batch to commit independently
-                const batch = writeBatch(db);
-                // The starting number needs to be re-fetched before each section
-                // in case a previous section added asientos.
-                const startNumero = await getNextAsientoNumero(db);
-                
-                const result = await fn(db, filter as any, batch, startNumero);
-                
-                if (result.count > 0) {
-                    await batch.commit();
-                }
-
-                totalContabilizado += result.count;
-                if (result.errors.length > 0) {
-                    allErrors.push(...result.errors);
-                }
-            } catch (sectionError: any) {
-                allErrors.push({
-                    comprobanteOrigen: `Sección ${label}`,
-                    numero: 'N/A',
-                    motivo: sectionError.message,
-                });
-                console.error(`Error contabilizando ${label}:`, sectionError);
+    for (const secKey of sectionsToRun) {
+        const { fn, filter, label } = sectionMap[secKey as keyof typeof sectionMap];
+        try {
+            const batch = writeBatch(db);
+            const startNumero = await getNextAsientoNumero(db);
+            
+            const result = await fn(db, filter as any, batch, startNumero);
+            
+            if (result.count > 0) {
+                await batch.commit();
             }
+
+            totalContabilizado += result.count;
+            if (result.errors.length > 0) {
+                allErrors.push(...result.errors);
+            }
+        } catch (sectionError: any) {
+            allErrors.push({
+                comprobanteOrigen: `Sección ${label}`,
+                numero: 'N/A',
+                motivo: sectionError.message,
+            });
+            console.error(`Error contabilizando ${label}:`, sectionError);
         }
-
-        let message = '';
-        if (allErrors.length > 0) {
-            const errorDetails = allErrors.map(e => `[${e.comprobanteOrigen} N° ${e.numero}] ${e.motivo}`).join('; ');
-            message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}. `;
-        }
-
-        if (totalContabilizado > 0) {
-            message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
-        } else if (allErrors.length === 0) {
-            message += `No se encontraron nuevos movimientos para contabilizar en la(s) sección(es) seleccionada(s) para el período ${periodo} o anteriores. `;
-        }
-
-        return { message, count: totalContabilizado, errors: allErrors };
-
-    } catch (e: any) {
-        console.error("Error en contabilizarSeccion:", e);
-        throw new Error(`Error en el proceso de contabilización: ${e.message}`);
     }
+
+    let message = '';
+    if (allErrors.length > 0) {
+        const errorDetails = allErrors.map(e => `[${e.comprobanteOrigen} N° ${e.numero}] ${e.motivo}`).join('; ');
+        message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}. `;
+    }
+
+    if (totalContabilizado > 0) {
+        message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
+    } else if (allErrors.length === 0) {
+        message += `No se encontraron nuevos movimientos para contabilizar en la(s) sección(es) seleccionada(s) para el período ${periodo} o anteriores. `;
+    }
+
+    return { message, count: totalContabilizado, errors: allErrors };
 }
+
 
 export async function revertirContabilizacionSeccion(seccion: string, periodo: string) {
     const db = getDbInstance();
