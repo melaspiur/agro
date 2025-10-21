@@ -128,14 +128,15 @@ async function contabilizarVentas(db: Firestore, periodoContableHasta: string, b
     const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
     
+    const fechaHastaDate = parse(periodoContableHasta, "MM/yyyy", new Date());
+
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
         
-        const [mesDoc, anioDoc] = periodoDoc.split('/');
-        const [mesHasta, anioHasta] = periodoContableHasta.split('/');
+        const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
         
-        return new Date(`${anioDoc}-${mesDoc}-01`) <= new Date(`${anioHasta}-${mesHasta}-01`);
+        return fechaDocDate <= fechaHastaDate;
     });
 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
@@ -708,57 +709,65 @@ async function contabilizarOP(db: Firestore, fechaHasta: Date, batch: ReturnType
 export async function contabilizarSeccion(seccion: Seccion, periodo: string) {
     try {
         const db = getDbInstance();
-        const mainBatch = writeBatch(db);
-
+        
         const [mes, anio] = periodo.split('/');
         const fechaHasta = lastDayOfMonth(new Date(parseInt(anio), parseInt(mes) - 1));
 
         let totalContabilizado = 0;
-        let nextNumero = await getNextAsientoNumero(db);
         const allErrors: ErrorInfo[] = [];
 
-        const processSection = async (
-            sec: Seccion,
-            contabilizarFn: (db: Firestore, filter: string | Date, b: ReturnType<typeof writeBatch>, num: number) => Promise<ContabilizacionResult>,
-            filter: string | Date
-        ) => {
-            const result = await contabilizarFn(db, filter, mainBatch, nextNumero);
-            totalContabilizado += result.count;
-            nextNumero = result.nextNumero;
-            allErrors.push(...result.errors);
-        };
-
         const sectionMap = {
-            'compras': { fn: contabilizarCompras, filter: periodo },
-            'ventas': { fn: contabilizarVentas, filter: periodo },
-            'pagos': { fn: contabilizarPagos, filter: fechaHasta },
-            'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta },
-            'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta },
-            'op': { fn: contabilizarOP, filter: fechaHasta }
+            'ventas': { fn: contabilizarVentas, filter: periodo, label: 'Ventas' },
+            'compras': { fn: contabilizarCompras, filter: periodo, label: 'Compras' },
+            'pagos': { fn: contabilizarPagos, filter: fechaHasta, label: 'Pagos' },
+            'cobranzas': { fn: contabilizarCobranzas, filter: fechaHasta, label: 'Cobranzas' },
+            'transacciones': { fn: contabilizarTransacciones, filter: fechaHasta, label: 'Transacciones' },
+            'op': { fn: contabilizarOP, filter: fechaHasta, label: 'Órdenes de Producción' }
         };
 
-        if (seccion === 'todas') {
-            for (const secKey of Object.keys(sectionMap)) {
-                const { fn, filter } = sectionMap[secKey as keyof typeof sectionMap];
-                await processSection(secKey as Seccion, fn, filter);
+        const sectionsToRun = seccion === 'todas'
+            ? Object.keys(sectionMap)
+            : [seccion];
+
+        for (const secKey of sectionsToRun) {
+            const { fn, filter, label } = sectionMap[secKey as keyof typeof sectionMap];
+            try {
+                // Each section gets its own batch to commit independently
+                const batch = writeBatch(db);
+                // The starting number needs to be re-fetched before each section
+                // in case a previous section added asientos.
+                const startNumero = await getNextAsientoNumero(db);
+                
+                const result = await fn(db, filter as any, batch, startNumero);
+                
+                if (result.count > 0) {
+                    await batch.commit();
+                }
+
+                totalContabilizado += result.count;
+                if (result.errors.length > 0) {
+                    allErrors.push(...result.errors);
+                }
+            } catch (sectionError: any) {
+                allErrors.push({
+                    comprobanteOrigen: `Sección ${label}`,
+                    numero: 'N/A',
+                    motivo: sectionError.message,
+                });
+                console.error(`Error contabilizando ${label}:`, sectionError);
             }
-        } else if (sectionMap[seccion as keyof typeof sectionMap]) {
-            const { fn, filter } = sectionMap[seccion as keyof typeof sectionMap];
-            await processSection(seccion as Seccion, fn, filter);
         }
 
         let message = '';
-
         if (allErrors.length > 0) {
-            const errorDetails = allErrors.map(e => `Comprobante ${e.comprobanteOrigen} N° ${e.numero}: ${e.motivo}`).join('; ');
+            const errorDetails = allErrors.map(e => `[${e.comprobanteOrigen} N° ${e.numero}] ${e.motivo}`).join('; ');
             message += `Se encontraron ${allErrors.length} errores que impidieron la contabilización de algunos comprobantes. Detalles: ${errorDetails}. `;
         }
 
         if (totalContabilizado > 0) {
-            await mainBatch.commit();
             message += `Se generaron ${totalContabilizado} asientos contables correctamente. `;
         } else if (allErrors.length === 0) {
-            message += `No se encontraron nuevos movimientos para contabilizar en la sección "${seccion}" para el período ${periodo} o anteriores. `;
+            message += `No se encontraron nuevos movimientos para contabilizar en la(s) sección(es) seleccionada(s) para el período ${periodo} o anteriores. `;
         }
 
         return { message, count: totalContabilizado, errors: allErrors };
