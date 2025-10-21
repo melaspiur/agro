@@ -5,7 +5,7 @@
  * This flow is designed to be called from the front-end with the company config.
  */
 import { initializeApp, getApp, getApps, FirebaseApp } from 'firebase/app';
-import { getFirestore, collection, query, where, getDocs, writeBatch, orderBy, limit, doc, documentId, Timestamp, getDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore/lite';
+import { getFirestore, collection, query, where, getDocs, writeBatch, orderBy, limit, doc, documentId, Timestamp, getDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore';
 import { parse, lastDayOfMonth, format } from 'date-fns';
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
