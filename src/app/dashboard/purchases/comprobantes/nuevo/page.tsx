@@ -447,7 +447,7 @@ export default function ComprobanteCompraPage() {
                                                             onChange({ ...selectedArticulo, id: selectedArticulo.id! });
                                                             const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContableActivo);
                                                             if (cuentaAsociada) {
-                                                              form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
+                                                                form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true });
                                                             }
                                                         }
                                                     }
@@ -526,7 +526,3 @@ export default function ComprobanteCompraPage() {
     </div>
   );
 }
-
-    
-
-    
