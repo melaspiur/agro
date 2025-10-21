@@ -260,14 +260,15 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
     const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
 
+    const fechaHastaDate = parse(periodoContableHasta, "MM/yyyy", new Date());
+
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
         
-        const [mesDoc, anioDoc] = periodoDoc.split('/');
-        const [mesHasta, anioHasta] = periodoContableHasta.split('/');
+        const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
         
-        return new Date(`${anioDoc}-${mesDoc}-01`) <= new Date(`${anioHasta}-${mesHasta}-01`);
+        return fechaDocDate <= fechaHastaDate;
     });
 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
