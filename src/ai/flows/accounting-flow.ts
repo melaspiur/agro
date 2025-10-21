@@ -290,7 +290,7 @@ async function contabilizarCompras(db: ReturnType<typeof getFirestore>, periodoC
     let currentNumero = startNumero;
     
     const proveedorIds = [...new Set(facturas.map(f => f.data().proveedorId))];
-    const proveedoresDocs = proveedorIds.length > 0 ? await fetchClientDocsByField(db, proveedorIds, "proveedores", documentId()) : [];
+    const proveedoresDocs = proveedorIds.length > 0 ? await fetchDocsInBatches(db, proveedorIds, "proveedores") : [];
     const proveedoresMap = new Map(proveedoresDocs.map(p => [p.id, p.data()]));
 
     const detallesDocs = await fetchClientDocsByField(db, facturas.map(f => f.id), "DetalleCompra", "compraId");
