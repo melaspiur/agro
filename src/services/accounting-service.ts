@@ -35,7 +35,9 @@ async function getImputacionesConfig(db: Firestore) {
     const configDocRef = doc(db, "configuracion", "imputacionesConfig");
     const configDoc = await getDoc(configDocRef);
     if (!configDoc.exists()) {
-        throw new Error("No se encontró la configuración de imputaciones generales para clientes y proveedores.");
+        // Return an empty object instead of throwing an error.
+        // The calling function will be responsible for checking required fields.
+        return {};
     }
     return configDoc.data()!;
 }
@@ -279,7 +281,10 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
 
     const config = await getImputacionesConfig(db);
-    if(!config?.cuentaIvaCompras){
+    if (!config?.cuentaContableProveedores) {
+        throw new Error("La cuenta contable general para Proveedores no está configurada en Imputaciones Varias.");
+    }
+    if (!config?.cuentaIvaCompras) {
         throw new Error("La cuenta contable para IVA Compras (Crédito Fiscal) no está configurada en Imputaciones Varias.");
     }
     const percepcionesMap = await getPercepcionesMap(db);
