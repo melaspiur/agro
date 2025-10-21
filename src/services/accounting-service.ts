@@ -256,15 +256,19 @@ async function contabilizarVentas(db: Firestore, periodoContableHasta: string, b
 
 
 async function contabilizarCompras(db: Firestore, periodoContableHasta: string, batch: ReturnType<typeof writeBatch>, startNumero: number): Promise<ContabilizacionResult> {
-    const q = query(
-        collection(db, "ComprobanteCompra"), 
-        where("contabilizado", "==", false),
-        where("periodo", "<=", periodoContableHasta)
-    );
+    const q = query(collection(db, "ComprobanteCompra"), where("contabilizado", "==", false));
     const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
 
-    const facturas = snap.docs;
+    const facturas = snap.docs.filter(doc => {
+        const periodoDoc = doc.data().periodo;
+        if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
+        
+        const [mesDoc, anioDoc] = periodoDoc.split('/');
+        const [mesHasta, anioHasta] = periodoContableHasta.split('/');
+        
+        return new Date(`${anioDoc}-${mesDoc}-01`) <= new Date(`${anioHasta}-${mesHasta}-01`);
+    });
 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
 
