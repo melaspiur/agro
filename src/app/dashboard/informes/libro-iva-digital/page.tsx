@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -156,7 +157,7 @@ export default function LibroIvaDigitalPage() {
         for (const c of comprobantes) {
              try {
                 const fecha = getFechaAAAAMMDD(c?.fecha);
-                const [rawPuntoVenta = '0', rawNumeroComprobante = '0'] = String(c?.numero ?? '0/0').split('/');
+                const [rawPuntoVenta, rawNumeroComprobante] = String(c?.numero ?? '0/0').split('/');
                 const puntoVenta = pad(rawPuntoVenta, 5, '0', 'left');
                 const numeroComprobante = pad(rawNumeroComprobante, 20, '0', 'left');
                 const tipoComprobante = pad(String(c?.tipoComprobanteCodigo || '0'), 3, '0', 'left');
@@ -246,17 +247,16 @@ export default function LibroIvaDigitalPage() {
 
                 } else { // VENTAS
                     const noGravado = r2(toNum(c.totalConceptosNoIntegranNetoGravado));
-                    const otrosTributos = 0;
-                    
-                    const totalBrutoComprobante = r2(sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado);
-
-                    const cantAlicuotas = ivaRates.size;
-                    const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
-                    
                     const percepcionesNac = 0;
                     const percepcionesIIBB = 0;
                     const percepcionesMun = 0;
+                    const otrosTributos = 0;
 
+                    const totalBrutoComprobante = r2(sumaBasesGravadas + totalIvaCalculado + totalExentoFinal + noGravado + percepcionesNac + percepcionesIIBB + percepcionesMun + otrosTributos);
+                    
+                    const cantAlicuotas = ivaRates.size;
+                    const codigoOperacion = totalExentoFinal > 0 && totalIvaCalculado === 0 ? 'E' : ' ';
+                    
                     comprobantesTxt += fecha;
                     comprobantesTxt += tipoComprobante;
                     comprobantesTxt += puntoVenta;
@@ -296,7 +296,8 @@ export default function LibroIvaDigitalPage() {
                         if (tipo === 'compras') {
                             alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + docTipo + docNumero + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
                         } else { // ventas
-                            alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante + formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
+                             alicuotasTxt += tipoComprobante + puntoVenta + numeroComprobante +
+                                      formatAmount(value.base) + codigoIva + formatAmount(value.iva) + '\r\n';
                         }
                     });
                 }
@@ -379,3 +380,4 @@ export default function LibroIvaDigitalPage() {
     </div>
   );
 }
+
