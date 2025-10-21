@@ -1,8 +1,7 @@
-
 "use client";
 
 import React, { useState, useCallback } from "react";
-import { collection, getDocs, writeBatch, doc, query } from "firebase/firestore";
+import { collection, getDocs, writeBatch, doc, updateDoc, deleteField } from "firebase/firestore";
 import { getDbInstance } from "@/lib/firebase";
 import { useCompany } from "@/context/company-context";
 import { Button } from "@/components/ui/button";
@@ -75,10 +74,16 @@ export default function InicializarContabilizacionPage() {
         if (!snapshot.empty) {
           const batch = writeBatch(db);
           snapshot.forEach((doc) => {
-            batch.update(doc.ref, {
+            const docRef = doc.ref;
+            const dataToUpdate: any = {
               contabilizado: false,
               idComprobanteContable: null,
-            });
+            };
+            // Check if 'periodoContable' exists and add its deletion to the update object
+            if (doc.data().periodoContable) {
+                dataToUpdate.periodoContable = deleteField();
+            }
+            batch.update(docRef, dataToUpdate);
           });
           await batch.commit();
           totalDocsUpdated += snapshot.size;
@@ -119,7 +124,7 @@ export default function InicializarContabilizacionPage() {
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Acción Crítica y Potencialmente Destructiva</AlertTitle>
           <AlertDescription>
-            Este proceso **agregará y sobrescribirá** los campos `contabilizado` y `idComprobanteContable` en todos los documentos de transacciones. 
+            Este proceso **agregará y sobrescribirá** los campos `contabilizado` y `idComprobanteContable` y **eliminará** `periodoContable` en todos los documentos de transacciones. 
             Úselo solo una vez durante la configuración inicial o si está seguro de que necesita reiniciar estos estados.
           </AlertDescription>
         </Alert>
@@ -168,7 +173,7 @@ export default function InicializarContabilizacionPage() {
             <AlertDialogTitle>¿Está absolutamente seguro?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta acción es irreversible y modificará un gran número de documentos en su base de datos.
-              Se establecerá `contabilizado` en `false` y `idComprobanteContable` en `null` para todas las transacciones.
+              Se establecerá `contabilizado` en `false` y `idComprobanteContable` en `null` y se eliminará `periodoContable` para todas las transacciones.
               ¿Desea continuar?
             </AlertDialogDescription>
           </AlertDialogHeader>
