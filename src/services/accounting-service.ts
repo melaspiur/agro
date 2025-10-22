@@ -130,13 +130,13 @@ async function contabilizarVentas(db: Firestore, periodoContableHasta: string, b
     const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
     
-    const fechaHastaDate = parse(periodoContableHasta, "MM/yyyy", new Date());
+    const fechaHastaDate = lastDayOfMonth(parse(periodoContableHasta, "MM/yyyy", new Date()));
 
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
         try {
-            const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
+            const fechaDocDate = lastDayOfMonth(parse(periodoDoc, "MM/yyyy", new Date()));
             return fechaDocDate <= fechaHastaDate;
         } catch (e) {
             return false;
@@ -186,8 +186,15 @@ async function contabilizarVentas(db: Firestore, periodoContableHasta: string, b
         const totalIva = factura.totalIva || 0;
         const totalRetenciones = factura.totalRetenciones || 0;
 
+        const cuentaCliente = cliente?.cuentaContable || config.cuentaContableClientes;
+        if (!cuentaCliente) {
+            errors.push({ comprobanteOrigen: 'ComprobanteVenta', numero: factura.numero, motivo: 'El cliente no tiene cuenta contable y no hay una general configurada.' });
+            continue;
+        }
+
+
         detallesAsiento.push({
-            cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
+            cuentaCodigo: cuentaCliente,
             debe: (totalNetoGravado + totalExento + totalIva) - totalRetenciones,
             haber: 0,
             descripcion: `Venta a ${nombreCliente}` || '',
@@ -265,13 +272,13 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
     const snap = await getDocs(q);
     const errors: ErrorInfo[] = [];
 
-    const fechaHastaDate = parse(periodoContableHasta, "MM/yyyy", new Date());
+    const fechaHastaDate = lastDayOfMonth(parse(periodoContableHasta, "MM/yyyy", new Date()));
 
     const facturas = snap.docs.filter(doc => {
         const periodoDoc = doc.data().periodo;
         if (!periodoDoc || !/^\d{2}\/\d{4}$/.test(periodoDoc)) return false;
         try {
-            const fechaDocDate = parse(periodoDoc, "MM/yyyy", new Date());
+            const fechaDocDate = lastDayOfMonth(parse(periodoDoc, "MM/yyyy", new Date()));
             return fechaDocDate <= fechaHastaDate;
         } catch (e) {
             return false;
@@ -281,12 +288,6 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
     if (facturas.length === 0) return { count: 0, nextNumero: startNumero, errors };
 
     const config = await getImputacionesConfig(db);
-    if (!config?.cuentaContableProveedores) {
-        throw new Error("La cuenta contable general para Proveedores no está configurada en Imputaciones Varias.");
-    }
-    if (!config?.cuentaIvaCompras) {
-        throw new Error("La cuenta contable para IVA Compras (Crédito Fiscal) no está configurada en Imputaciones Varias.");
-    }
     const percepcionesMap = await getPercepcionesMap(db);
     let currentNumero = startNumero;
     
@@ -318,9 +319,15 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
         const detallesAsiento: DetalleAsiento[] = [];
         const descripcionGeneral = `Compra a ${nombreProveedor} - Fac N° ${factura.numero}`;
 
+        const cuentaProveedor = proveedor?.cuentaContable || config.cuentaContableProveedores;
+        if (!cuentaProveedor) {
+            errors.push({ comprobanteOrigen: 'ComprobanteCompra', numero: factura.numero, motivo: 'El proveedor no tiene cuenta contable y no hay una general configurada.' });
+            continue;
+        }
+
         // HABER: Total del comprobante a la cuenta del proveedor.
         detallesAsiento.push({
-            cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
+            cuentaCodigo: cuentaProveedor,
             debe: 0,
             haber: factura.totalComprobante,
             descripcion: `Compra a ${nombreProveedor}` || '',
@@ -340,6 +347,10 @@ async function contabilizarCompras(db: Firestore, periodoContableHasta: string, 
         
         // DEBE: IVA
         if(factura.totalIva > 0) {
+             if (!config.cuentaIvaCompras) {
+                errors.push({ comprobanteOrigen: 'ComprobanteCompra', numero: factura.numero, motivo: "La cuenta contable para IVA Compras (Crédito Fiscal) no está configurada." });
+                continue;
+            }
             detallesAsiento.push({
                 cuentaCodigo: config.cuentaIvaCompras,
                 debe: factura.totalIva,
@@ -437,9 +448,15 @@ async function contabilizarPagos(db: Firestore, fechaHasta: Date, batch: ReturnT
 
         const totalInstrumentos = detallesDelPago.reduce((sum, d) => sum + Math.abs(d.importe), 0);
         const totalRetenciones = retencionesDelPago.reduce((sum, r) => sum + r.importe, 0);
+
+        const cuentaProveedor = proveedor?.cuentaContable || config.cuentaContableProveedores;
+        if (!cuentaProveedor) {
+             errors.push({ comprobanteOrigen: 'ReciboPago', numero: recibo.numero, motivo: 'El proveedor no tiene cuenta contable y no hay una general configurada.' });
+            continue;
+        }
         
         detallesAsiento.push({
-            cuentaCodigo: proveedor?.cuentaContable || config.cuentaContableProveedores,
+            cuentaCodigo: cuentaProveedor,
             debe: totalInstrumentos + totalRetenciones,
             haber: 0,
             descripcion: `Pago a ${proveedor?.nombre}` || '',
@@ -542,9 +559,15 @@ async function contabilizarCobranzas(db: Firestore, fechaHasta: Date, batch: Ret
 
         const totalInstrumentos = detallesCobranza.reduce((sum, d) => sum + d.importe, 0);
         const totalRetenciones = retencionesSufridas.reduce((sum, r) => sum + r.importe, 0);
+
+        const cuentaCliente = cliente?.cuentaContable || config.cuentaContableClientes;
+        if (!cuentaCliente) {
+            errors.push({ comprobanteOrigen: 'ReciboCobranza', numero: recibo.numero, motivo: 'El cliente no tiene cuenta contable y no hay una general configurada.' });
+            continue;
+        }
         
         detallesAsiento.push({
-            cuentaCodigo: cliente?.cuentaContable || config.cuentaContableClientes,
+            cuentaCodigo: cuentaCliente,
             debe: 0,
             haber: totalInstrumentos + totalRetenciones,
             descripcion: `Cobranza a ${cliente?.nombre || 'Cliente'}`
