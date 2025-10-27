@@ -38,7 +38,7 @@ import { Input } from "@/components/ui/input";
 const proveedorSchemaRef = z.object({ id: z.string(), nombre: z.string(), cuit: z.string() });
 const tipoComprobanteSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() });
 const cuentaSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string() }).optional();
-const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContableResultado: z.string() }).optional();
+const articuloSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.string(), cuentaContableActivo: z.string(), cuentaContable: z.string() }).optional();
 const almacenSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 const percepcionSchemaRef = z.object({ id: z.string(), nombre: z.string(), codigo: z.number() }).optional();
 
@@ -52,13 +52,15 @@ const detalleSchema = z.object({
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
 }).superRefine((data, ctx) => {
-  if (data.articulo && !data.almacen) {
-     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Debe seleccionar un Almacén si selecciona un Artículo.",
-      path: ["almacen"],
-    });
-  }
+    // Si hay un artículo seleccionado (lo que implica un movimiento de inventario),
+    // el almacén también debe estar seleccionado.
+    if (data.articulo && !data.almacen) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Debe seleccionar un Almacén si selecciona un Artículo.",
+            path: ["almacen"], // This will now correctly attach the error to the 'almacen' field
+        });
+    }
 });
 
 
@@ -436,7 +438,7 @@ export default function ComprobanteCompraPage() {
                                             />
                                             <Controller name={`detalles.${index}.articulo`} control={form.control} render={({ field: { value, onChange } }) => (<FormItem><FormLabel>Artículo</FormLabel><Combobox 
                                                 options={articulos.map(a => ({ value: a.id!, label: `${a.codigo} - ${a.nombre}` }))} 
-                                                value={value?.id}
+                                                value={value?.id} 
                                                 onChange={(id) => {
                                                     if (!id) {
                                                         onChange(undefined);
