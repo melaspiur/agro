@@ -623,7 +623,7 @@ export default function ModificarComprobanteVentaPage() {
           
            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <Card>
-                    <CardHeader><CardTitle>Retenciones</CardTitle></CardHeader>
+                    <CardHeader><CardTitle>Retenciones Sufridas</CardTitle></CardHeader>
                     <CardContent>
                          <Table>
                             <TableHeader><TableRow><TableHead>Retención</TableHead><TableHead className="text-right">Importe</TableHead><TableHead><span className="sr-only">Acción</span></TableHead></TableRow></TableHeader>
