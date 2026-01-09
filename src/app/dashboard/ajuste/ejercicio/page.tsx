@@ -53,17 +53,34 @@ export default function EjercicioPage() {
       const db = getDbInstance();
       const ejerciciosCollection = collection(db, "ejercicios");
       const ejerciciosSnapshot = await getDocs(ejerciciosCollection);
-      const ejerciciosList = ejerciciosSnapshot.docs.map(doc => {
-        const data = doc.data();
-        return { 
-          id: doc.id, 
-          ...data,
-          // Convert Firestore Timestamps to JS Date objects
-          fechaInicio: data.fechaInicio.toDate(),
-          fechaCierre: data.fechaCierre.toDate(),
-        } as Ejercicio
-      });
-      setEjercicios(ejerciciosList);
+      
+      if (ejerciciosSnapshot.empty) {
+        // Si no hay ejercicios, crea uno por defecto para 2025-2026
+        const newEjercicio: Omit<Ejercicio, 'id'> = {
+          numero: 1,
+          activado: true,
+          fechaInicio: new Date('2025-01-01T03:00:00.000Z'),
+          fechaCierre: new Date('2026-12-31T03:00:00.000Z'),
+        };
+        const docRef = await addDoc(collection(db, "ejercicios"), newEjercicio);
+        setEjercicios([{ ...newEjercicio, id: docRef.id }]);
+        toast({
+          title: "Ejercicio Inicial Creado",
+          description: "Se ha creado un ejercicio por defecto para 2025-2026.",
+        });
+      } else {
+        const ejerciciosList = ejerciciosSnapshot.docs.map(doc => {
+            const data = doc.data();
+            return { 
+            id: doc.id, 
+            ...data,
+            // Convert Firestore Timestamps to JS Date objects
+            fechaInicio: data.fechaInicio.toDate(),
+            fechaCierre: data.fechaCierre.toDate(),
+            } as Ejercicio
+        });
+        setEjercicios(ejerciciosList);
+      }
     } catch (error: any) {
       console.error("Error fetching ejercicios: ", error);
       toast({
