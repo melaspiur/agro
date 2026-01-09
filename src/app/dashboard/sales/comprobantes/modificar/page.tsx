@@ -587,7 +587,7 @@ export default function ModificarComprobanteVentaPage() {
                                                 const selectedArticulo = articulos.find(a => a.id === id); 
                                                 field.onChange(selectedArticulo ? { ...selectedArticulo, id: selectedArticulo.id! } : undefined); 
                                                 if (selectedArticulo) { 
-                                                    const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContableResultado); 
+                                                    const cuentaAsociada = cuentas.find(c => c.codigo === selectedArticulo.cuentaContable); 
                                                     if (cuentaAsociada) { 
                                                         form.setValue(`detalles.${index}.cuenta`, {id: cuentaAsociada.id!, nombre: cuentaAsociada.nombre, codigo: cuentaAsociada.codigo}, { shouldValidate: true }); 
                                                     }
@@ -680,7 +680,3 @@ export default function ModificarComprobanteVentaPage() {
     </div>
   );
 }
-
-
-
-    

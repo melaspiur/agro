@@ -802,7 +802,3 @@ export default function ComprobanteVentaPage() {
     </div>
   );
 }
-
-    
-
-    
