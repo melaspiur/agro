@@ -280,7 +280,6 @@ export default function ComprobanteVentaPage() {
         }
 
         const batch = writeBatch(db);
-        const [mes, anio] = data.periodo.split('/');
 
         // 1. Create main comprobante document
         const comprobanteRef = doc(collection(db, "ComprobanteVenta"));
@@ -295,7 +294,6 @@ export default function ComprobanteVentaPage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
-            periodoContable: `${anio}/${mes}`,
             totalGravado,
             totalIva,
             totalExento,
@@ -379,7 +377,6 @@ export default function ComprobanteVentaPage() {
       const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
       if (!isNaN(parsedDate.getTime())) {
         form.setValue("fecha", parsedDate, { shouldValidate: true });
-        form.setValue("periodo", format(parsedDate, "MM/yyyy"), { shouldValidate: true });
         setManualDateInput(format(parsedDate, "dd/MM/yyyy"));
       }
     }
@@ -388,7 +385,6 @@ export default function ComprobanteVentaPage() {
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
       form.setValue("fecha", date, { shouldValidate: true });
-      form.setValue("periodo", format(date, "MM/yyyy"), { shouldValidate: true });
       setManualDateInput(format(date, "dd/MM/yyyy"));
     }
     setIsCalendarOpen(false);
@@ -457,7 +453,7 @@ export default function ComprobanteVentaPage() {
                                 field.onChange(selected ? { id: selected.id!, nombre: selected.nombre, codigo: selected.codigo } : null);
                             }}
                             placeholder="Buscar tipo..."
-                            notfoundtext="No se encontró el tipo."
+                            notfoundtext="No se encontró."
                             disabled={loading}
                         />
                       <FormMessage />

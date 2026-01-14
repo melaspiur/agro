@@ -331,7 +331,6 @@ export default function ModificarComprobanteVentaPage() {
 
     try {
         const batch = writeBatch(db);
-        const [mes, anio] = data.periodo.split('/');
         const comprobanteRef = doc(db, "ComprobanteVenta", editingComprobante.id);
         
         batch.update(comprobanteRef, {
@@ -344,7 +343,6 @@ export default function ModificarComprobanteVentaPage() {
             numero: data.numero,
             fecha: Timestamp.fromDate(data.fecha),
             periodo: data.periodo,
-            periodoContable: `${anio}/${mes}`,
             totalGravado, totalIva, totalExento, totalRetenciones, totalComprobante,
             Aplicacion: editingComprobante.Aplicacion || 0,
         });
@@ -443,7 +441,6 @@ export default function ModificarComprobanteVentaPage() {
       const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
       if (!isNaN(parsedDate.getTime())) {
         form.setValue("fecha", parsedDate, { shouldValidate: true });
-        form.setValue("periodo", format(parsedDate, "MM/yyyy"), { shouldValidate: true });
         setManualDateInput(format(parsedDate, "dd/MM/yyyy"));
       }
     }
@@ -452,7 +449,6 @@ export default function ModificarComprobanteVentaPage() {
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
       form.setValue("fecha", date, { shouldValidate: true });
-      form.setValue("periodo", format(date, "MM/yyyy"), { shouldValidate: true });
       setManualDateInput(format(date, "dd/MM/yyyy"));
     }
     setIsCalendarOpen(false);

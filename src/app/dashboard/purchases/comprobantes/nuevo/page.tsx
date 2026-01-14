@@ -52,15 +52,13 @@ const detalleSchema = z.object({
   tasaIva: z.coerce.number(),
   exento: z.coerce.number().min(0),
 }).superRefine((data, ctx) => {
-    // Si hay un artículo seleccionado (lo que implica un movimiento de inventario),
-    // el almacén también debe estar seleccionado.
-    if (data.articulo && !data.almacen) {
-        ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: "Debe seleccionar un Almacén si selecciona un Artículo.",
-            path: ["almacen"], // This will now correctly attach the error to the 'almacen' field
-        });
-    }
+  if (data.articulo && !data.almacen) {
+     ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Debe seleccionar un Almacén si selecciona un Artículo.",
+      path: ["almacen"],
+    });
+  }
 });
 
 
@@ -305,7 +303,6 @@ export default function ComprobanteCompraPage() {
             tipoComprobanteId: data.tipoComprobante.id, tipoComprobanteNombre: data.tipoComprobante.nombre, tipoComprobanteCodigo: data.tipoComprobante.codigo,
             numero: data.numero, fecha: Timestamp.fromDate(data.fecha), 
             periodo: data.periodo,
-            periodoContable: `${anio}/${mes}`,
             totalGravado, totalIva, totalExento, totalPercepciones, totalComprobante,
             Aplicacion: 0, 
             createdAt: Timestamp.now(),
@@ -362,7 +359,6 @@ export default function ComprobanteCompraPage() {
       const parsedDate = parse(numbersOnly, "ddMMyyyy", new Date());
       if (!isNaN(parsedDate.getTime())) {
         form.setValue("fecha", parsedDate, { shouldValidate: true });
-        form.setValue("periodo", format(parsedDate, "MM/yyyy"), { shouldValidate: true });
         setManualDateInput(format(parsedDate, "dd/MM/yyyy"));
       }
     }
@@ -371,7 +367,6 @@ export default function ComprobanteCompraPage() {
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
       form.setValue("fecha", date, { shouldValidate: true });
-      form.setValue("periodo", format(date, "MM/yyyy"), { shouldValidate: true });
       setManualDateInput(format(date, "dd/MM/yyyy"));
     }
     setIsCalendarOpen(false);
