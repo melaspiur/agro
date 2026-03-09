@@ -35,6 +35,7 @@ type ReportData = {
     totalExento: number;
     totalLinea: number;
     saldo: number;
+    periodo: string;
 }
 
 const formSchema = z.object({
@@ -133,20 +134,17 @@ export default function MayorContablePage() {
                                 totalGravado: gravado,
                                 totalExento: exento,
                                 totalLinea: gravado + exento,
+                                periodo: mainDoc.periodo || '',
                             });
                         }
                     });
                 }
             }
 
-            // Filter by period if necessary
+            // Filter by period using the 'periodo' field from the main document instead of calculated date
             const periodFilteredMovements = data.todosLosPeriodos
                 ? allMovements
-                : allMovements.filter(mov => {
-                    const month = String(mov.fecha.getMonth() + 1).padStart(2, '0');
-                    const year = mov.fecha.getFullYear();
-                    return `${month}/${year}` === data.periodo;
-                });
+                : allMovements.filter(mov => mov.periodo === data.periodo);
 
 
             // Sort and calculate balance
@@ -369,5 +367,3 @@ export default function MayorContablePage() {
     </div>
   );
 }
-
-    
