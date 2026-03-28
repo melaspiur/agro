@@ -19,6 +19,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { getDbInstance } from "@/lib/firebase";
 import { collection, getDocs, doc, setDoc, Timestamp, writeBatch } from "firebase/firestore";
 import type { Account } from "@/components/account-form-dialog";
+import { cn } from "@/lib/utils";
 
 type EstadoProcesamiento = 'pendiente' | 'procesando' | 'error' | 'revisar' | 'listo' | 'guardado';
 
