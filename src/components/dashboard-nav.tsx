@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -19,6 +18,7 @@ import {
   TrendingUp,
   ArrowRightLeft,
   DatabaseZap,
+  BrainCircuit,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -100,6 +100,11 @@ const menuItems = [
             href: "/dashboard/purchases/comprobantes/modificar",
             label: "Modificar Comprobante",
           },
+          {
+            href: "/dashboard/purchases/procesar-pdf",
+            label: "Carga Inteligente PDF",
+            icon: BrainCircuit,
+          },
         ],
       },
       {
@@ -136,7 +141,6 @@ const menuItems = [
           },
         ],
       },
-      // The Retenciones IIBB menu will be added dynamically below
     ],
   },
   {
