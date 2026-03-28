@@ -3,7 +3,7 @@
  * @fileOverview Servicio de aprendizaje local para imputaciones contables.
  */
 import { getDbInstance } from '@/lib/firebase';
-import { collection, query, where, getDocs, doc, setDoc, Timestamp, limit, increment } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, setDoc, Timestamp, limit, increment, orderBy } from 'firebase/firestore';
 
 export type PatronAprendizaje = {
   cuit: string;
@@ -77,6 +77,3 @@ export async function aprenderImputacion(cuit: string, descripcion: string, cuen
     }, { merge: true });
   }
 }
-
-// Nota: Necesitamos un índice compuesto en Firestore para (cuit, lastUsed) y (cuit, keyword, hits).
-import { orderBy } from 'firebase/firestore';
