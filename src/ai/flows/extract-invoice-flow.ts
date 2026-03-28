@@ -20,17 +20,17 @@ const ConceptoSchema = z.object({
 
 const ExtractInvoiceOutputSchema = z.object({
   fecha: z.string().describe("Fecha en formato YYYY-MM-DD"),
-  cuitProveedor: z.string().describe("CUIT sin guiones"),
+  cuitProveedor: z.string().describe("CUIT de 11 dígitos numéricos"),
   razonSocial: z.string(),
   tipoComprobante: z.string().describe("Ej: Factura A, Factura B, Liquidación Primaria de Granos"),
-  puntoVenta: z.string().describe("5 dígitos con ceros a la izquierda"),
-  numero: z.string().describe("8 dígitos con ceros a la izquierda"),
+  puntoVenta: z.string().describe("5 dígitos"),
+  numero: z.string().describe("8 dígitos"),
   conceptos: z.array(ConceptoSchema),
   totalNeto: z.number(),
   totalIva: z.number(),
   totalPercepciones: z.number(),
   totalComprobante: z.number(),
-  confianza: z.number().describe("Porcentaje de confianza de la extracción 0-100"),
+  confianza: z.number().describe("0-100"),
 });
 
 export type ExtractInvoiceOutput = z.infer<typeof ExtractInvoiceOutputSchema>;
@@ -49,20 +49,19 @@ const extractInvoiceFlow = ai.defineFlow(
     const { output } = await ai.generate({
       prompt: `Actúa como un experto contable argentino. Analiza el siguiente comprobante PDF y extrae la información solicitada.
       
-      IMPORTANTE:
-      - El CUIT debe ser de 11 dígitos numéricos.
-      - El Punto de Venta debe ser de 5 dígitos (ej: 00001).
-      - El Número debe ser de 8 dígitos (ej: 00000123).
-      - Identifica claramente el Neto Gravado, el IVA (21%, 10.5%, etc.) y las Percepciones (IIBB, IVA, etc.).
-      - En 'conceptos', detalla los ítems principales.
-      - Si es una Liquidación Primaria de Granos, identifica el COE y los intervinientes.
+      REGLAS CRÍTICAS:
+      - CUIT: 11 dígitos numéricos sin guiones.
+      - Punto de Venta: 5 dígitos (rellenar con ceros a la izquierda).
+      - Número: 8 dígitos (rellenar con ceros a la izquierda).
+      - Fecha: estrictamente YYYY-MM-DD.
+      - Los importes deben ser NÚMEROS decimales puros (sin separador de miles, punto para decimal).
       
       Factura: {{media url=pdfDataUri}}`,
       input: input,
       output: { schema: ExtractInvoiceOutputSchema }
     });
 
-    if (!output) throw new Error("No se pudo extraer información del PDF.");
+    if (!output) throw new Error("La IA no pudo procesar el contenido del archivo.");
     return output;
   }
 );

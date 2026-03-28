@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { FileUp, FileText, CheckCircle2, AlertCircle, Loader2, Eye, BrainCircuit } from "lucide-react";
+import { FileUp, FileText, CheckCircle2, AlertCircle, Loader2, Eye, BrainCircuit, Info } from "lucide-react";
 import { extractInvoice, type ExtractInvoiceOutput } from "@/ai/flows/extract-invoice-flow";
 import { sugerirCuentaContable, aprenderImputacion } from "@/services/learning-service";
 import { format } from "date-fns";
@@ -17,11 +17,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Combobox } from "@/components/ui/combobox";
 import { getDbInstance } from "@/lib/firebase";
-import { collection, getDocs, doc, setDoc, Timestamp, writeBatch } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, Timestamp, writeBatch, query, where } from "firebase/firestore";
 import type { Account } from "@/components/account-form-dialog";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-type EstadoProcesamiento = 'pendiente' | 'procesando' | 'error' | 'revisar' | 'listo' | 'guardado';
+type EstadoProcesamiento = 'pendiente' | 'procesando' | 'error' | 'revisar' | 'guardado';
 
 type BorradorFactura = ExtractInvoiceOutput & {
   id: string;
@@ -57,7 +58,6 @@ export default function ProcesarFacturasPdfPage() {
       previewUrl: URL.createObjectURL(file),
       estado: 'pendiente' as const,
       periodo: format(new Date(), "MM/yyyy"),
-      // Datos vacíos iniciales
       fecha: '', cuitProveedor: '', razonSocial: '', tipoComprobante: '',
       puntoVenta: '', numero: '', conceptos: [], totalNeto: 0, totalIva: 0,
       totalPercepciones: 0, totalComprobante: 0, confianza: 0
@@ -71,18 +71,18 @@ export default function ProcesarFacturasPdfPage() {
   });
 
   const procesarArchivo = async (borrador: BorradorFactura) => {
-    updateBorrador(borrador.id, { estado: 'procesando' });
+    updateBorrador(borrador.id, { estado: 'procesando', error: undefined });
     
     try {
       const reader = new FileReader();
-      const pdfBase64 = await new Promise<string>((resolve) => {
+      const pdfBase64 = await new Promise<string>((resolve, reject) => {
         reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error("Error al leer el archivo local"));
         reader.readAsDataURL(borrador.file);
       });
 
       const extracted = await extractInvoice({ pdfDataUri: pdfBase64 });
       
-      // Consultar aprendizaje local
       const primeraDesc = extracted.conceptos[0]?.descripcion || extracted.razonSocial;
       const sugerencia = await sugerirCuentaContable(extracted.cuitProveedor, primeraDesc);
 
@@ -93,7 +93,11 @@ export default function ProcesarFacturasPdfPage() {
       });
 
     } catch (error: any) {
-      updateBorrador(borrador.id, { estado: 'error', error: error.message });
+      console.error("Error procesando PDF:", error);
+      updateBorrador(borrador.id, { 
+        estado: 'error', 
+        error: error.message || "Error desconocido durante la extracción" 
+      });
     }
   };
 
@@ -120,20 +124,31 @@ export default function ProcesarFacturasPdfPage() {
       const db = getDbInstance();
       const batch = writeBatch(db);
 
-      // 1. Aprender de la corrección/confirmación
+      // 1. Intentar encontrar proveedor real por CUIT
+      const provQuery = query(collection(db, "proveedores"), where("cuit", "==", borrador.cuitProveedor));
+      const provSnap = await getDocs(provQuery);
+      let proveedorId = `EXTRAIDO_${borrador.cuitProveedor}`;
+      let proveedorNombre = borrador.razonSocial;
+      
+      if (!provSnap.empty) {
+        proveedorId = provSnap.docs[0].id;
+        proveedorNombre = provSnap.docs[0].data().nombre;
+      }
+
+      // 2. Aprender de la corrección/confirmación
       const desc = borrador.conceptos[0]?.descripcion || borrador.razonSocial;
       await aprenderImputacion(borrador.cuitProveedor, desc, borrador.cuentaSugerida);
 
-      // 2. Guardar en ComprobanteCompra real
+      // 3. Guardar en ComprobanteCompra real
       const compRef = doc(collection(db, "ComprobanteCompra"));
       batch.set(compRef, {
-        proveedorId: `EXTRAIDO_${borrador.cuitProveedor}`,
-        proveedorNombre: borrador.razonSocial,
+        proveedorId,
+        proveedorNombre,
         proveedorCuit: borrador.cuitProveedor,
         tipoComprobanteNombre: borrador.tipoComprobante,
-        tipoComprobanteCodigo: borrador.tipoComprobante.includes('A') ? 1 : 6, // Simplificación
+        tipoComprobanteCodigo: borrador.tipoComprobante.includes('A') ? 1 : 6,
         numero: `${borrador.puntoVenta}/${borrador.numero}`,
-        fecha: Timestamp.fromDate(new Date(borrador.fecha)),
+        fecha: Timestamp.fromDate(new Date(borrador.fecha + 'T12:00:00')), // Evitar problemas de zona horaria
         periodo: borrador.periodo,
         totalGravado: borrador.totalNeto,
         totalIva: borrador.totalIva,
@@ -147,26 +162,41 @@ export default function ProcesarFacturasPdfPage() {
         metadata: { source: 'PDF_AI', confidence: borrador.confianza }
       });
 
-      // 3. Guardar detalles
-      borrador.conceptos.forEach(c => {
+      // 4. Guardar detalles
+      if (borrador.conceptos.length > 0) {
+        borrador.conceptos.forEach(c => {
+          const detRef = doc(collection(db, "DetalleCompra"));
+          batch.set(detRef, {
+            compraId: compRef.id,
+            descripcion: c.descripcion,
+            cantidad: c.cantidad || 1,
+            unitario: c.unitario || borrador.totalNeto,
+            tasaIva: c.tasaIva || 21,
+            exento: c.exento || 0,
+            cuentaCodigo: borrador.cuentaSugerida?.codigo,
+            cuentaNombre: borrador.cuentaSugerida?.nombre
+          });
+        });
+      } else {
         const detRef = doc(collection(db, "DetalleCompra"));
         batch.set(detRef, {
           compraId: compRef.id,
-          descripcion: c.descripcion,
-          cantidad: c.cantidad || 1,
-          unitario: c.unitario || borrador.totalNeto,
-          tasaIva: c.tasaIva || 21,
-          exento: c.exento || 0,
+          descripcion: borrador.razonSocial,
+          cantidad: 1,
+          unitario: borrador.totalNeto,
+          tasaIva: 21,
+          exento: 0,
           cuentaCodigo: borrador.cuentaSugerida?.codigo,
           cuentaNombre: borrador.cuentaSugerida?.nombre
         });
-      });
+      }
 
       await batch.commit();
       updateBorrador(borrador.id, { estado: 'guardado' });
-      toast({ title: "Éxito", description: `Factura ${borrador.numero} guardada.` });
+      toast({ title: "Éxito", description: `Factura ${borrador.numero} guardada correctamente.` });
     } catch (error) {
-      toast({ title: "Error", description: "No se pudo guardar la factura.", variant: "destructive" });
+      console.error("Error guardando comprobante:", error);
+      toast({ title: "Error", description: "No se pudo guardar la factura en la base de datos.", variant: "destructive" });
     }
   };
 
@@ -192,7 +222,7 @@ export default function ProcesarFacturasPdfPage() {
         <input {...getInputProps()} />
         <FileUp className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
         <p className="text-lg font-medium">Arrastra las facturas PDF aquí o haz clic para seleccionar</p>
-        <p className="text-sm text-muted-foreground mt-1">Soporta múltiples archivos y carpetas.</p>
+        <p className="text-sm text-muted-foreground mt-1">Soporta múltiples archivos.</p>
       </div>
 
       {borradores.length > 0 && (
@@ -216,8 +246,23 @@ export default function ProcesarFacturasPdfPage() {
                     <TableCell>
                       {b.estado === 'pendiente' && <Badge variant="secondary">Pendiente</Badge>}
                       {b.estado === 'procesando' && <Badge variant="outline" className="animate-pulse">Procesando...</Badge>}
-                      {b.estado === 'error' && <Badge variant="destructive">Error</Badge>}
-                      {b.estado === 'revisar' && <Badge variant="warning" className="bg-yellow-500 text-white">Revisar</Badge>}
+                      {b.estado === 'error' && (
+                        <div className="flex items-center gap-1">
+                          <Badge variant="destructive">Error</Badge>
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <AlertCircle className="h-4 w-4 text-destructive cursor-help" />
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-[300px] bg-destructive text-white border-none shadow-xl">
+                                <p className="font-bold mb-1">Motivo del fallo:</p>
+                                <p className="text-xs">{b.error || "Fallo en la comunicación con la IA"}</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        </div>
+                      )}
+                      {b.estado === 'revisar' && <Badge className="bg-yellow-500 text-white">Revisar</Badge>}
                       {b.estado === 'guardado' && <Badge className="bg-green-600 text-white">Guardado</Badge>}
                     </TableCell>
                     <TableCell className="max-w-[150px] truncate font-medium">{b.file.name}</TableCell>
@@ -267,12 +312,12 @@ export default function ProcesarFacturasPdfPage() {
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-grow overflow-hidden">
             {/* Lado Izquierdo: Vista Previa PDF */}
-            <div className="border rounded-lg bg-muted flex items-center justify-center overflow-hidden">
+            <div className="border rounded-lg bg-muted flex items-center justify-center overflow-hidden h-full">
               <iframe src={selectedBorrador?.previewUrl} className="w-full h-full" title="Vista previa PDF" />
             </div>
 
             {/* Lado Derecho: Formulario de Edición */}
-            <ScrollArea className="pr-4">
+            <ScrollArea className="h-full pr-4">
               <div className="space-y-6 pb-6">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -280,7 +325,7 @@ export default function ProcesarFacturasPdfPage() {
                     <Input type="date" value={selectedBorrador?.fecha || ''} onChange={(e) => updateBorrador(selectedBorrador!.id, { fecha: e.target.value })} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Período</Label>
+                    <Label>Período de Carga</Label>
                     <Input value={selectedBorrador?.periodo || ''} onChange={(e) => updateBorrador(selectedBorrador!.id, { periodo: e.target.value })} />
                   </div>
                 </div>
@@ -325,7 +370,9 @@ export default function ProcesarFacturasPdfPage() {
                     }}
                     placeholder="Seleccionar cuenta..."
                   />
-                  <p className="text-xs text-muted-foreground">Al confirmar, el sistema asociará este CUIT y conceptos a esta cuenta para futuras facturas.</p>
+                  <p className="text-xs text-muted-foreground flex items-center gap-1">
+                    <Info className="h-3 w-3" /> Al confirmar, el sistema aprenderá esta relación para este proveedor y conceptos.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 border-t pt-4">
