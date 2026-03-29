@@ -66,19 +66,20 @@ const extractInvoiceFlow = ai.defineFlow(
       if (!output) throw new Error("La IA no pudo procesar el contenido del archivo.");
       return output;
     } catch (error: any) {
-      console.error("Error en extractInvoiceFlow:", error);
+      console.error("Error detallado en extractInvoiceFlow:", error);
       
       const errorMsg = error.message?.toLowerCase() || "";
       const isApiKeyError = errorMsg.includes('api_key_invalid') || 
                            errorMsg.includes('api key') || 
                            errorMsg.includes('failed_precondition') ||
-                           errorMsg.includes('not configured');
+                           errorMsg.includes('not configured') ||
+                           errorMsg.includes('unauthorized');
 
       if (isApiKeyError) {
-        throw new Error("ERROR DE CLAVE API: La clave configurada en el archivo .env no es válida o falta. Por favor, revisa el archivo .env y reinicia el servidor.");
+        throw new Error("ERROR DE CONFIGURACIÓN: La clave de API de Google (Gemini) falta o es inválida. Asegúrate de configurar GOOGLE_GENAI_API_KEY en el archivo .env y REINICIAR el servidor (Ctrl+C y npm run dev).");
       }
       
-      throw new Error(`Error en el procesamiento: ${error.message || "Error desconocido"}`);
+      throw new Error(`Error en el procesamiento del PDF: ${error.message || "Error desconocido"}`);
     }
   }
 );

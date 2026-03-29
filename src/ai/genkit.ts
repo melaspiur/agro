@@ -3,21 +3,21 @@ import 'dotenv/config';
 import { genkit } from 'genkit';
 import { googleAI } from '@genkit-ai/google-genai';
 
-// Intentamos obtener la clave de varias fuentes posibles para máxima compatibilidad
+// Next.js carga automáticamente .env, pero dotenv/config asegura compatibilidad en scripts
 const apiKey = process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 
-// Verificamos si la clave existe y no es el marcador de posición predeterminado
-const isKeyMissingOrInvalid = !apiKey || apiKey.trim() === '' || apiKey.includes('tu_clave_aqui');
+// Verificamos si la clave parece válida (no vacía y no es el marcador de posición)
+const hasValidKey = !!apiKey && apiKey.trim() !== '' && !apiKey.includes('tu_clave_aqui');
 
-if (isKeyMissingOrInvalid) {
-  console.error("CRÍTICO: No se ha detectado una clave de API de Google AI válida en el archivo .env.");
-  console.info("Por favor, obtén una clave en https://aistudio.google.com/ y configúrala como GOOGLE_GENAI_API_KEY.");
+if (!hasValidKey) {
+  console.warn("⚠️ ADVERTENCIA: No se detectó una clave de API de Google AI válida.");
+  console.info("Obtén una en https://aistudio.google.com/ y agrégala al archivo .env como GOOGLE_GENAI_API_KEY=tu_clave");
 }
 
 export const ai = genkit({
   plugins: [
     googleAI({
-      apiKey: isKeyMissingOrInvalid ? undefined : apiKey
+      apiKey: hasValidKey ? apiKey : undefined
     })
   ],
   model: 'googleai/gemini-2.0-flash',
