@@ -67,10 +67,18 @@ const extractInvoiceFlow = ai.defineFlow(
       return output;
     } catch (error: any) {
       console.error("Error en extractInvoiceFlow:", error);
-      if (error.message?.includes('API_KEY_INVALID') || error.message?.includes('API key')) {
-        throw new Error("Error de Configuración: La clave de API de Google AI no es válida o no está configurada correctamente en el archivo .env.");
+      
+      const errorMsg = error.message?.toLowerCase() || "";
+      const isApiKeyError = errorMsg.includes('api_key_invalid') || 
+                           errorMsg.includes('api key') || 
+                           errorMsg.includes('failed_precondition') ||
+                           errorMsg.includes('not configured');
+
+      if (isApiKeyError) {
+        throw new Error("ERROR DE CLAVE API: La clave configurada en el archivo .env no es válida o falta. Por favor, revisa el archivo .env y reinicia el servidor.");
       }
-      throw error;
+      
+      throw new Error(`Error en el procesamiento: ${error.message || "Error desconocido"}`);
     }
   }
 );
