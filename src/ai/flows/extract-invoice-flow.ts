@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview Flujo de extracción de datos de facturas PDF para AdminLite.
@@ -62,12 +63,12 @@ const extractInvoiceFlow = ai.defineFlow(
         output: { schema: ExtractInvoiceOutputSchema }
       });
 
-      if (!output) throw new Error("La IA no pudo procesar el contenido del archivo. Verifique la clave de API.");
+      if (!output) throw new Error("La IA no pudo procesar el contenido del archivo.");
       return output;
     } catch (error: any) {
       console.error("Error en extractInvoiceFlow:", error);
-      if (error.message?.includes('API key')) {
-        throw new Error("Error de Configuración: No se encontró una clave de API válida para Google AI (Gemini).");
+      if (error.message?.includes('API_KEY_INVALID') || error.message?.includes('API key')) {
+        throw new Error("Error de Configuración: La clave de API de Google AI no es válida o no está configurada correctamente en el archivo .env.");
       }
       throw error;
     }
