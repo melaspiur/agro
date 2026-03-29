@@ -46,22 +46,30 @@ const extractInvoiceFlow = ai.defineFlow(
     outputSchema: ExtractInvoiceOutputSchema,
   },
   async (input) => {
-    const { output } = await ai.generate({
-      prompt: `Actúa como un experto contable argentino. Analiza el siguiente comprobante PDF y extrae la información solicitada.
-      
-      REGLAS CRÍTICAS:
-      - CUIT: 11 dígitos numéricos sin guiones.
-      - Punto de Venta: 5 dígitos (rellenar con ceros a la izquierda).
-      - Número: 8 dígitos (rellenar con ceros a la izquierda).
-      - Fecha: estrictamente YYYY-MM-DD.
-      - Los importes deben ser NÚMEROS decimales puros (sin separador de miles, punto para decimal).
-      
-      Factura: {{media url=pdfDataUri}}`,
-      input: input,
-      output: { schema: ExtractInvoiceOutputSchema }
-    });
+    try {
+      const { output } = await ai.generate({
+        prompt: `Actúa como un experto contable argentino. Analiza el siguiente comprobante PDF y extrae la información solicitada.
+        
+        REGLAS CRÍTICAS:
+        - CUIT: 11 dígitos numéricos sin guiones.
+        - Punto de Venta: 5 dígitos (rellenar con ceros a la izquierda).
+        - Número: 8 dígitos (rellenar con ceros a la izquierda).
+        - Fecha: estrictamente YYYY-MM-DD.
+        - Los importes deben ser NÚMEROS decimales puros (sin separador de miles, punto para decimal).
+        
+        Factura: {{media url=pdfDataUri}}`,
+        input: input,
+        output: { schema: ExtractInvoiceOutputSchema }
+      });
 
-    if (!output) throw new Error("La IA no pudo procesar el contenido del archivo.");
-    return output;
+      if (!output) throw new Error("La IA no pudo procesar el contenido del archivo. Verifique la clave de API.");
+      return output;
+    } catch (error: any) {
+      console.error("Error en extractInvoiceFlow:", error);
+      if (error.message?.includes('API key')) {
+        throw new Error("Error de Configuración: No se encontró una clave de API válida para Google AI (Gemini).");
+      }
+      throw error;
+    }
   }
 );
